@@ -1,0 +1,75 @@
+/**
+ * The signed-in app's shared look: quiet panels with a hairline edge, rows divided by lines, one solid
+ * button per task. The marketing page keeps the spec page's heavy outlines; inside the app they read as
+ * noise, especially in dark mode.
+ */
+
+/** A panel: a surface a shade off the page, with a hairline edge. Sections inside it are divided by lines. */
+// No overflow-hidden: a menu dropping from a row must not be cut off at the panel's edge.
+export const panel = 'rounded-2xl border border-line bg-panel';
+/** A panel with its own padding, for a page of a few short sections. */
+export const card = 'rounded-2xl border border-line bg-panel p-5 sm:p-6';
+/** A panel's heading row: title and description on the left, an action on the right. */
+export const panelHead =
+	'flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6';
+export const panelTitle = 'font-sans text-base font-semibold';
+export const panelText = 'text-sm text-mute';
+/** Padding for a panel's body. */
+export const panelBody = 'px-5 pb-5 sm:px-6';
+/** A panel's last row: a hint on the left, the action on the right. */
+export const panelFoot =
+	'flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-soft px-5 py-3 sm:px-6';
+/** A list of rows inside a panel. */
+export const rows = 'divide-y divide-line border-t border-line';
+export const row = 'flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5 sm:px-6';
+
+const field =
+	'block rounded-lg border border-edge bg-paper transition-colors duration-150 hover:border-mute';
+/** Text boxes and lists to choose from, as wide as their column. */
+export const input = `${field} min-h-11 w-full px-3 text-[0.9375rem] sm:min-h-10`;
+/** A small list to choose from inside a row, as wide as its longest choice. */
+export const selectSm = `${field} min-h-9 px-2 text-sm`;
+export const label = 'mb-1.5 block text-sm font-medium';
+
+// Each class list names every property once, so no two utilities fight over one.
+const action =
+	'inline-flex items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50';
+const md = 'min-h-11 px-4 text-[0.9375rem] sm:min-h-10';
+const sm = 'min-h-9 px-3 text-sm';
+const looks = {
+	solid: 'bg-ink text-paper hover:bg-ink/85',
+	button: 'border border-edge bg-paper text-ink hover:bg-soft',
+	ghost: 'text-mute hover:bg-soft hover:text-ink',
+	danger: 'text-red hover:bg-red/10',
+	dangerSolid: 'bg-red text-paper hover:bg-red/85'
+};
+/** The one main action of a panel. */
+export const solid = `${action} ${md} ${looks.solid}`;
+/** Any other action. */
+export const button = `${action} ${md} ${looks.button}`;
+/** A quiet action in a row. */
+export const ghost = `${action} ${md} ${looks.ghost}`;
+/** Removing or withdrawing something. */
+export const danger = `${action} ${md} ${looks.danger}`;
+export const dangerSolid = `${action} ${md} ${looks.dangerSolid}`;
+/** The same, small, for actions inside a row or a menu. */
+export const solidSm = `${action} ${sm} ${looks.solid}`;
+export const buttonSm = `${action} ${sm} ${looks.button}`;
+export const ghostSm = `${action} ${sm} ${looks.ghost}`;
+export const dangerSm = `${action} ${sm} ${looks.danger}`;
+
+/** A small label beside a name: Owner, You, Built in. */
+export const badge =
+	'inline-flex items-center rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-mute ring-1 ring-line';
+/** A department or role named in a row. */
+export const chip = 'inline-flex items-center rounded-md bg-soft px-2 py-0.5 text-xs font-medium';
+
+/** Answers to a form. */
+export const problemBox = 'rounded-lg bg-red/10 px-3 py-2 text-sm text-red';
+export const savedBox = 'rounded-lg bg-hi px-3 py-2 text-sm';
+
+/** A menu or panel that drops down from a `<details>` summary, right-aligned under it. Give it a width. */
+export const popover =
+	'absolute right-0 z-30 mt-2 rounded-xl border border-line bg-panel shadow-pop';
+/** A `<summary>` that looks like what it holds, without the browser's triangle. */
+export const summary = 'cursor-pointer list-none [&::-webkit-details-marker]:hidden';

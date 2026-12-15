@@ -18,11 +18,17 @@ export const kairan = pgSchema('kairan');
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-export const document = kairan.table('document', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	title: text('title').notNull(),
-	createdAt: instant('created_at').notNull()
-});
+export const document = kairan.table(
+	'document',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		title: text('title').notNull(),
+		// The team the document belongs to. Null for the public example, which belongs to no team.
+		organizationId: uuid('organization_id').references(() => organization.id),
+		createdAt: instant('created_at').notNull()
+	},
+	(t) => [index('document_organization').on(t.organizationId)]
+);
 
 /** One step or one heading of a document: the small thing a decision attaches to (ADR-0004). */
 export const section = kairan.table(
@@ -272,7 +278,7 @@ export const departmentMember = kairan.table(
 	(t) => [primaryKey({ columns: [t.departmentId, t.accountId] })]
 );
 
-/** A document placed in a department. Nothing writes it yet. */
+/** A document placed in a department: only its members, people it is shared with and the team owner see it. */
 export const documentDepartment = kairan.table(
 	'document_department',
 	{
@@ -283,5 +289,29 @@ export const documentDepartment = kairan.table(
 			.notNull()
 			.references(() => department.id)
 	},
-	(t) => [primaryKey({ columns: [t.documentId, t.departmentId] })]
+	(t) => [
+		primaryKey({ columns: [t.documentId, t.departmentId] }),
+		index('document_department_department').on(t.departmentId)
+	]
+);
+
+/** A document shared directly with one member outside its departments, with a role (ADR-0013 rule 4). */
+export const documentShare = kairan.table(
+	'document_share',
+	{
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		roleId: uuid('role_id')
+			.notNull()
+			.references(() => role.id),
+		createdAt: instant('created_at').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.documentId, t.accountId] }),
+		index('document_share_account').on(t.accountId)
+	]
 );

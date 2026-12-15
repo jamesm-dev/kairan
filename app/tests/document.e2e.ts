@@ -58,7 +58,8 @@ test('TSK-2BBF09 the example opens the SOP, with its steps in order', async ({ p
 });
 
 test('a page that is not there says so, and leads back', async ({ page }) => {
-	const response = await page.goto('/documents/nope');
+	// Outside the app: a signed-out visit to an app page is sent to sign in instead.
+	const response = await page.goto('/nowhere-here');
 	expect(response?.status()).toBe(404);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText("We can't find that page");
 	await page.getByRole('link', { name: 'Go to the start page' }).click();
@@ -74,7 +75,7 @@ test.describe('before any script has loaded', () => {
 });
 
 test('every answer carries the security headers', async ({ request }) => {
-	for (const path of ['/', '/health', '/documents/nope']) {
+	for (const path of ['/', '/health', '/nowhere-here']) {
 		const headers = (await request.get(path)).headers();
 		expect(headers['x-content-type-options']).toBe('nosniff');
 		expect(headers['x-frame-options']).toBe('DENY');

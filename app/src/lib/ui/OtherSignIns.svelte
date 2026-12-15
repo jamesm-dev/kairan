@@ -1,6 +1,6 @@
 <script lang="ts">
 	const button =
-		'inline-flex min-h-11 w-full flex-wrap items-center justify-center gap-x-2 rounded-[10px] border-2 border-line px-4 font-semibold text-mute';
+		'inline-flex min-h-11 w-full flex-wrap items-center justify-center gap-x-2 rounded-lg border border-line px-4 font-semibold text-mute';
 </script>
 
 <!-- Not built yet: shown so the page says what is coming, and switched off. Text only, no brand marks. -->

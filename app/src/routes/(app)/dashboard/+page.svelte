@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import DocumentList from '#lib/ui/DocumentList.svelte';
+	import { button, panel, panelTitle, problemBox } from '#lib/ui/styles.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const card = 'rounded-xl border-2 border-ink p-5';
+	const card = `${panel} p-5 sm:p-6`;
 </script>
 
 <svelte:head>
@@ -22,22 +23,17 @@
 
 	{#if !data.member}
 		<section class="{card} space-y-3" aria-labelledby="start-heading">
-			<h2 id="start-heading" class="text-[1.375rem]">You are not in a team yet</h2>
+			<h2 id="start-heading" class={panelTitle}>You are not in a team yet</h2>
 			<p>Start your own team, or open the invite link someone sent you to join theirs.</p>
 			<p>
-				<a
-					class="inline-flex min-h-11 items-center justify-center rounded-[10px] border-2 border-ink px-4 font-semibold transition-colors duration-150 hover:bg-soft"
-					href={resolve('/(app)/start')}
-				>
-					Start your team
-				</a>
+				<a class={button} href={resolve('/(app)/start')}> Start your team </a>
 			</p>
 		</section>
 	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-[3fr_2fr] lg:items-start">
 		<section class="{card} space-y-3" aria-labelledby="documents-heading">
-			<h2 id="documents-heading" class="text-[1.375rem]">Documents</h2>
+			<h2 id="documents-heading" class={panelTitle}>Documents</h2>
 			<DocumentList documents={data.documents} />
 			<p class="text-sm">
 				<a class="underline underline-offset-2" href={resolve('/(app)/documents')}>All documents</a>
@@ -45,10 +41,10 @@
 		</section>
 
 		<section class="{card} space-y-3" aria-labelledby="account-heading">
-			<h2 id="account-heading" class="text-[1.375rem]">Account</h2>
+			<h2 id="account-heading" class={panelTitle}>Account</h2>
 			<p>Recovery codes left: {data.codesLeft} of 10</p>
 			{#if data.codesLeft <= 2}
-				<p class="rounded-r-lg border-l-[3px] border-red bg-soft px-3 py-2">
+				<p class={problemBox}>
 					You are running low on recovery codes. If you forget your password and have none left, you
 					will not be able to get back in.
 				</p>

@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { oneAtATime } from '../../team/submit.svelte.ts';
-	import { button, card, problemBox, solid } from '../../team/styles.ts';
+	import { button, card, problemBox, solid } from '#lib/ui/styles.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

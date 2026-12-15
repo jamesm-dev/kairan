@@ -29,6 +29,13 @@
       "when": 1797336463328,
       "tag": "0003_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797338155135,
+      "tag": "0004_document_access",
+      "breakpoints": true
     }
   ]
 }

@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { button, panel, panelTitle, problemBox } from '#lib/ui/styles.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	// The dashboard's cards and button, so the two pages read as one app.
-	const card = 'rounded-xl border-2 border-ink p-5';
-	const button =
-		'inline-flex min-h-11 items-center justify-center rounded-[10px] border-2 border-ink px-4 font-semibold transition-colors duration-150 hover:bg-soft';
+	// The dashboard's panels, so the two pages read as one app.
+	const card = `${panel} p-5 sm:p-6`;
 </script>
 
 <svelte:head>
@@ -24,11 +23,11 @@
 
 	<div class="grid gap-6 lg:grid-cols-2 lg:items-start">
 		<section class="{card} space-y-3" aria-labelledby="codes-heading">
-			<h2 id="codes-heading" class="text-[1.375rem]">Recovery codes</h2>
+			<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
 			<p>Recovery codes left: {data.codesLeft} of 10</p>
 			<p class="text-sm text-mute">Each code lets you back in once if you forget your password.</p>
 			{#if data.codesLeft <= 2}
-				<p class="rounded-r-lg border-l-[3px] border-red bg-soft px-3 py-2">
+				<p class={problemBox}>
 					You are running low on recovery codes. If you forget your password and have none left, you
 					will not be able to get back in.
 				</p>
@@ -36,7 +35,7 @@
 		</section>
 
 		<section class="{card} space-y-3" aria-labelledby="signout-heading">
-			<h2 id="signout-heading" class="text-[1.375rem]">Sign out</h2>
+			<h2 id="signout-heading" class={panelTitle}>Sign out</h2>
 			<p class="text-sm text-mute">Ends your session in this browser.</p>
 			<form method="POST" action={resolve('/signout')}>
 				<button class={button} type="submit">Sign out</button>

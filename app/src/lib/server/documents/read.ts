@@ -1,4 +1,4 @@
-import { asc, count, eq, max } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, max } from 'drizzle-orm';
 import { document, event, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 
@@ -11,7 +11,10 @@ export type DocumentView = {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The official text of one document, or null when there is none with this id. */
+/**
+ * The official text of one document, or null when there is none with this id. Does not check access:
+ * never from a route. Routes go through `openDocument` (access/index.ts).
+ */
 export async function readDocument(db: Db, id: string): Promise<DocumentView | null> {
 	// Anything else makes Postgres raise an error instead of finding nothing.
 	if (!UUID.test(id)) return null;
@@ -37,16 +40,6 @@ export async function readDocument(db: Db, id: string): Promise<DocumentView | n
 	};
 }
 
-/** The oldest document. Phase 0 has no accounts, so this is the one page there is to show. */
-export async function firstDocumentId(db: Db): Promise<string | null> {
-	const [row] = await db
-		.select({ id: document.id })
-		.from(document)
-		.orderBy(asc(document.createdAt), asc(document.id))
-		.limit(1);
-	return row?.id ?? null;
-}
-
 export type DocumentListing = {
 	id: string;
 	title: string;
@@ -55,22 +48,38 @@ export type DocumentListing = {
 };
 
 /**
- * Every document, oldest first, for the signed-in person's lists. Until per-document access exists
- * (TSK-D158DB) every signed-in person sees every document: today that is only the example.
+ * Every document, oldest first. Does not check access: never from a route. The callers that may show a
+ * person's documents go through `listDocumentsFor` (access/index.ts).
  */
-export async function listDocuments(db: Db): Promise<DocumentListing[]> {
+export function listDocuments(db: Db): Promise<DocumentListing[]> {
+	return listing(db);
+}
+
+/** The listing of just these documents, oldest first. Ids are trusted (they come from the access check): never from a route. */
+export function listDocumentsIn(db: Db, ids: string[]): Promise<DocumentListing[]> {
+	return listing(db, ids);
+}
+
+async function listing(db: Db, ids?: string[]): Promise<DocumentListing[]> {
+	if (ids && ids.length === 0) return [];
 	const documents = await db
 		.select({ id: document.id, title: document.title })
 		.from(document)
+		.where(ids ? inArray(document.id, ids) : undefined)
 		.orderBy(asc(document.createdAt), asc(document.id));
 	const steps = await db
 		.select({ documentId: section.documentId, steps: count() })
 		.from(section)
-		.where(eq(section.kind, 'step'))
+		.where(
+			ids
+				? and(eq(section.kind, 'step'), inArray(section.documentId, ids))
+				: eq(section.kind, 'step')
+		)
 		.groupBy(section.documentId);
 	const entries = await db
 		.select({ documentId: event.documentId, lastAt: max(event.at) })
 		.from(event)
+		.where(ids ? inArray(event.documentId, ids) : undefined)
 		.groupBy(event.documentId);
 	return documents.map((d) => ({
 		...d,

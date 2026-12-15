@@ -63,7 +63,8 @@ test('TSK-3C608F TSK-A57FB4 a new account owns a new team, and its owner manages
 	for (const name of ['Members', 'Roles', 'Departments'])
 		await expect(tabs.getByRole('link', { name })).toBeVisible();
 	const members = page.getByRole('region', { name: 'Members' });
-	await expect(members.getByText(`${email} (owner)`)).toBeVisible();
+	const you = members.getByRole('listitem').filter({ hasText: email });
+	await expect(you.getByText('Owner', { exact: true })).toBeVisible();
 
 	// Roles: a made role, then the built-in rule, then deleting the made one.
 	await page.goto('/team/roles');

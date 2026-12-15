@@ -1,0 +1,371 @@
+import { readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
+
+/**
+ * TSK-D158DB TSK-7D274A TSK-8A66A7 TSK-CC6CFA TSK-3060F3 Who may open a document, and what the owner can
+ * change about it. The demo team's people and documents are in src/lib/server/accounts/demo.ts. The three
+ * projects share one database: only the laptop project changes anything.
+ */
+const PASSWORD = 'demo-password';
+const PEOPLE = {
+	owner: { email: 'demo@kairan.test', password: PASSWORD },
+	viewer: { email: 'viewer@kairan.test', password: PASSWORD },
+	editor: { email: 'editor@kairan.test', password: PASSWORD },
+	approver: { email: 'approver@kairan.test', password: PASSWORD }
+};
+type Person = keyof typeof PEOPLE;
+
+const doc = (n: number) => `00000000-0000-4000-8000-000000000${n}`;
+const HOLIDAY = { id: doc(101), title: 'Holiday requests' };
+const PRICE = { id: doc(102), title: 'Price list' };
+const OPENING = { id: doc(104), title: 'Office opening hours' };
+const DISCOUNT = { id: doc(105), title: 'Discount approvals' };
+const BOARD = { id: doc(106), title: 'Board meeting notes' };
+const OTHER_TEAM = { id: doc(201), title: 'Other team checklist' };
+const EXAMPLE = { id: '00000000-0000-4000-8000-000000000001', title: 'New hire onboarding' };
+
+/** Titles each person sees on the lists. Board meeting notes is left out: one test changes who sees it. */
+const LISTS: Record<Person, string[]> = {
+	owner: [
+		'Holiday requests',
+		'Price list',
+		'Expense claims',
+		'Office opening hours',
+		'Discount approvals'
+	],
+	viewer: ['Price list', 'Expense claims', 'Office opening hours', 'Discount approvals'],
+	editor: ['Holiday requests', 'Expense claims', 'Office opening hours', 'Discount approvals'],
+	approver: [
+		'Holiday requests',
+		'Price list',
+		'Expense claims',
+		'Office opening hours',
+		'Discount approvals'
+	]
+};
+
+const originOf = (info: TestInfo) =>
+	new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
+
+/** Straight to the password step: no email lookup, which is rate-limited. */
+async function signInAs(page: Page, who: Person, info = test.info()) {
+	const response = await page.request.post('/signin?/password', {
+		form: PEOPLE[who],
+		headers: { origin: originOf(info) }
+	});
+	expect(response.ok()).toBe(true);
+}
+
+/** A second browser window, for another person at the same time. */
+async function windowFor(browser: Browser, who: Person, info: TestInfo): Promise<Page> {
+	const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+	const page = await context.newPage();
+	await signInAs(page, who, info);
+	return page;
+}
+
+/** The dynamic routes of the app, read from the source: a new one has to be decided on here. */
+function dynamicRoutes(): string[] {
+	const root = fileURLToPath(new URL('../src/routes', import.meta.url));
+	const found: string[] = [];
+	const walk = (dir: string) => {
+		const entries = readdirSync(dir, { withFileTypes: true });
+		if (entries.some((e) => /^\+(page|server)/.test(e.name))) {
+			// (groups) are not part of the address.
+			const path =
+				'/' +
+				relative(root, dir)
+					.split(sep)
+					.filter((part) => part && !/^\(.*\)$/.test(part))
+					.join('/');
+			if (path.includes('[')) found.push(path);
+		}
+		for (const e of entries) if (e.isDirectory()) walk(join(dir, e.name));
+	};
+	walk(root);
+	return found.sort();
+}
+
+/** Dynamic routes that are not about a document, each with the reason it is not walked. */
+const NOT_DOCUMENT_ROUTES: Record<string, string> = {
+	'/invite/[token]': 'a one-use invite link, not a document: its own tests (team.e2e.ts) cover it',
+	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
+};
+const DOCUMENT_ROUTES = ['/documents/[id]'];
+
+const fill = (route: string, id: string) => route.replace('[id]', id);
+
+/** What a person sees of a refusal: the address, the tab title, the heading and the words. */
+async function sees(page: Page, path: string) {
+	const response = await page.goto(path);
+	return {
+		status: response?.status(),
+		html: (await response?.text()) ?? '',
+		title: await page.title(),
+		h1: await page.getByRole('heading', { level: 1 }).allInnerTexts(),
+		// The reference number is the one thing that is meant to differ.
+		words: (await page.locator('p').allInnerTexts()).map((t) =>
+			t.replace(/^Reference: .*/, 'Reference')
+		)
+	};
+}
+
+test('every route with a dynamic part is either a document route or has a reason to be left out', () => {
+	const routes = dynamicRoutes();
+	expect(routes).toContain('/documents/[id]');
+	const unknown = routes.filter((r) => !DOCUMENT_ROUTES.includes(r) && !(r in NOT_DOCUMENT_ROUTES));
+	expect(unknown, 'a new dynamic route: walk it below, or give a reason').toEqual([]);
+});
+
+for (const who of ['viewer', 'owner'] as const) {
+	test(`TSK-7D274A ${who} gets the same 404 for a document that is not there, not theirs or not readable`, async ({
+		page
+	}) => {
+		await signInAs(page, who);
+		const cases = [
+			{ name: 'an unknown id', id: doc(999), secret: null },
+			{ name: 'a word', id: 'nope', secret: null },
+			{ name: 'the example', id: EXAMPLE.id, secret: EXAMPLE.title },
+			{ name: 'the other team', id: OTHER_TEAM.id, secret: OTHER_TEAM.title },
+			// Only the viewer cannot read it.
+			...(who === 'viewer' ? [{ name: 'unreadable', id: HOLIDAY.id, secret: HOLIDAY.title }] : [])
+		];
+		for (const route of DOCUMENT_ROUTES) {
+			let first: Awaited<ReturnType<typeof sees>> | undefined;
+			let firstData: { status: number } | undefined;
+			for (const { name, id, secret } of cases) {
+				const path = fill(route, id);
+				const now = await sees(page, path);
+				expect(now.status, name).toBe(404);
+				expect(now.h1, name).toEqual(["We can't find that page"]);
+				if (secret) expect(now.html, name).not.toContain(secret);
+				first ??= now;
+				expect({ ...now, html: '' }, name).toEqual({ ...first, html: '' });
+
+				const data = await page.request.get(`${path}/__data.json`);
+				const dataText = await data.text();
+				if (secret) expect(dataText, `${name} data`).not.toContain(secret);
+				firstData ??= { status: data.status() };
+				expect(data.status(), `${name} data`).toBe(firstData.status);
+			}
+		}
+	});
+}
+
+test('TSK-7D274A signed out, every document address leads to the same sign-in', async ({
+	request
+}) => {
+	for (const id of [doc(999), 'nope', EXAMPLE.id, OTHER_TEAM.id, HOLIDAY.id, PRICE.id]) {
+		const path = fill('/documents/[id]', id);
+		const response = await request.get(path, { maxRedirects: 0 });
+		expect(response.status(), id).toBe(303);
+		// The address may be written relative to the page's own: resolve it the way a browser does.
+		const to = new URL(response.headers().location!, new URL(path, 'http://app.test'));
+		expect(to.pathname + to.search, id).toBe(`/signin?to=${encodeURIComponent(path)}`);
+		const data = await request.get(`${path}/__data.json`, { maxRedirects: 0 });
+		expect(await data.text(), id).not.toContain(HOLIDAY.title);
+		expect(await data.text(), id).not.toContain(PRICE.title);
+	}
+});
+
+test('TSK-7D274A only the team owner can change who sees a document, and the others see nothing change', async ({
+	page
+}) => {
+	await signInAs(page, 'viewer');
+	const origin = originOf(test.info());
+	// A form post in the way the page's own forms send it, answered as data instead of a page.
+	const post = async (who: Page, path: string, action: string, form: Record<string, string>) =>
+		(
+			await who.request.post(`${path}?/${action}`, {
+				form,
+				headers: { origin, 'x-sveltekit-action': 'true', accept: 'application/json' }
+			})
+		).text();
+	const someone = doc(300);
+	const attempts: [string, Record<string, string>][] = [
+		['place', { department: doc(300) }],
+		['share', { account: someone, role: someone }],
+		['unshare', { account: someone }]
+	];
+	for (const target of [PRICE, HOLIDAY]) {
+		for (const [action, form] of attempts) {
+			expect(
+				await post(page, `/documents/${target.id}`, action, form),
+				`${target.title} ${action}`
+			).toContain('Only the team owner can do that.');
+		}
+	}
+	// Nothing changed: the viewer still reads the Price list, still not the Holiday requests.
+	await page.goto(`/documents/${PRICE.id}`);
+	await expect(page.getByLabel('Who can see this: Sales', { exact: true })).toBeVisible();
+	expect((await page.request.get(`/documents/${HOLIDAY.id}`)).status()).toBe(404);
+
+	const owner = await signInOwner(page);
+	for (const target of [OTHER_TEAM, EXAMPLE]) {
+		for (const [action, form] of attempts) {
+			expect(
+				await post(owner, `/documents/${target.id}`, action, form),
+				`${target.title} ${action}`
+			).toContain('could not be found');
+		}
+	}
+	await owner.context().close();
+});
+
+/** The owner in a window of their own. */
+async function signInOwner(page: Page): Promise<Page> {
+	const browser = page.context().browser()!;
+	return windowFor(browser, 'owner', test.info());
+}
+
+for (const who of Object.keys(LISTS) as Person[]) {
+	test(`TSK-7D274A ${who} sees exactly their documents on the lists`, async ({ page }) => {
+		await signInAs(page, who);
+		for (const path of ['/documents', '/dashboard']) {
+			await page.goto(path);
+			// Links may be written relative to the page, so read the id at the end of the address.
+			const links = await page
+				.getByRole('main')
+				.locator('a')
+				.evaluateAll((all) =>
+					all.map((a) => ({
+						href: a.getAttribute('href') ?? '',
+						text: (a as HTMLElement).innerText
+					}))
+				);
+			const titles = links
+				.filter((link) => /documents\/[0-9a-f-]{36}$/.test(link.href))
+				.map((link) => link.text.split('\n')[0]!.trim())
+				.filter((title) => title !== BOARD.title);
+			expect(titles.sort(), `${who} on ${path}`).toEqual([...LISTS[who]].sort());
+		}
+	});
+}
+
+test.describe('TSK-8A66A7 who can see a document, on the document', () => {
+	test('a viewer sees the department it is in', async ({ page }) => {
+		await signInAs(page, 'viewer');
+		await page.goto(`/documents/${PRICE.id}`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(PRICE.title);
+		await expect(page.getByLabel('Who can see this: Sales', { exact: true })).toBeVisible();
+	});
+
+	test('a person it was shared with sees the share, and is in the list through it', async ({
+		page
+	}) => {
+		await signInAs(page, 'editor');
+		await page.goto(`/documents/${DISCOUNT.id}`);
+		const summary = page.getByLabel(/^Who can see this: Sales,? and 1 person$/);
+		await expect(summary).toBeVisible();
+		await summary.click();
+		const list = page.getByRole('list', { name: 'People who can see this' });
+		const you = list.getByRole('listitem').filter({ hasText: '(you)' });
+		await expect(you).toHaveCount(1);
+		await expect(you).toContainText('Shared: Viewer');
+		await expect(you).toContainText(/read/i);
+		// The owner's forms are not there for anyone else.
+		await expect(page.getByRole('form', { name: 'Share' })).toHaveCount(0);
+	});
+
+	test('the owner sees a document open to the whole team, and everyone who reads it', async ({
+		page
+	}) => {
+		await signInAs(page, 'owner');
+		await page.goto(`/documents/${OPENING.id}`);
+		const summary = page.getByLabel('Who can see this: Whole team', { exact: true });
+		await expect(summary).toBeVisible();
+		await summary.click();
+		await expect(
+			page.getByRole('list', { name: 'People who can see this' }).getByRole('listitem')
+		).toHaveCount(4);
+	});
+});
+
+test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', () => {
+	test('a share, withdrawing it, opening to the whole team and narrowing back, each seen by the person it concerns', async ({
+		browser
+	}, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+
+		const owner = await windowFor(browser, 'owner', info);
+		const viewer = await windowFor(browser, 'viewer', info);
+		const opens = async () => (await viewer.request.get(`/documents/${BOARD.id}`)).status();
+		const summaryOf = () => owner.locator('details > summary');
+		const openReach = async () => {
+			await owner.goto(`/documents/${BOARD.id}`);
+			await summaryOf().click();
+		};
+		const saved = async (name: string) => {
+			await owner.getByRole('button', { name, exact: true }).click();
+		};
+
+		// The owner sees people by their email.
+		const label = PEOPLE.viewer.email;
+
+		const leadership = () => owner.getByRole('checkbox', { name: /Leadership/ });
+		const place = async (leadershipOn: boolean, expectWords: RegExp) => {
+			await leadership().setChecked(leadershipOn);
+			await saved('Save departments');
+			// Opening to the whole team and narrowing to departments are refused until the owner agrees.
+			const agree = owner.getByRole('checkbox', { name: 'I understand' });
+			await expect(agree).toBeVisible();
+			await agree.check();
+			await saved('Save departments');
+			await expect(summaryOf()).toHaveAttribute('aria-label', expectWords);
+		};
+		const withdrawAll = async () => {
+			const withdraw = owner.getByRole('button', { name: /^Withdraw share with / });
+			while ((await withdraw.count()) > 0) {
+				const before = await withdraw.count();
+				await withdraw.first().click();
+				await expect(withdraw).toHaveCount(before - 1);
+			}
+		};
+
+		try {
+			await openReach();
+			await expect(summaryOf()).toHaveAttribute('aria-label', /^Who can see this: Leadership/);
+			expect(await opens()).toBe(404);
+
+			// Shared with the viewer: it opens for them.
+			const form = owner.getByRole('form', { name: 'Share' });
+			await form.getByLabel('Person').selectOption({ label });
+			await form.getByLabel('Role').selectOption({ label: 'Viewer' });
+			await saved('Share');
+			await expect(
+				owner.getByRole('button', { name: `Withdraw share with ${label}` })
+			).toBeVisible();
+			expect(await opens()).toBe(200);
+
+			// Withdrawn: it is gone again.
+			await saved(`Withdraw share with ${label}`);
+			await expect(owner.getByRole('button', { name: /^Withdraw share with / })).toHaveCount(0);
+			expect(await opens()).toBe(404);
+
+			// Open to the whole team, through the warning.
+			await place(false, /Who can see this: Whole team/);
+			expect(await opens()).toBe(200);
+
+			// And narrowed back to Leadership, through the warning.
+			await place(true, /Who can see this: Leadership/);
+			expect(await opens()).toBe(404);
+		} finally {
+			// The start state: in Leadership alone, shared with nobody.
+			await owner.goto(`/documents/${BOARD.id}`);
+			const reach = owner.locator('details > summary');
+			if (!(await owner.locator('details[open]').count())) await reach.click();
+			if ((await reach.getAttribute('aria-label'))?.includes('Whole team')) {
+				await leadership().setChecked(true);
+				await saved('Save departments');
+				await owner.getByRole('checkbox', { name: 'I understand' }).check();
+				await saved('Save departments');
+				await expect(reach).toHaveAttribute('aria-label', /Leadership/);
+			}
+			await withdrawAll();
+			await owner.context().close();
+			await viewer.context().close();
+		}
+	});
+});
