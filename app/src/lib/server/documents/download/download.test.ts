@@ -102,7 +102,12 @@ describe('TSK-2CC8CC TSK-190DEE TSK-CE66E5 TSK-CAE17B TSK-532B65 downloading a d
 			return d.departmentId;
 		};
 		const make = async (who: string, title: string, text: string, departmentId: string | null) => {
-			const m = await createDocument(db(), who, { title, text, departmentId }, at(++n));
+			const m = await createDocument(
+				db(),
+				who,
+				{ title, text, departmentIds: departmentId ? [departmentId] : [] },
+				at(++n)
+			);
 			if (!m.ok) throw new Error(m.problem);
 			return { id: m.id, at: at(n) };
 		};
@@ -427,7 +432,7 @@ describe('TSK-2CC8CC TSK-190DEE TSK-CE66E5 TSK-CAE17B TSK-532B65 downloading a d
 		const m = await createDocument(
 			db(),
 			w.editor,
-			{ title: 'Bad bytes', text: 'a\u0001b \u0008 c\n', departmentId: null },
+			{ title: 'Bad bytes', text: 'a\u0001b \u0008 c\n', departmentIds: [] },
 			at(++n)
 		);
 		if (!m.ok) throw new Error(m.problem);

@@ -40,7 +40,10 @@
 			.filter((department) => ids.includes(department.id))
 			.map((department) => department.name);
 	const openInvites = $derived(
-		team.invites.filter((invite) => !invite.withdrawn && !invite.expired)
+		// A personal link (ADR-0016) is spent once someone has joined with it.
+		team.invites.filter(
+			(invite) => !invite.withdrawn && !invite.expired && !(invite.email && invite.joined > 0)
+		)
 	);
 
 	// Copy needs script: the button appears only once there is some.
@@ -211,8 +214,16 @@
 					{#each openInvites as invite (invite.id)}
 						<li class={row}>
 							<span class="flex-1 text-sm">
-								<span class="font-medium">{roleName(invite.roleId)}</span>
-								<span class="text-mute"> · expires {invite.expiresOn}</span>
+								{#if invite.email}
+									<span class="block font-medium break-all">{invite.email}</span>
+									<span class="text-mute">
+										{roleName(invite.roleId)}{#if invite.documentTitle}, with “{invite.documentTitle}”{/if}
+										· expires {invite.expiresOn}
+									</span>
+								{:else}
+									<span class="font-medium">{roleName(invite.roleId)}</span>
+									<span class="text-mute"> · expires {invite.expiresOn}</span>
+								{/if}
 							</span>
 							<form method="POST" action="?/withdraw" use:enhance={submit}>
 								<input type="hidden" name="invite" value={invite.id} />

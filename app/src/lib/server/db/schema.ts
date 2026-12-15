@@ -228,7 +228,10 @@ export const membership = kairan.table(
 	]
 );
 
-/** An invite link. Only the SHA-256 of its token is stored. */
+/**
+ * An invite link. Only the SHA-256 of its token is stored. A personal one (ADR-0016) names the email it
+ * is for, works once, and may bring one document: shared on joining with `documentRoleId`.
+ */
 export const invite = kairan.table(
 	'invite',
 	{
@@ -242,15 +245,24 @@ export const invite = kairan.table(
 		tokenHash: text('token_hash').notNull(),
 		createdAt: instant('created_at').notNull(),
 		expiresAt: instant('expires_at').notNull(),
-		withdrawnAt: instant('withdrawn_at')
+		withdrawnAt: instant('withdrawn_at'),
+		/** Lower-case. Set: only an account with this email may use it, once. */
+		email: text('email'),
+		documentId: uuid('document_id').references(() => document.id),
+		documentRoleId: uuid('document_role_id').references(() => role.id)
 	},
 	(t) => [
 		uniqueIndex('invite_token_hash').on(t.tokenHash),
-		index('invite_team').on(t.organizationId)
+		index('invite_team').on(t.organizationId),
+		index('invite_document').on(t.documentId),
+		check(
+			'invite_document_personal',
+			sql`(${t.documentId} is null or ${t.email} is not null) and (${t.documentRoleId} is null or ${t.documentId} is not null)`
+		)
 	]
 );
 
-/** Who joined with a link: it works once per person. */
+/** Who joined with a link: it works once per person, and a personal link once in all. */
 export const inviteUse = kairan.table(
 	'invite_use',
 	{
@@ -260,9 +272,16 @@ export const inviteUse = kairan.table(
 		accountId: uuid('account_id')
 			.notNull()
 			.references(() => account.id),
-		usedAt: instant('used_at').notNull()
+		usedAt: instant('used_at').notNull(),
+		/** True for a personal link: the index below then lets it be used once in all. */
+		once: boolean('once').notNull().default(false)
 	},
-	(t) => [primaryKey({ columns: [t.inviteId, t.accountId] })]
+	(t) => [
+		primaryKey({ columns: [t.inviteId, t.accountId] }),
+		uniqueIndex('invite_use_once')
+			.on(t.inviteId)
+			.where(sql`${t.once}`)
+	]
 );
 
 export const department = kairan.table(

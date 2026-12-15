@@ -300,7 +300,8 @@ describe('teams', () => {
 		expect(await previewInvite(db(), link.token, T0)).toEqual({
 			teamName: 'Acme',
 			roleName: 'Viewer',
-			status: 'open'
+			status: 'open',
+			document: null
 		});
 		expect((await previewInvite(db(), link.token, later(7 * DAY)))?.status).toBe('expired');
 		expect(await previewInvite(db(), 'nope', T0)).toBeNull();

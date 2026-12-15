@@ -86,7 +86,12 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 		return made.departmentId;
 	};
 	const make = async (who: string, title: string, text: string, departmentId: string | null) => {
-		const made = await createDocument(db(), who, { title, text, departmentId }, at(++tick));
+		const made = await createDocument(
+			db(),
+			who,
+			{ title, text, departmentIds: departmentId ? [departmentId] : [] },
+			at(++tick)
+		);
 		if (!made.ok) throw new Error(made.problem);
 		return made.id;
 	};
@@ -125,30 +130,39 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 	afterAll(() => opened.close());
 
 	it('createPlaces: the whole team only by a team role with doc:edit, and the departments that edit', async () => {
-		expect(await createPlaces(db(), w.A.owner)).toEqual({
+		const edits = ['doc:read', 'doc:edit'];
+		// The team owner places documents in any department (ADR-0013 rule 11, ADR-0016).
+		expect(await createPlaces(db(), w.A.owner)).toMatchObject({
 			team: true,
-			departments: []
+			isOwner: true,
+			departments: [
+				{ id: w.hr, name: 'HR', permissions: edits },
+				{ id: w.ops, name: 'Ops', permissions: edits },
+				{ id: w.sales, name: 'Sales', permissions: ['doc:read'] }
+			]
 		});
-		expect(await createPlaces(db(), w.e)).toEqual({
+		expect(await createPlaces(db(), w.e)).toMatchObject({
 			team: true,
-			departments: [{ id: w.hr, name: 'HR' }]
+			isOwner: false,
+			departments: [{ id: w.hr, name: 'HR', permissions: edits }]
 		});
-		expect(await createPlaces(db(), w.e2)).toEqual({
+		expect(await createPlaces(db(), w.e2)).toMatchObject({
 			team: true,
-			departments: [{ id: w.ops, name: 'Ops' }]
+			departments: [{ id: w.ops, name: 'Ops', permissions: edits }]
 		});
 		// A viewer in HR (an editing department) may write there, and nowhere else.
-		expect(await createPlaces(db(), w.v)).toEqual({
+		expect(await createPlaces(db(), w.v)).toMatchObject({
 			team: false,
-			departments: [{ id: w.hr, name: 'HR' }]
+			departments: [{ id: w.hr, name: 'HR', permissions: edits }]
 		});
-		expect(await createPlaces(db(), w.nobody)).toEqual({ team: false, departments: [] });
-		expect(await createPlaces(db(), 'nope')).toEqual({ team: false, departments: [] });
+		const none = { team: false, departments: [], people: [], roles: [], isOwner: false };
+		expect(await createPlaces(db(), w.nobody)).toEqual(none);
+		expect(await createPlaces(db(), 'nope')).toEqual(none);
 	});
 
 	it('createDocument: refusals, each in words and writing nothing', async () => {
 		const before = [await db().$count(document), await db().$count(event)];
-		const ok = { title: 'Refusals', text: 'x\n', departmentId: null };
+		const ok = { title: 'Refusals', text: 'x\n', departmentIds: [] };
 		refused(await createDocument(db(), w.nobody, ok, T0), NOT_FOUND);
 		refused(await createDocument(db(), 'nope', ok, T0), NOT_FOUND);
 		refused(
@@ -157,8 +171,11 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 		);
 		// Not in the department, in a department whose role cannot edit, another team's, not an id.
 		for (const departmentId of [w.ops, w.sales, '00000000-0000-4000-8000-00000000dead', 'nope'])
-			refused(await createDocument(db(), w.e, { ...ok, departmentId }, T0), NOT_FOUND);
-		refused(await createDocument(db(), w.b, { ...ok, departmentId: w.hr }, T0), NOT_FOUND);
+			refused(
+				await createDocument(db(), w.e, { ...ok, departmentIds: [departmentId] }, T0),
+				NOT_FOUND
+			);
+		refused(await createDocument(db(), w.b, { ...ok, departmentIds: [w.hr] }, T0), NOT_FOUND);
 		for (const title of ['', '   ', 'a/b', 'CON', 'x'.repeat(200)])
 			refused(await createDocument(db(), w.e, { ...ok, title }, T0));
 		refused(
@@ -176,7 +193,7 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 		await make(w.e, 'Duplicates', 'x\n', null);
 		for (const title of ['Duplicates', 'duplicates', 'DUPLICATES', '  duplicates  '])
 			refused(
-				await createDocument(db(), w.e2, { title, text: '', departmentId: null }, T0),
+				await createDocument(db(), w.e2, { title, text: '', departmentIds: [] }, T0),
 				'There is already a document called \u201cDuplicates\u201d.'.replace(
 					'Duplicates',
 					title.trim()
@@ -187,13 +204,12 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 			await createDocument(
 				db(),
 				w.A.owner,
-				{ title: 'duplicates', text: '', departmentId: null },
+				{ title: 'duplicates', text: '', departmentIds: [] },
 				T0
 			)
 		);
 		expect(
-			(await createDocument(db(), w.b, { title: 'Duplicates', text: '', departmentId: null }, T0))
-				.ok
+			(await createDocument(db(), w.b, { title: 'Duplicates', text: '', departmentIds: [] }, T0)).ok
 		).toBe(true);
 	});
 

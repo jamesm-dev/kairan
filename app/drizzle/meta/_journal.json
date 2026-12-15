@@ -43,6 +43,13 @@
       "when": 1797343153808,
       "tag": "0005_markdown_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797350072533,
+      "tag": "0006_personal_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -38,11 +38,13 @@ async function windowFor(browser: Browser, who: Person, info: TestInfo): Promise
 const unique = (info: TestInfo) => `E2E ${info.project.name} ${Date.now()}`;
 const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
 
-/** Chooses who will see a new document, in the drawer the dashed "+" opens. */
+/** Chooses who will see a new document, in the drawer the dashed "+" opens: the whole team, or one department. */
 async function chooseWhoSees(page: Page, place: string) {
 	await page.getByRole('button', { name: /^Who can see this:/ }).click();
-	await page.getByRole('radio', { name: place }).check();
-	await page.getByRole('button', { name: 'Done' }).click();
+	const drawer = page.locator('#place-drawer');
+	if (place === 'Whole team') await drawer.getByRole('radio', { name: /^Whole team/ }).check();
+	else await drawer.getByRole('checkbox', { name: place, exact: true }).check();
+	await drawer.getByRole('button', { name: 'Done' }).click();
 	await expect(page.getByRole('button', { name: `Who can see this: ${place}` })).toBeVisible();
 }
 
@@ -133,6 +135,77 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await expect(page.getByRole('alert')).toContainText('There is already a document called');
 		await expect(page.getByLabel('Markdown')).toHaveValue('Kept text');
 		await expect(page.getByLabel('Title')).toHaveValue(title);
+	});
+});
+
+test.describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who sees it while creating', () => {
+	test('the owner places it in HR, shares it with one person, and invites someone new who joins with the link', async ({
+		page,
+		browser
+	}, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, 'owner');
+		await page.goto('/documents/new');
+		await page.waitForLoadState('networkidle');
+		const title = unique(info);
+		await page.getByLabel('Title').fill(title);
+		await page.getByLabel('Markdown').fill(OFFICIAL);
+
+		await page.getByRole('button', { name: /^Who can see this:/ }).click();
+		const drawer = page.locator('#place-drawer');
+		await expect(drawer.getByRole('radio', { name: /^Whole team/ })).toBeChecked();
+		await expect(drawer.getByText('Everyone in the team can already read it.')).toBeVisible();
+		// The team owner may place it in any department.
+		await drawer.getByRole('checkbox', { name: 'HR', exact: true }).check();
+		await expect(drawer.getByRole('radio', { name: /^Only some departments/ })).toBeChecked();
+		// HR's own members are not offered: they have it already.
+		await expect(drawer.getByLabel(EMAILS.editor, { exact: true })).toHaveCount(0);
+		await drawer.getByLabel(EMAILS.viewer, { exact: true }).selectOption({ label: 'Editor' });
+
+		const newcomer = `e2e-${Date.now()}@example.test`;
+		await drawer.getByLabel('Email', { exact: true }).fill(newcomer);
+		await drawer.getByLabel('Role', { exact: true }).selectOption({ label: 'Editor' });
+		await expect(
+			drawer.getByText('They join your team as a viewer, with this document shared as editor.')
+		).toBeVisible();
+		await drawer.getByRole('button', { name: 'Done' }).click();
+		await expect(
+			page.getByRole('button', { name: 'Who can see this: HR and 2 people' })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Create document' }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+		const link = await page.getByLabel(newcomer, { exact: true }).inputValue();
+		expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+		await page.getByRole('link', { name: 'Open the document' }).click();
+		await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+		const documentPath = new URL(page.url()).pathname;
+
+		// The person shared with can edit it.
+		const viewer = await windowFor(browser, 'viewer', info);
+		await viewer.goto(documentPath);
+		await expect(viewer.getByRole('link', { name: 'Edit' })).toBeVisible();
+		await viewer.context().close();
+
+		// The newcomer follows the link, makes an account with that email, and joins.
+		const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+		const outsider = await context.newPage();
+		const invitePath = new URL(link).pathname;
+		await outsider.goto(`/signin?to=${encodeURIComponent(invitePath)}`);
+		await outsider.getByLabel('Email').fill(newcomer);
+		await outsider.getByRole('button', { name: 'Continue', exact: true }).click();
+		await outsider.getByLabel('Password', { exact: true }).fill('correct horse battery');
+		await outsider.getByLabel('Retype password').fill('correct horse battery');
+		await outsider.getByRole('button', { name: 'Create account' }).click();
+		await expect(outsider.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+		await outsider.getByRole('link', { name: 'Continue' }).click();
+		await expect(outsider).toHaveURL(new RegExp(`${invitePath}$`));
+		await expect(outsider.getByText(`shared with you as`)).toContainText(title);
+		await outsider.getByRole('button', { name: /^Join / }).click();
+		await expect(outsider).toHaveURL(/\/dashboard$/);
+		await outsider.goto(documentPath);
+		await expect(outsider.getByRole('heading', { level: 1 })).toHaveText(title);
+		await context.close();
 	});
 });
 
@@ -238,6 +311,9 @@ test.describe('TSK-5C9359 a draft is private', () => {
 			const response = await page.goto(path);
 			expect(response?.status(), path).toBe(404);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText("We can't find that page");
+			// Let the error page's script settle: on iPhone the next visit could otherwise be cut short
+			// by this page's own start-up ("interrupted by another navigation").
+			await page.waitForLoadState('networkidle');
 		}
 	});
 });

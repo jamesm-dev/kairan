@@ -365,6 +365,46 @@
 	animation: problem-in 0.35s var(--ease-smooth) both;
 }
 
+/* Something is on its way (Spinner.svelte). The arc's length is in the circle's own units: r 9 is
+   about 57 round. It waits a moment before fading in, so a quick answer never flashes it. With less
+   motion asked for, it stands still as an arc, which still says "busy". */
+@keyframes spinner-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes spinner-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes spinner-arc {
+	0% {
+		stroke-dasharray: 0.5 67;
+		stroke-dashoffset: 0;
+	}
+	50% {
+		stroke-dasharray: 40 67;
+		stroke-dashoffset: -16;
+	}
+	100% {
+		stroke-dasharray: 40 67;
+		stroke-dashoffset: -56;
+	}
+}
+.spinner {
+	animation:
+		spinner-in 0.2s 0.12s ease-out both,
+		spinner-turn 1.1s linear infinite;
+}
+.spinner-arc {
+	/* Its shape at rest, which is what stays when the motion is turned off. */
+	stroke-dasharray: 40 67;
+	stroke-dashoffset: -16;
+	transform-origin: center;
+	animation: spinner-arc 1.4s ease-in-out infinite;
+}
+
 /* A person who asked for less motion gets none of it. */
 @media (prefers-reduced-motion: reduce) {
 	*,
