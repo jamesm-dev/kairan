@@ -12,9 +12,10 @@ The name is 回覧 (*kairan*), after the board Japanese neighbours pass from hou
 
 ## Where it stands
 
-Phase 0 of 6, the foundations, is being reviewed in
-[pull request #1](https://github.com/jamesm-dev/kairan/pull/1). Work goes into the
-[`develop`](https://github.com/jamesm-dev/kairan/tree/develop) branch through pull requests, and
-`main` gets each phase once it is released. Nothing is on the internet yet.
+Phase 0 of 6, the foundations, is in the
+[`develop`](https://github.com/jamesm-dev/kairan/tree/develop) branch, merged by
+[pull request #1](https://github.com/jamesm-dev/kairan/pull/1). The full README is there too. Work
+goes into `develop` through pull requests, and `main` gets each phase once it is released. The site
+is not on the internet yet.
 
 Built with [tateru](https://github.com/jamesm-dev/tateru.dev).
