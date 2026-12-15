@@ -109,8 +109,9 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await expect(page.getByLabel('Markdown', { exact: true })).toBeVisible();
 		const title = unique(info);
 		await createDocument(page, title);
-		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Start');
-		await expect(page.getByRole('listitem').filter({ hasText: 'First step' })).toBeVisible();
+		// The document's own heading; the activity panel beside it has one too.
+		await expect(page.getByRole('heading', { level: 2, name: 'Start', exact: true })).toBeVisible();
+		await expect(page.getByRole('listitem').filter({ hasText: /^First step$/ })).toBeVisible();
 	});
 
 	test('a document made inside a department is seen by that department', async ({ page }, info) => {
@@ -389,7 +390,7 @@ test.describe('TSK-FF980F reviewing and submitting', () => {
 		await page.getByLabel('Why are you making this change?').fill('The second step was unclear');
 		await page.getByRole('button', { name: 'Submit changes' }).click();
 		await expect(page).toHaveURL(new RegExp(`/documents/${id}$`));
-		await expect(page.getByText('Second step, changed')).toBeVisible();
+		await expect(page.getByText('Second step, changed', { exact: true })).toBeVisible();
 		expect(await entries(page)).toBe(before + 1);
 		// The draft became the official text: nothing left to continue.
 		await expect(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();

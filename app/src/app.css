@@ -210,6 +210,18 @@
 		}
 	}
 
+	/* The activity panel beside a document (ADR-0018): a drawer on smaller screens; from xl up, while it
+	   is open, docked beside the text instead of over it. */
+	@media (width >= 80rem) {
+		.activity[data-docked='true']:not(:popover-open) {
+			display: flex;
+			position: fixed;
+			z-index: 5;
+			width: 22rem;
+			translate: 0 0;
+		}
+	}
+
 	.drawer {
 		inset: 0 0 0 auto;
 		height: 100dvh;

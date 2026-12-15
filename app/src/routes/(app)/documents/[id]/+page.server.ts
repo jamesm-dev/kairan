@@ -1,17 +1,25 @@
 import { error, fail } from '@sveltejs/kit';
+import { ACTIVITY_COOKIE, activityState } from '#lib/activity.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { openDocument } from '#lib/server/access/index.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
 import { actorOf, answer, text } from '../../team/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url, cookies }) => {
 	// Signed in is checked once, in hooks.server.ts. Every "no" below is the same 404.
-	const page = locals.account
-		? await openDocument(await getDb(), locals.account.id, params.id)
-		: null;
-	if (!page) error(404, 'There is no document here.');
-	return { page };
+	const db = await getDb();
+	const page = locals.account ? await openDocument(db, locals.account.id, params.id) : null;
+	if (!page || !locals.account) error(404, 'There is no document here.');
+	// An older page of History, from its "Older changes" link: a place in this document's own log.
+	const asked = url.searchParams.get('older');
+	const older = asked === null || asked === '' ? Number.NaN : Number(asked);
+	const history = await documentHistory(db, locals.account.id, params.id, {
+		older: Number.isSafeInteger(older) && older >= 0 ? older : null
+	});
+	if (!history) error(404, 'There is no document here.');
+	return { page, history, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
 };
 
 export const actions = {

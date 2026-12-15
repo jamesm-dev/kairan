@@ -87,7 +87,17 @@ Filled in by Claude where the owner's choices were silent, to confirm or change:
 7. **Who answers in a round** is everyone who holds `doc:approve` on the document, except the
    change's author.
 8. **A demo document shows all of it**: a long document with at least five members' changes, some
-   waiting, one same-step clash, and an owner edit.
+   waiting, one same-step clash, and an owner edit. Its members are made up, with `.test` addresses,
+   and it lives in the local data and the tests only.
+9. **A waiting change never lands on text it was not written for.** It remembers the text of each
+   step it changes. If that step has changed since (by an owner edit or another change), it is not
+   applied when its round closes: it goes back to its author, marked "changed by the owner since"
+   (or "changed since"), to redo against the current text. So an approved change never quietly
+   undoes an owner edit.
+10. **Switching the gate** applies to changes submitted afterwards. Rounds already open when it is
+    switched off run to their deadline as before.
+11. **Only the owner of the document's own team** may make an owner edit or switch a gate, checked
+    on the server on every request, and each is one `record()` call in the append-only log.
 
 ## Consequences
 
@@ -105,6 +115,10 @@ Filled in by Claude where the owner's choices were silent, to confirm or change:
   until Phase 2.
 - History of edits made before this decision shows as diffs too, because every event already keeps
   `before` and `after`.
+- Owner edits make the team owner's sign-in worth more: whoever holds it can rewrite every document
+  without a round. The record cannot be changed afterwards, which shows it but does not prevent it.
+  Asking for the password again before an owner edit is a cheap addition to weigh once owner edits
+  exist.
 - Revisit if owners edit around the gate so often that rounds lose their meaning, if teams ask for
   sign-off by one named person (the option set aside here), or once documents have owners of their
   own.
