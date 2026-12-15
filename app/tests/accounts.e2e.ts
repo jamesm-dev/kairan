@@ -30,6 +30,21 @@ async function createAccount(page: Page, email: string, password = PASSWORD): Pr
 	return codes.map((code) => code.trim());
 }
 
+/**
+ * The three projects sign in from one address at once, and every sign-in holds a try until its
+ * password is checked (slowdown.ts), so a burst can be told "Too many tries. Please wait 1 second".
+ * That is the guard working: like a person, wait and press again. Any other answer is the test's.
+ */
+async function untilNotSlowed(page: Page, attempt: () => Promise<unknown>) {
+	const slowed = page.getByRole('alert').filter({ hasText: 'Too many tries' });
+	for (let tries = 0; tries < 5; tries++) {
+		await attempt();
+		await page.waitForLoadState('networkidle');
+		if (!(await slowed.isVisible())) return;
+		await page.waitForTimeout(2000);
+	}
+}
+
 async function signOut(page: Page) {
 	// On a phone the sidebar is a panel behind the Menu button.
 	const panel = page.locator('#app-sidebar');
@@ -93,13 +108,21 @@ test('TSK-186C54 the demo note shows, and the demo account signs in', async ({ p
 	await expect(page.getByText('Trying it out? Use the demo account')).toContainText(
 		`${DEMO.email} / ${DEMO.password}`
 	);
-	await signIn(page, DEMO.email, DEMO.password);
+	await enterEmail(page, DEMO.email);
+	await untilNotSlowed(page, async () => {
+		await page.getByLabel('Password', { exact: true }).fill(DEMO.password);
+		await page.getByRole('button', { name: 'Sign in' }).click();
+	});
 	await expect(page).toHaveURL(/\/dashboard$/);
 	await expect(page.getByText(`Signed in as ${DEMO.email}`)).toBeVisible();
 });
 
 test('TSK-186C54 a wrong password keeps the person on the password step', async ({ page }) => {
-	await signIn(page, DEMO.email, 'not-the-password');
+	await enterEmail(page, DEMO.email);
+	await untilNotSlowed(page, async () => {
+		await page.getByLabel('Password', { exact: true }).fill('not-the-password');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+	});
 	await expect(page.getByText("That email and password don't match.")).toBeVisible();
 	await expect(page.getByLabel('Email')).toHaveValue(DEMO.email);
 	await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
@@ -131,8 +154,10 @@ test('TSK-186C54 focus follows the person through the steps, and a wrong passwor
 
 	// The form stays the same element: only the message arrives, and the box is emptied for a retry.
 	await page.locator('form[action="?/password"]').evaluate((f) => f.setAttribute('data-kept', ''));
-	await password.fill('not the password');
-	await password.press('Enter');
+	await untilNotSlowed(page, async () => {
+		await password.fill('not the password');
+		await password.press('Enter');
+	});
 	await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
 	await expect(page.locator('form[data-kept]')).toHaveCount(1);
 	await expect(password).toHaveValue('');

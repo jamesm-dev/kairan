@@ -204,6 +204,16 @@
 	color: var(--color-mute);
 }
 
+/* Sub-steps count a, b, c, and under them i, ii, iii. The Markdown keeps plain numbers, so the file
+   reads the same anywhere else. */
+.md-kairan ol ol {
+	list-style-type: lower-alpha;
+}
+
+.md-kairan ol ol ol {
+	list-style-type: lower-roman;
+}
+
 .md-kairan strong {
 	font-weight: 650;
 }

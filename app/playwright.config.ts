@@ -6,6 +6,9 @@ export default defineConfig({
 	testDir: 'tests',
 	testMatch: '**/*.e2e.ts',
 	forbidOnly: !!process.env.CI,
+	// One preview server answers every test. More than four browsers at once swamps it on a busy
+	// laptop, and the tests then fail for want of time rather than for a fault.
+	workers: 4,
 	reporter: [['list'], ['junit', { outputFile: 'reports/playwright.xml' }]],
 	use: { baseURL: `http://localhost:${PORT}` },
 	// Two phones, because Safari and Chrome differ, and one laptop.

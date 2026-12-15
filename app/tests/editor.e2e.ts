@@ -38,11 +38,20 @@ async function windowFor(browser: Browser, who: Person, info: TestInfo): Promise
 const unique = (info: TestInfo) => `E2E ${info.project.name} ${Date.now()}`;
 const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
 
+/** Chooses who will see a new document, in the drawer the dashed "+" opens. */
+async function chooseWhoSees(page: Page, place: string) {
+	await page.getByRole('button', { name: /^Who can see this:/ }).click();
+	await page.getByRole('radio', { name: place }).check();
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect(page.getByRole('button', { name: `Who can see this: ${place}` })).toBeVisible();
+}
+
 /** Makes a document open to the whole team through the form, and lands on it. */
 async function createDocument(page: Page, title: string, text = OFFICIAL): Promise<string> {
 	await page.goto('/documents/new');
+	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Title').fill(title);
-	await page.getByLabel('Who can see it').selectOption({ label: 'Whole team' });
+	await chooseWhoSees(page, 'Whole team');
 	await page.getByLabel('Markdown').fill(text);
 	await page.getByRole('button', { name: 'Create document' }).click();
 	await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
@@ -75,17 +84,41 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await page.goto('/documents');
 		await page.getByRole('link', { name: 'New document' }).click();
 		await expect(page).toHaveURL(/\/documents\/new$/);
-		// The live preview, as the person types.
+		// Laid out like a document: the same bar, no Share, the title as the heading.
+		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
+			'New document'
+		);
+		await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
+		await page.waitForLoadState('networkidle');
+		// Preview shows the document as it will look; Write goes back to the text.
 		await page.getByLabel('Markdown').fill('## Preview heading');
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await expect(
 			page
 				.getByRole('region', { name: 'Preview' })
 				.getByRole('heading', { name: 'Preview heading' })
 		).toBeVisible();
+		await expect(page.getByLabel('Markdown')).toBeHidden();
+		await page.getByRole('button', { name: 'Write', exact: true }).click();
+		await expect(page.getByLabel('Markdown')).toBeVisible();
 		const title = unique(info);
 		await createDocument(page, title);
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Start');
 		await expect(page.getByRole('listitem').filter({ hasText: 'First step' })).toBeVisible();
+	});
+
+	test('a document made inside a department is seen by that department', async ({ page }, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, 'editor');
+		await page.goto('/documents/new');
+		await page.waitForLoadState('networkidle');
+		const title = unique(info);
+		await page.getByLabel('Title').fill(title);
+		await chooseWhoSees(page, 'HR');
+		await page.getByLabel('Markdown').fill(OFFICIAL);
+		await page.getByRole('button', { name: 'Create document' }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+		await expect(page.getByRole('button', { name: /^Who can see this: HR/ })).toBeVisible();
 	});
 
 	test('a refused title keeps what was typed', async ({ page }, info) => {
@@ -261,4 +294,143 @@ test.describe('TSK-FF980F reviewing and submitting', () => {
 		await expect(page.getByRole('button', { name: 'Submit changes' })).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Back to editing' })).toBeVisible();
 	});
+});
+
+test.describe('TSK-8EBA87 TSK-C70D31 the toolbar and [[ suggestions', () => {
+	/** The editor of a document HR's editor can change; nothing here is saved. */
+	async function openEditor(page: Page) {
+		const problems: string[] = [];
+		page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+		page.on('pageerror', (e) => problems.push(e.message));
+		await signInAs(page, 'editor');
+		await page.goto(`/documents/${HOLIDAY_ID}/edit`);
+		await page.waitForLoadState('networkidle');
+		return { box: page.getByLabel('Markdown'), problems };
+	}
+	const select = (box: ReturnType<Page['getByLabel']>, from: number, to: number) =>
+		box.evaluate((el: HTMLTextAreaElement, [a, b]) => el.setSelectionRange(a!, b!), [from, to]);
+
+	test('the toolbar and shortcuts format the selection, and undo takes it back', async ({
+		page
+	}) => {
+		const { box, problems } = await openEditor(page);
+		await box.fill('Say hello now');
+		await select(box, 4, 9);
+		await page.getByRole('button', { name: 'Bold', exact: true }).click();
+		await expect(box).toHaveValue('Say **hello** now');
+		// The edit is one step for the browser's undo.
+		await box.press('ControlOrMeta+z');
+		await expect(box).toHaveValue('Say hello now');
+
+		await select(box, 4, 9);
+		await box.press('ControlOrMeta+i');
+		await expect(box).toHaveValue('Say *hello* now');
+
+		await box.fill('one\ntwo');
+		await select(box, 0, 7);
+		await page.getByRole('button', { name: 'Numbered steps' }).click();
+		await expect(box).toHaveValue('1. one\n2. two');
+		await page.getByRole('button', { name: 'Bulleted list' }).click();
+		await expect(box).toHaveValue('- one\n- two');
+
+		// One stop for Tab; the arrow keys move along the toolbar.
+		const toolbar = page.getByRole('toolbar', { name: 'Formatting' });
+		await toolbar.getByRole('button', { name: 'Heading' }).focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(toolbar.getByRole('button', { name: 'Bold', exact: true })).toBeFocused();
+		expect(problems).toEqual([]);
+	});
+
+	test('typing [[ suggests only documents the person can read, and Enter links one', async ({
+		page
+	}) => {
+		const { box, problems } = await openEditor(page);
+		await box.fill('See ');
+		await box.press('End');
+		await box.pressSequentially('[[');
+		const options = page.getByRole('listbox', { name: 'Documents to link to' }).getByRole('option');
+		await expect(options.first()).toBeVisible();
+		// Typing narrows the list. HR's editor reads Expense claims, but not the Price list (Sales), not
+		// the Board meeting notes (Leadership), and this document is never offered for itself.
+		// The words on screen (the same words are also read out, from a hidden live region after it).
+		const none = page.getByText('No document you can open is called that.').first();
+		for (const words of ['Price', 'Board meeting', 'Holiday']) {
+			await box.pressSequentially(words);
+			await expect(none).toBeVisible();
+			await expect(options).toHaveCount(0);
+			for (let i = 0; i < words.length; i++) await box.press('Backspace');
+		}
+		await box.pressSequentially('exp');
+		await expect(options).toHaveText(['Expense claims']);
+		await box.press('Enter');
+		await expect(box).toHaveValue('See [[Expense claims]]');
+		await expect(options).toHaveCount(0);
+
+		// Escape closes the list; the toolbar's button opens it again between new brackets.
+		await box.pressSequentially(' and [[');
+		await expect(options.first()).toBeVisible();
+		await box.press('Escape');
+		await expect(options).toHaveCount(0);
+		await box.press('Backspace');
+		await box.press('Backspace');
+		await page.getByRole('button', { name: 'Link to a document' }).click();
+		await expect(options.first()).toBeVisible();
+		await box.press('ArrowDown');
+		await box.press('Enter');
+		await expect(box).toHaveValue(/^See \[\[Expense claims\]\] and \[\[[^\]]+\]\]$/);
+		expect(problems).toEqual([]);
+	});
+
+	test('Enter carries a list on, Tab nests an item, and Enter on an empty item ends the list', async ({
+		page
+	}) => {
+		const { box, problems } = await openEditor(page);
+		await box.fill('');
+		await box.pressSequentially('1. Open the form');
+		await box.press('Enter');
+		await expect(box).toHaveValue('1. Open the form\n2. ');
+		// Tab puts it under the step above, counting again from 1 (a, b, c in Kairan's style).
+		await box.press('Tab');
+		await expect(box).toHaveValue('1. Open the form\n   1. ');
+		await expect(box).toBeFocused();
+		await box.pressSequentially('Sign it');
+		await box.press('Shift+Tab');
+		await expect(box).toHaveValue('1. Open the form\n2. Sign it');
+		await box.press('Enter');
+		await box.press('Enter');
+		await expect(box).toHaveValue('1. Open the form\n2. Sign it\n');
+
+		await box.pressSequentially('\n- milk');
+		await box.press('Enter');
+		await expect(box).toHaveValue('1. Open the form\n2. Sign it\n\n- milk\n- ');
+		expect(problems).toEqual([]);
+	});
+});
+
+test('TSK-B3A525 the preview of a new document has the "Kairan style" switch, and keeps what was typed', async ({
+	page
+}, info) => {
+	const problems: string[] = [];
+	page.on('pageerror', (e) => problems.push(e.message));
+	await signInAs(page, 'owner');
+	await page.goto('/documents/new');
+	await page.waitForLoadState('networkidle');
+	const title = `E2E look ${info.project.name} ${Date.now()}`;
+	await page.getByLabel('Title').fill(title);
+	const box = page.getByLabel('Markdown');
+	await box.fill('1. One\n   1. Under it');
+
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	const body = page.locator('.md-body');
+	await expect(body).toHaveClass(/md-kairan/);
+	// Steps under a step count a, b, c.
+	await expect(body.locator('ol ol')).toHaveCSS('list-style-type', 'lower-alpha');
+	await page.getByRole('switch', { name: 'Kairan style' }).click();
+	await expect(body).toHaveClass(/md-plain/);
+	await expect(body.locator('ol ol')).toHaveCSS('list-style-type', 'decimal');
+
+	await page.getByRole('button', { name: 'Write', exact: true }).click();
+	await expect(box).toHaveValue('1. One\n   1. Under it');
+	await expect(page.getByLabel('Title')).toHaveValue(title);
+	expect(problems).toEqual([]);
 });

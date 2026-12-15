@@ -36,6 +36,8 @@ const action =
 	'inline-flex items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50';
 const md = 'min-h-11 px-4 text-[0.9375rem] sm:min-h-10';
 const sm = 'min-h-9 px-3 text-sm';
+/** As tall as the sidebar's rows: for a page's own main actions. */
+const lg = 'min-h-11 px-5 text-base [&_svg]:size-5';
 const looks = {
 	solid: 'bg-ink text-paper hover:bg-ink/85',
 	button: 'border border-edge bg-paper text-ink hover:bg-soft',
@@ -57,6 +59,10 @@ export const solidSm = `${action} ${sm} ${looks.solid}`;
 export const buttonSm = `${action} ${sm} ${looks.button}`;
 export const ghostSm = `${action} ${sm} ${looks.ghost}`;
 export const dangerSm = `${action} ${sm} ${looks.danger}`;
+/** The same, large, for the main actions of a page (New document; Create, Cancel, Preview). */
+export const solidLg = `${action} ${lg} ${looks.solid}`;
+export const buttonLg = `${action} ${lg} ${looks.button}`;
+export const ghostLg = `${action} ${lg} ${looks.ghost}`;
 
 /** A small label beside a name: Owner, You, Built in. */
 export const badge =
