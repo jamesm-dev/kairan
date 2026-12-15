@@ -1,7 +1,7 @@
 ---
 title: Decision Record Beside The Document
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, knowing-why]
 status: planned
 theme: Knowing Why
@@ -37,4 +37,5 @@ Events and current state are written in one transaction. The record is a reading
 
 - Theme: [[Knowing Why]]
 - From: [[Append-Only Event Log]] · [[Per-Line Decision Record]]
+- Beside it: [[Document Activity Panel]] shows the whole document's history; this shows one line's
 - Phase: 1, in [[ROADMAP]]
