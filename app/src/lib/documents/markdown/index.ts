@@ -8,7 +8,7 @@ export {
 	SIMILARITY_THRESHOLD
 } from './diff.ts';
 export type { Change } from './diff.ts';
-export { render, isSafeUrl, CALLOUT_TYPES } from './render.ts';
+export { render, parseMarkdown, isSafeUrl, CALLOUT_TYPES } from './render.ts';
 export type { RenderOptions, ResolvedLink, SafeHtml } from './render.ts';
 export { extractLinks, rewriteLinks } from './links.ts';
 export type { WikiLink } from './links.ts';

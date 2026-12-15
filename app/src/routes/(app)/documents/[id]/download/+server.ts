@@ -1,0 +1,34 @@
+import { error } from '@sveltejs/kit';
+import { contentDisposition } from '#lib/documents/files/names.ts';
+import { getDb } from '#lib/server/db/index.ts';
+import { downloadDocument } from '#lib/server/documents/download/index.ts';
+import type { RequestHandler } from './$types';
+
+/**
+ * `GET /documents/<id>/download?format=md|html|pdf|docx&look=kairan|plain`. Signed out is a redirect
+ * to /signin, made once in hooks.server.ts. Every "no" below is the same 404 as a missing document: a
+ * document this person cannot read, one that does not exist, and a `format` that is not one of four.
+ * `look` is for HTML, PDF and Word, and is the house style when missing or unknown.
+ */
+export const GET: RequestHandler = async ({ params, locals, url }) => {
+	const file = locals.account
+		? await downloadDocument(
+				await getDb(),
+				locals.account.id,
+				params.id,
+				url.searchParams.get('format'),
+				url.searchParams.get('look'),
+				url.origin
+			)
+		: null;
+	if (!file) error(404, 'There is no document here.');
+	return new Response(file.body as BodyInit, {
+		headers: {
+			'content-type': file.type,
+			// An attachment, so even the HTML file is saved and never drawn on Kairan's own site.
+			'content-disposition': contentDisposition(file.name),
+			'x-content-type-options': 'nosniff',
+			'cache-control': 'private, no-store'
+		}
+	});
+};

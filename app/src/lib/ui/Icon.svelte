@@ -17,7 +17,10 @@
 		| 'bullets'
 		| 'numbers'
 		| 'link'
-		| 'document-link';
+		| 'document-link'
+		| 'download'
+		| 'upload'
+		| 'search';
 </script>
 
 <script lang="ts">
@@ -80,6 +83,15 @@
 		/>
 	{:else if name === 'document-link'}
 		<path d="M7 5H4v14h3M10.5 5h-3v14h3M13.5 5h3v14h-3M17 5h3v14h-3" />
+	{:else if name === 'download'}
+		<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" />
+		<path d="M5 19.5h14" />
+	{:else if name === 'upload'}
+		<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" />
+		<path d="M5 19.5h14" />
+	{:else if name === 'search'}
+		<circle cx="11" cy="11" r="6" />
+		<path d="M15.5 15.5L20 20" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}
