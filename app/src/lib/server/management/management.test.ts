@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildTaskIndex, effectivePhase, type Plan } from '../../../routes/management/api.ts';
 import { ManagementError, readBoard, writes, type Context } from './ops.ts';
-import { openBoard } from './store.ts';
+import { openBoard, write as storeWrite } from './store.ts';
 
 const plan = JSON.parse(
 	readFileSync(
@@ -37,6 +37,16 @@ describe('the standalone database', () => {
 		expect(tables).toHaveLength(13);
 		expect(readBoard(ctx.db).assignees).toEqual([]);
 		expect(readBoard(ctx.db).pullRequests).toBeNull();
+	});
+});
+
+describe('the write endpoint', () => {
+	it('refuses an operation name that is only inherited, such as constructor', () => {
+		for (const op of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+			expect(() => storeWrite({ state: 'unused', db: ':memory:' }, op, {}, NOW)).toThrow(
+				/no such operation/
+			);
+		}
 	});
 });
 

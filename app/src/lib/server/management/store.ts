@@ -60,7 +60,9 @@ export function readAll(paths: Paths, now: Date) {
 
 /** One write. Throws a ManagementError carrying the sentence the page shows. */
 export function write(paths: Paths, op: string, body: Record<string, unknown>, now: Date): unknown {
-	const handler = writes[op];
+	// Own keys only: `op` comes from the URL, and a plain lookup would find what every object
+	// inherits (`constructor`, `toString`) and run it as if it were a write.
+	const handler = Object.hasOwn(writes, op) ? writes[op] : undefined;
 	if (!handler) throw new ManagementError(`there is no such operation: ${op}`, 404);
 	const plan = readPlan(paths.state);
 	return handler({ db: board(paths.db), plan, now }, body);

@@ -188,6 +188,12 @@ if command -v node >/dev/null 2>&1; then
     node -e 'process.stdout.write(JSON.stringify({hook_event_name:"SubagentStop",agent_type:"security-reviewer",agent_transcript_path:process.argv[1],last_assistant_message:process.argv[2]}))' "$config/projects/p/s/subagents/agent-selftest.jsonl" "$message" \
       | CLAUDE_PROJECT_DIR="$here" CLAUDE_CONFIG_DIR="$config" node "$gate" >/dev/null
   }
+  handback() { # handback <report> [final message]: the same reviewer finishing through the hand-back tool, as a background agent does
+    node -e 'console.log(JSON.stringify({type:"assistant",message:{model:"claude-opus-5-5",content:[{type:"tool_use",name:"SubagentHandback",input:{message:process.argv[1]}}]}}))' "$1" \
+      >> "$tmp/claude-config/projects/p/s/subagents/agent-selftest.jsonl"
+    node -e 'process.stdout.write(JSON.stringify({hook_event_name:"SubagentStop",agent_type:"security-reviewer",agent_transcript_path:process.argv[1],last_assistant_message:process.argv[2]}))' "$config/projects/p/s/subagents/agent-selftest.jsonl" "${2:-}" \
+      | CLAUDE_PROJECT_DIR="$here" CLAUDE_CONFIG_DIR="$config" node "$gate" >/dev/null
+  }
   # Everything so far counts as pushed, so only the commits below are judged.
   git update-ref refs/remotes/origin/main HEAD
   check "ordinary commands pass" "allows Bash 'git status && ls'"
@@ -201,6 +207,21 @@ if command -v node >/dev/null 2>&1; then
   check "staging and committing in one command is refused" "denies Bash 'git add gate.txt && git commit -m change'"
   check "a command that touches the review records is refused" "denies Bash 'ls .git/kairan-security'"
   check "a file edit of the review records is refused" "denies Write .git/kairan-security/x"
+  check "git config that moves core.hooksPath is refused" "denies Bash 'git config core.hooksPath /tmp'"
+  check "an alias defined and used in one command is refused" "denies Bash \"git config alias.x 'commit --no-verify' && git x\""
+  check "an alias given inline with -c is refused" "denies Bash \"git -c alias.ci='commit --no-verify' ci -m change\""
+  check "GIT_ variables in front of a commit are refused" "denies Bash 'GIT_INDEX_FILE=other git commit -m change'"
+  check "a file edit inside .git is refused" "denies Edit .git/config"
+  check "a command that writes .git/config is refused" "denies Bash 'echo x >> .git/config'"
+  check "an ordinary git config read still passes" "allows Bash 'git config --get user.name'"
+  check "GIT_PAGER in front of git log still passes" "allows Bash 'GIT_PAGER=cat git log -1'"
+  check "an alias set through GIT_CONFIG_ variables is refused" "denies Bash \"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='commit --no-verify' git x\""
+  check "git config with the setting name in a variable is refused" "denies Bash 'k=core.hooksPath; git config \$k /dev/null'"
+  check "pointing core.hooksPath at .githooks, as /setup does, still passes" "allows Bash 'git config core.hooksPath .githooks'"
+  check "reading core.hooksPath still passes" "allows Bash 'git config --get core.hooksPath'"
+  check "a file edit of a session transcript is refused" "denies Write 'C:/Users/x/.claude/projects/p/s/subagents/agent-x.jsonl'"
+  check "a command that writes a session transcript is refused" "denies Bash 'echo x >> ~/.claude/projects/p/s.jsonl'"
+  check "memory notes beside the transcripts can still be written" "allows Write 'C:/Users/x/.claude/projects/p/memory/note.md'"
   fp=$(CLAUDE_PROJECT_DIR="$here" node "$gate" fingerprint | sed -n 's/^staged \([0-9a-f]\{64\}\)$/\1/p')
   pass_msg=$(printf 'VERDICT: PASS\nREVIEWED-STAGED: %s' "$fp")
   review claude-sonnet-5-5 "$pass_msg" "staged $fp" "node $gate fingerprint" "git diff --cached"
@@ -209,11 +230,29 @@ if command -v node >/dev/null 2>&1; then
   check "a pass that never read the staged diff is not recorded" "denies Bash 'git commit -m change'"
   review claude-opus-5-5 "$pass_msg" "staged $fp" "node $gate fingerprint" "git diff --cached"
   check "after a real pass the commit goes through" "allows Bash 'git commit -m change'"
+  git config core.hooksPath /dev/null
+  check "a reviewed commit is refused while core.hooksPath points away from .githooks" "denies Bash 'git commit -m change'"
+  git config core.hooksPath .githooks
   git commit -q -m "reviewed change"
   check "a commit made from reviewed changes pushes with no second review" "allows Bash 'git push -u origin HEAD'"
   printf 'unreviewed\n' > gate.txt && git add gate.txt && git commit -q -m "unreviewed change"
   check "a push of an unreviewed commit is refused" "denies Bash 'git push'"
   check "a push that skips the hooks is refused" "denies Bash 'git push --no-verify'"
+  printf 'handed back\n' > gate.txt && git add gate.txt
+  fp=$(CLAUDE_PROJECT_DIR="$here" node "$gate" fingerprint | sed -n 's/^staged \([0-9a-f]\{64\}\)$/\1/p')
+  review claude-opus-5-5 "" "staged $fp" "node $gate fingerprint" "git diff --cached"
+  handback "$(printf 'VERDICT: BLOCK\nREVIEWED-STAGED: %s' "$fp")"
+  check "a BLOCK handed back through the hand-back tool records nothing" "denies Bash 'git commit -m change'"
+  review claude-opus-5-5 "" "staged $fp" "node $gate fingerprint"
+  handback "$(printf 'Read in full with git diff --cached.\nVERDICT: PASS\nREVIEWED-STAGED: %s' "$fp")"
+  check "a hand-back that only says it ran git diff --cached is not recorded" "denies Bash 'git commit -m change'"
+  review claude-opus-5-5 "" "staged $fp" "node $gate fingerprint" "git diff --cached"
+  handback "$(printf 'VERDICT: PASS\nREVIEWED-STAGED: %s' "$fp")" 'VERDICT: BLOCK'
+  check "a BLOCK in the final message outweighs a PASS handed back" "denies Bash 'git commit -m change'"
+  review claude-opus-5-5 "" "staged $fp" "node $gate fingerprint" "git diff --cached"
+  handback "$(printf 'VERDICT: PASS\nREVIEWED-STAGED: %s' "$fp")"
+  check "a pass handed back through the hand-back tool is recorded" "allows Bash 'git commit -m change'"
+  git commit -q -m "handed-back change"
   git update-ref -d refs/remotes/origin/main
 else
   skip "node not installed, the security gate not checked"

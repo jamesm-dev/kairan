@@ -168,16 +168,46 @@ const LAUNCHERS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', '
 // git commands that change neither the index nor the commits on any branch.
 const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'rev-list', 'ls-files', 'ls-tree', 'cat-file', 'describe', 'shortlog', 'blame', 'grep', 'help', 'version', 'var', 'for-each-ref', 'symbolic-ref', 'check-ignore', 'check-attr', 'name-rev', 'merge-base', 'fetch', 'remote', 'config', 'branch', 'tag', 'reflog', 'whatchanged', 'count-objects', 'fsck']);
 
+// Config that decides which hooks run or what a git word means. Changing it - or reading in a file
+// that might - would let a later commit or push skip the review or the secret scan.
+const GUARD_KEY = /hookspath|alias|include/i;
+const CONFIG_REWRITES = new Set(['--remove-section', '--rename-section', '-e', '--edit']);
+const INLINE_CONFIG = 'this git command sets an alias, an include or core.hooksPath for itself (-c or --config-env), which can turn it into a commit or push that skips the checks. Run it without that.';
+const GUARDED_CONFIG = 'git config may not change core.hooksPath (other than to .githooks), aliases or includes, or rewrite whole sections: that is how a commit or push skips the review and the secret scan. Change those by hand, outside Claude, if you mean to.';
+
+// Reads pass. Of the guarded settings, the one write allowed is core.hooksPath = .githooks, which is
+// what /setup runs on a fresh clone. A setting named through a variable cannot be judged.
+function configRefusal(rest) {
+  const words = rest.filter((w) => !w.startsWith('-'));
+  const verb = /^(get|list|set|unset|rename-section|remove-section|edit)$/i.test(words[0] ?? '') ? words[0].toLowerCase() : '';
+  const args = verb ? words.slice(1) : words;
+  const rewriting = ['rename-section', 'remove-section', 'edit'].includes(verb) || rest.some((w) => CONFIG_REWRITES.has(w.toLowerCase()));
+  if (rewriting) return GUARDED_CONFIG;
+  const reading = verb === 'get' || verb === 'list' || rest.some((w) => /^(--get(-all|-regexp|-urlmatch|-color|-colorbool)?|--list|-l)$/i.test(w));
+  if (reading) return null;
+  if (/[$%`]/.test(args[0] ?? '')) return 'git config with a variable for the setting name cannot be checked. Write the name out.';
+  const plainWrite = !rest.some((w) => /^--(unset|unset-all|add|replace-all|file|blob|global|system)\b/i.test(w));
+  if (plainWrite && args.length === 2 && /^core\.hookspath$/i.test(args[0]) && /^(\.\/)?\.githooks\/?$/.test(args[1])) return null;
+  if (rest.some((w) => GUARD_KEY.test(w))) return GUARDED_CONFIG;
+  return null;
+}
+
 function parseGit(args, cwd) {
   let i = 0;
   let dir = cwd;
   let hooksOff = false;
   let otherRepo = false;
+  let refuse = null;
   while (i < args.length && args[i].startsWith('-')) {
     const [name, value] = args[i].split(/=(.*)/s);
     if (name === '-C') { dir = resolveDir(dir, args[i + 1]); i += 2; continue; }
-    if (name === '-c') { if (/^core\.hookspath=/i.test(args[i + 1] ?? '')) hooksOff = true; i += 2; continue; }
-    if (name === '--config-env') { if (/^core\.hookspath=/i.test(value ?? args[i + 1] ?? '')) hooksOff = true; i += value === undefined ? 2 : 1; continue; }
+    if (name === '-c' || name === '--config-env') {
+      const setting = name === '-c' ? args[i + 1] ?? '' : value ?? args[i + 1] ?? '';
+      if (/^core\.hookspath=/i.test(setting)) hooksOff = true;
+      else if (/^(alias\.|include)/i.test(setting)) refuse = INLINE_CONFIG;
+      i += name === '-c' || value === undefined ? 2 : 1;
+      continue;
+    }
     if (name === '--git-dir' || name === '--work-tree') { otherRepo = true; i += value === undefined ? 2 : 1; continue; }
     if (['--namespace', '--super-prefix', '--exec-path', '--attr-source'].includes(name) && value === undefined) { i += 2; continue; }
     i++;
@@ -188,10 +218,12 @@ function parseGit(args, cwd) {
   if (sub && !['commit', 'push'].includes(sub) && !READ_ONLY_GIT.has(sub)) {
     let alias = '';
     try { alias = git(dir, ['config', '--get', `alias.${sub}`]).trim(); } catch { /* no alias */ }
-    if (alias.startsWith('!')) return { shell: alias.slice(1), dir };
+    // A shell alias inherits -c settings, so a hooks override in front of it is refused too.
+    if (alias.startsWith('!')) return { shell: alias.slice(1), dir, refuse: refuse ?? (hooksOff ? INLINE_CONFIG : null) };
     if (alias) { const words = tokenize(alias, false); sub = words[0]; rest = [...words.slice(1), ...rest]; }
   }
-  return { sub, rest, dir, hooksOff, otherRepo };
+  if (sub === 'config') refuse = refuse ?? configRefusal(rest);
+  return { sub, rest, dir, hooksOff, otherRepo, refuse };
 }
 
 // Every git commit and git push in a command, with what runs before it.
@@ -201,13 +233,23 @@ function findOps(command, ps, cwd, depth = 0) {
   let before = 'clean'; // 'clean' | 'commit' (only gated commits so far) | 'other'
   for (const seg of splitCommands(command, ps)) {
     let words = tokenize(seg, ps);
-    while (words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === '&' || words[0] === '.')) words = words.slice(1);
+    const env = [];
+    while (words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === '&' || words[0] === '.')) {
+      if (words[0].includes('=')) env.push(words[0]);
+      words = words.slice(1);
+    }
     if (!words.length) continue;
     const head = path.basename(words[0]).toLowerCase().replace(/\.exe$/, '');
     if (CD.has(head)) { dir = resolveDir(dir, words.find((w, k) => k > 0 && !w.startsWith('-'))); continue; }
     if (HARMLESS.has(head)) continue;
     if (head === 'git') {
       const g = parseGit(words.slice(1), dir);
+      // GIT_INDEX_FILE, GIT_CONFIG_*, GIT_DIR... can point git at an index, config, alias or hooks
+      // the review never saw. In front of a read-only command (GIT_PAGER=cat git log) they are fine.
+      if (!g.refuse && env.some((a) => /^GIT_/i.test(a)) && (g.shell !== undefined || g.sub === 'config' || !READ_ONLY_GIT.has(g.sub))) {
+        g.refuse = 'this git command has GIT_ variables set in front of it, which can point it at another index, config or set of hooks than the review saw. Run it without them.';
+      }
+      if (g.refuse) { ops.push({ kind: 'refuse', reason: g.refuse }); before = 'other'; continue; }
       if (g.shell !== undefined) {
         const inner = depth < 3 ? findOps(g.shell, false, g.dir, depth + 1) : [];
         ops.push(...inner.map((op) => ({ ...op, before: before === 'clean' ? op.before : 'other' })));
@@ -304,13 +346,27 @@ function readPush(args) {
   return r;
 }
 
+function hooksInPlace(dir) {
+  let value = '';
+  try { value = git(dir, ['config', '--get', 'core.hooksPath']).trim(); } catch { return false; }
+  if (!value) return false;
+  const top = git(dir, ['rev-parse', '--show-toplevel']).trim();
+  const same = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  return same(path.resolve(top, value)) === same(path.resolve(top, '.githooks'));
+}
+
 function judge(op, project) {
+  if (op.kind === 'refuse') return op.reason;
   const what = `git ${op.kind}`;
   if (op.hooksOff || (op.kind === 'commit' ? readCommit(op.args).noVerify : readPush(op.args).noVerify)) {
     return `this ${what} skips git's own hooks (--no-verify, -n or core.hooksPath), and those hooks scan for secrets. Run it without that.`;
   }
   if (op.otherRepo) return `${what} with --git-dir or --work-tree is not something the gate can check. Run it from inside the repository instead.`;
   if (!guarded(project, op.dir)) return null;
+  // However core.hooksPath was changed, git's secret scan only runs if it points at .githooks.
+  if (!(op.kind === 'push' && (readPush(op.args).dryRun || readPush(op.args).deletes)) && !hooksInPlace(op.dir)) {
+    return `git's hooks are not pointed at .githooks here, so the secret scan would not run on this ${what}. Run \`git config core.hooksPath .githooks\` (what /setup does on a fresh clone), then try again.`;
+  }
 
   if (op.kind === 'commit') {
     if (op.before !== 'clean') {
@@ -339,6 +395,9 @@ function judge(op, project) {
 
 // ---- The three jobs ----------------------------------------------------------
 
+// Claude Code's session and subagent transcripts, under <config>/projects/.
+const TRANSCRIPT = /\.claude[\\/]+projects[\\/]+[^\s'"]*(\.jsonl|[\\/]subagents\b)/i;
+
 function deny(reason) {
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Kairan security gate: ${reason}` }
@@ -351,13 +410,25 @@ function beforeTool(input, project) {
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const file = String(ti.file_path ?? ti.notebook_path ?? '');
     if (file.toLowerCase().includes(RECORDS)) deny('review records are written by the gate itself, never by a file edit.');
+    // Inside .git: its config and hooks decide whether the secret scan runs at all.
+    else if (/(^|[\\/])\.git[\\/]/i.test(file)) deny('files inside .git are not edited by hand here: its config and hooks decide whether the secret scan runs.');
+    // Session transcripts are the evidence a review is recorded from.
+    else if (TRANSCRIPT.test(file)) deny('session transcripts are the evidence the gate reads, and are never edited.');
     return;
   }
   if (tool !== 'Bash' && tool !== 'PowerShell') return;
   const command = String(ti.command ?? '');
+  if (TRANSCRIPT.test(command)) {
+    deny('a command may not touch session transcripts: they are the evidence the gate reads. Use the Read or Grep tool to look at one.');
+    return;
+  }
   if (!/git|kairan-security|subagentstop/i.test(command)) return;
   if (command.toLowerCase().includes(RECORDS) || (/security-gate/i.test(command) && /subagentstop/i.test(command))) {
     deny('review records are written by the gate itself, never by a command.');
+    return;
+  }
+  if (/\.git[\\/]+(config|hooks)\b/i.test(command)) {
+    deny("a command may not touch .git/config or .git/hooks: they decide whether git's secret scan runs. Use git config to read settings.");
     return;
   }
   let ops;
@@ -381,21 +452,31 @@ function beforeTool(input, project) {
 function afterReviewer(input, project) {
   if (input.agent_type !== REVIEWER) return;
   const say = (text) => process.stdout.write(JSON.stringify({ systemMessage: `Security review: ${text}` }));
-  const msg = String(input.last_assistant_message ?? '');
-  const field = (name) => msg.match(new RegExp(`^[*_\`\\s]*${name}[*_\`\\s]*:[*_\`\\s]*(.*)$`, 'im'))?.[1] ?? null;
-  const verdict = field('VERDICT');
-  if (!verdict || !/^PASS\b/i.test(verdict) || /VERDICT[^\n]*BLOCK/i.test(msg)) { say('not passed, so nothing was recorded.'); return; }
-
   const transcript = String(input.agent_transcript_path ?? '');
   const home = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   const inside = path.relative(home, path.resolve(transcript || '.'));
-  if (!transcript || inside.startsWith('..') || path.isAbsolute(inside) || !fs.existsSync(transcript)) {
+  const found = Boolean(transcript) && !inside.startsWith('..') && !path.isAbsolute(inside) && fs.existsSync(transcript);
+  const entries = found ? fs.readFileSync(transcript, 'utf8').split('\n').filter(Boolean).map((l) => {
+    try { return JSON.parse(l); } catch { return null; }
+  }).filter(Boolean) : [];
+
+  // The report is the reviewer's last word: its final message, or - when a background agent hands
+  // its report back through the SubagentHandback tool - that call's message, if it was the last
+  // thing the reviewer did. last_assistant_message does not carry a tool call's text.
+  const lastTurn = entries.filter((e) => e.type === 'assistant').at(-1);
+  const handback = (Array.isArray(lastTurn?.message?.content) ? lastTurn.message.content : [])
+    .filter((c) => c.type === 'tool_use' && c.name === 'SubagentHandback')
+    .map((c) => String(c.input?.message ?? '')).at(-1);
+  const final = String(input.last_assistant_message ?? '');
+  const msg = handback ?? final;
+  const field = (name) => msg.match(new RegExp(`^[*_\`\\s]*${name}[*_\`\\s]*:[*_\`\\s]*(.*)$`, 'im'))?.[1] ?? null;
+  const verdict = field('VERDICT');
+  // A BLOCK anywhere in the last word - the final message or the hand-back - outweighs a PASS.
+  if (!verdict || !/^PASS\b/i.test(verdict) || /VERDICT[^\n]*BLOCK/i.test(`${msg}\n${final}`)) { say('not passed, so nothing was recorded.'); return; }
+  if (!found) {
     say('passed, but its transcript could not be found, so the pass was not recorded.');
     return;
   }
-  const entries = fs.readFileSync(transcript, 'utf8').split('\n').filter(Boolean).map((l) => {
-    try { return JSON.parse(l); } catch { return null; }
-  }).filter(Boolean);
   const models = new Set(entries.filter((e) => e.type === 'assistant').map((e) => e.message?.model).filter((m) => m && !m.startsWith('<')));
   if (!models.size || [...models].some((m) => !m.startsWith(MODEL))) {
     say(`ran on ${[...models].join(', ') || 'an unknown model'}, not ${MODEL}, so the pass was not recorded.`);
@@ -405,7 +486,9 @@ function afterReviewer(input, project) {
   const results = [];
   for (const e of entries) {
     for (const c of Array.isArray(e.message?.content) ? e.message.content : []) {
-      if (c.type === 'tool_use') uses.push(JSON.stringify(c.input ?? {}));
+      // Only commands the reviewer actually ran count as reading: never its report (the hand-back
+      // is a tool call too), a search pattern, or a command's description.
+      if (c.type === 'tool_use' && (c.name === 'Bash' || c.name === 'PowerShell')) uses.push(String(c.input?.command ?? ''));
       if (c.type === 'tool_result') results.push(typeof c.content === 'string' ? c.content : JSON.stringify(c.content ?? ''));
     }
   }
@@ -416,11 +499,11 @@ function afterReviewer(input, project) {
   const missed = [];
   const staged = field('REVIEWED-STAGED')?.match(/\b[0-9a-f]{64}\b/i)?.[0].toLowerCase();
   if (staged) {
-    if (saw(staged) && ran(/git[^"]*diff[^"]*--(cached|staged)/)) { recordPass(project, staged, 'staged changes'); recorded.push('the staged changes'); }
+    if (saw(staged) && ran(/(?:^|[;&|(\n])\s*git\b[^;&|\n]*\bdiff\b[^;&|\n]*--(cached|staged)\b/)) { recordPass(project, staged, 'staged changes'); recorded.push('the staged changes'); }
     else missed.push('the staged changes (it must run the fingerprint and git diff --cached itself)');
   }
   const commits = [...(field('REVIEWED-COMMITS') ?? '').matchAll(/\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b/gi)].map((m) => m[0].toLowerCase());
-  const looked = ran(/git[^"]*\b(show|log|diff)\b/);
+  const looked = ran(/(?:^|[;&|(\n])\s*git\b[^;&|\n]*\b(show|log|diff)\b/);
   for (const sha of commits) {
     try {
       if (!saw(sha) || !looked) throw new Error('it must list the commits with the fingerprint and read them with git itself');
@@ -457,8 +540,19 @@ if (process.argv[2] === 'fingerprint') {
   for await (const chunk of process.stdin) raw += chunk;
   let input = null;
   try { input = JSON.parse(raw); } catch { /* not hook input: nothing to judge */ }
-  if (input?.hook_event_name === 'PreToolUse') beforeTool(input, input.cwd && !process.env.CLAUDE_PROJECT_DIR ? input.cwd : project);
-  else if (input?.hook_event_name === 'SubagentStop') {
+  if (input?.hook_event_name === 'PreToolUse') {
+    // Fail closed: if the gate itself breaks, anything that could commit, push or touch what the
+    // gate guards is refused rather than waved through as a hook error.
+    try {
+      beforeTool(input, input.cwd && !process.env.CLAUDE_PROJECT_DIR ? input.cwd : project);
+    } catch (e) {
+      const ti = input.tool_input ?? {};
+      const said = `${ti.command ?? ''} ${ti.file_path ?? ''} ${ti.notebook_path ?? ''}`;
+      if (/\bgit\b|kairan-security|\.git[\\/]|\.claude[\\/]+projects/i.test(said)) {
+        deny(`the gate failed (${String(e?.message ?? e).split('\n')[0]}), so it cannot let this through. Run the self-test: bash .claude/scripts/selftest.sh`);
+      }
+    }
+  } else if (input?.hook_event_name === 'SubagentStop') {
     try { afterReviewer(input, project); } catch (e) {
       process.stdout.write(JSON.stringify({ systemMessage: `Security review: the pass could not be recorded (${String(e.message).split('\n')[0]}).` }));
     }
