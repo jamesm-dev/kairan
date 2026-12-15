@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { onMount, untrack } from 'svelte';
+	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
+	import { beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import EditorPane from '#lib/ui/EditorPane.svelte';
@@ -27,12 +29,14 @@
 	 * its heading (typed in place), then the Markdown. A floating bar holds Preview, Cancel and Create.
 	 * Who will see it is chosen in a drawer opened by the dashed "+" (ADR-0016): the whole team or some
 	 * departments, people outside those departments, and, for the team owner, people from outside the
-	 * team, whose invite links are shown once the document exists.
+	 * team, whose invite links are shown once the document exists. What is typed saves itself as a
+	 * private draft a moment after each change and when the page is left (ADR-0017), so a person can
+	 * close it and continue later from "Your drafts".
 	 */
 	let { data, form }: PageProps = $props();
 	const places = $derived(data.places);
 	const canCreate = $derived(places.team || places.departments.length > 0);
-	const { submit, ...busy } = oneAtATime();
+	const { submit: once, ...busy } = oneAtATime();
 
 	const refused = $derived(form && 'problem' in form ? form : null);
 	const made = $derived(
@@ -42,9 +46,14 @@
 	);
 	const viewer = $derived(places.roles.find((r) => r.name === 'Viewer'));
 
+	// The draft the page opened with, read once: the page's data is read again when the look changes
+	// (LookSwitch), and that must not put back older words over what is being typed.
+	const opened = untrack(() => data.draft);
 	// Writable $deriveds, so what was typed and chosen survives the page's script loading and a refusal.
-	let title = $derived(refused?.title ?? '');
-	let text = $derived(refused?.text ?? '');
+	let title = $derived(refused?.title ?? opened?.title ?? '');
+	let text = $derived(refused?.text ?? opened?.text ?? '');
+	// The draft this page saves into: made by the first save, then kept in the address (?draft=…).
+	let draftId = $derived<string | null>(refused?.draft || opened?.id || null);
 	let place = $derived<'team' | 'departments'>(
 		refused?.place ?? (places.team ? 'team' : 'departments')
 	);
@@ -60,7 +69,154 @@
 	let find = $state('');
 	let preview = $state(false);
 	let mounted = $state(false);
-	onMount(() => (mounted = true));
+
+	// Saving as one writes (ADR-0017). Only real changes are sent, one save at a time; a change made
+	// while one is on its way is sent after it.
+	const PAUSE = 800;
+	let saveState = $state<'idle' | 'waiting' | 'saving' | 'saved' | 'failed'>('idle');
+	let saveProblem = $state('');
+	// What the server holds: the draft as opened, then each save's words.
+	let stored = { title: opened?.title ?? '', text: opened?.text ?? '' };
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let inFlight: Promise<void> | null = null;
+	// Once Create is pressed nothing more is saved: the draft goes with the new document.
+	let creating = false;
+	const dirty = () => title !== stored.title || text !== stored.text;
+
+	// The address names the draft, so a reload or a bookmark continues it.
+	function keep(id: string | null) {
+		draftId = id;
+		const now = new URLSearchParams(location.search).get('draft');
+		if (now === id) return;
+		// resolve() plus the draft's id.
+		/* eslint-disable svelte/no-navigation-without-resolve */
+		void replaceState(
+			id ? `${resolve('/(app)/documents/new')}?draft=${id}` : resolve('/(app)/documents/new'),
+			page.state
+		);
+		/* eslint-enable svelte/no-navigation-without-resolve */
+	}
+
+	async function save(leaving = false): Promise<void> {
+		clearTimeout(timer);
+		if (creating || made || !dirty()) return;
+		if (inFlight) {
+			// Leaving does not wait here: the latest words follow the save on its way.
+			const waited = inFlight;
+			if (leaving) return waited.then(() => save(true));
+			await waited;
+			return save();
+		}
+		const sent = { title, text };
+		const body = new FormData();
+		body.set('title', sent.title);
+		body.set('text', sent.text);
+		if (draftId) body.set('draft', draftId);
+		saveState = 'saving';
+		inFlight = (async () => {
+			try {
+				const response = await fetch('?/save', {
+					method: 'POST',
+					body,
+					headers: { 'x-sveltekit-action': 'true' },
+					// Lets the save finish after the page is gone; browsers allow it for small bodies only.
+					keepalive: leaving && sent.title.length + sent.text.length < 60_000
+				});
+				const result = deserialize(await response.text());
+				if (result.type === 'success' && result.data?.saved) {
+					const saved = result.data.saved as { id: string | null };
+					stored = sent;
+					keep(saved.id);
+					saveState = saved.id ? 'saved' : 'idle';
+					saveProblem = '';
+				} else {
+					saveState = 'failed';
+					saveProblem =
+						result.type === 'failure' && typeof result.data?.saveProblem === 'string'
+							? result.data.saveProblem
+							: 'Your changes are not saved yet. Check your connection.';
+				}
+			} catch {
+				saveState = 'failed';
+				saveProblem = 'Your changes are not saved yet. Check your connection.';
+			}
+		})();
+		await inFlight;
+		inFlight = null;
+		if (!leaving && dirty()) schedule();
+	}
+
+	function schedule() {
+		clearTimeout(timer);
+		saveState = 'waiting';
+		timer = setTimeout(() => void save(), PAUSE);
+	}
+
+	// Any change to the title or the text, once the page's script runs.
+	$effect(() => {
+		void title;
+		void text;
+		if (mounted && !creating && !made && dirty()) schedule();
+	});
+
+	onMount(() => {
+		mounted = true;
+		const flush = () => void save(true);
+		const hidden = () => {
+			if (document.visibilityState === 'hidden') flush();
+		};
+		addEventListener('pagehide', flush);
+		document.addEventListener('visibilitychange', hidden);
+		return () => {
+			removeEventListener('pagehide', flush);
+			document.removeEventListener('visibilitychange', hidden);
+			clearTimeout(timer);
+		};
+	});
+	// Leaving for another page of the app with words not yet saved: the move waits for the save, then
+	// loads the next page afresh (a link starts loading it on hover, before the save), so the documents
+	// list already shows the draft. A save that fails does not keep the person here. Leaving the site is
+	// the pagehide flush above.
+	let going = false;
+	beforeNavigate((nav) => {
+		if (nav.willUnload || !nav.to || going || creating || made || !dirty()) return;
+		nav.cancel();
+		going = true;
+		const to = nav.to.url;
+		const delta = nav.type === 'popstate' ? nav.delta : undefined;
+		void save().finally(() => {
+			if (delta !== undefined) history.go(delta);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- where the person was already going
+			else void goto(to, { invalidateAll: true });
+		});
+	});
+
+	// Create waits for a save on its way, then stops saving: the draft is removed with the creation.
+	const submit: SubmitFunction = async (input) => {
+		clearTimeout(timer);
+		if (inFlight) await inFlight;
+		// The form was read when Create was pressed: a first save that landed since made the draft.
+		if (draftId) input.formData.set('draft', draftId);
+		creating = true;
+		const after = await once(input);
+		return async (done) => {
+			await after?.(done);
+			// Refused: saving carries on, starting with anything typed since the last save.
+			if (done.result.type === 'failure' || done.result.type === 'error') {
+				creating = false;
+				if (dirty()) schedule();
+			}
+		};
+	};
+	const saveStatus = $derived(
+		saveState === 'waiting' || saveState === 'saving'
+			? 'Saving…'
+			: saveState === 'saved'
+				? 'Saved'
+				: saveState === 'failed'
+					? 'Not saved'
+					: ''
+	);
 
 	const chosen = $derived(
 		place === 'team' ? [] : places.departments.filter((d) => picked.includes(d.id))
@@ -229,6 +385,28 @@
 			</button>
 		</DocumentBar>
 
+		{#if draftId}
+			<input type="hidden" name="draft" value={draftId} />
+		{/if}
+		{#if data.missing}
+			<p role="status" class="mb-6 rounded-xl bg-soft px-4 py-3 text-sm leading-relaxed">
+				That draft is gone: it was created or discarded. This is a new, empty page.
+			</p>
+		{/if}
+		{#if opened?.notes.length && !refused}
+			<div
+				role="note"
+				class="mb-6 space-y-1.5 rounded-xl bg-soft px-4 py-3 text-sm leading-relaxed"
+			>
+				<p class="font-semibold">Imported. Check it before you create it:</p>
+				<ul class="list-disc space-y-1 pl-5 text-mute">
+					{#each opened.notes as note, i (i)}
+						<li>{note}</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
 		<label class="sr-only" for="title">Title</label>
 		<input
 			id="title"
@@ -251,21 +429,29 @@
 		{#if refused?.problem}
 			<p role="alert" class="{problemBox} mt-6">{refused.problem}</p>
 		{/if}
+		{#if saveState === 'failed' && saveProblem}
+			<p role="alert" class="{problemBox} mt-6">{saveProblem}</p>
+		{/if}
 
 		<!-- Floats above the text while it scrolls; at the end it settles under the editor. It reaches past
 		     the editor by exactly its padding, so the buttons line up with the editor's edges. -->
 		<div
 			class="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 -mx-3 mt-8 flex items-center justify-between gap-3 rounded-2xl bg-panel/90 px-3 py-3 shadow-pop ring-1 ring-line backdrop-blur-md sm:-mx-5 sm:px-5 sm:py-4"
 		>
-			<div>
+			<div class="flex min-w-0 items-center gap-3">
 				{#if mounted}
 					<button type="button" class={buttonLg} onclick={() => (preview = !preview)}>
 						{preview ? 'Write' : 'Preview'}
 					</button>
 				{/if}
+				<!-- Said once a save is under way or done, never while the page loads. -->
+				<span role="status" class="truncate text-sm text-mute">
+					{#if mounted}{saveStatus}{/if}
+				</span>
 			</div>
 			<div class="flex items-center gap-1.5">
-				<a class={ghostLg} href={resolve('/(app)/documents')}>Cancel</a>
+				<!-- Leaving keeps the draft: it waits under "Your drafts" on the documents page. -->
+				<a class={ghostLg} href={resolve('/(app)/documents')}>Close</a>
 				<!-- On a phone it reads "Create"; the full name stays for screen readers. One span, so the
 				     button's gap does not open between the words; the space stays outside the hidden word,
 				     where it is not trimmed away. -->
