@@ -400,7 +400,10 @@ export async function teamOverview(
 		})
 		.from(documentDepartment)
 		.innerJoin(department, eq(department.id, documentDepartment.departmentId))
-		.innerJoin(document, eq(document.id, documentDepartment.documentId))
+		.innerJoin(
+			document,
+			and(eq(document.id, documentDepartment.documentId), eq(document.organizationId, orgId))
+		)
 		.where(eq(department.organizationId, orgId))
 		.orderBy(asc(document.createdAt), asc(document.id));
 	const shareRows = await db

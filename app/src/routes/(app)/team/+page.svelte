@@ -201,11 +201,11 @@
 		</div>
 
 		<div class="border-t border-line">
-			<h3 class="px-5 pt-4 pb-1 font-sans text-sm font-semibold text-mute sm:px-6">
+			<h3 class="px-5 pt-5 pb-1 font-sans text-sm font-semibold text-mute sm:px-7">
 				Open invite links
 			</h3>
 			{#if openInvites.length === 0}
-				<p class="px-5 pb-4 text-sm text-mute sm:px-6">None open.</p>
+				<p class="px-5 pb-5 text-sm text-mute sm:px-7">None open.</p>
 			{:else}
 				<ul role="list" class="divide-y divide-line">
 					{#each openInvites as invite (invite.id)}

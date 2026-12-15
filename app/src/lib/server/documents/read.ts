@@ -5,7 +5,12 @@ import type { Db } from '#lib/server/db/types.ts';
 export type DocumentView = {
 	id: string;
 	title: string;
-	sections: { id: string; kind: 'heading' | 'step'; text: string }[];
+	/** Goes up by one each time a submitted draft changes the text. */
+	version: number;
+	/** The official Markdown: the sections' texts joined in order (ADR-0014). */
+	markdown: string;
+	/** How many of its blocks are steps (top-level list items). */
+	steps: number;
 	record: { entries: number; lastAt: Date | null };
 };
 
@@ -20,7 +25,7 @@ export async function readDocument(db: Db, id: string): Promise<DocumentView | n
 	if (!UUID.test(id)) return null;
 	// One query after another: each process holds one connection, so "at once" would only queue.
 	const [found] = await db
-		.select({ id: document.id, title: document.title })
+		.select({ id: document.id, title: document.title, version: document.version })
 		.from(document)
 		.where(eq(document.id, id));
 	if (!found) return null;
@@ -35,7 +40,8 @@ export async function readDocument(db: Db, id: string): Promise<DocumentView | n
 		.where(eq(event.documentId, id));
 	return {
 		...found,
-		sections,
+		markdown: sections.map((s) => s.text).join(''),
+		steps: sections.filter((s) => s.kind === 'step').length,
 		record: { entries: log?.entries ?? 0, lastAt: log?.lastAt ?? null }
 	};
 }

@@ -93,7 +93,7 @@ const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 	'/invite/[token]': 'a one-use invite link, not a document: its own tests (team.e2e.ts) cover it',
 	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
 };
-const DOCUMENT_ROUTES = ['/documents/[id]'];
+const DOCUMENT_ROUTES = ['/documents/[id]', '/documents/[id]/edit', '/documents/[id]/edit/review'];
 
 const fill = (route: string, id: string) => route.replace('[id]', id);
 
@@ -115,6 +115,8 @@ async function sees(page: Page, path: string) {
 test('every route with a dynamic part is either a document route or has a reason to be left out', () => {
 	const routes = dynamicRoutes();
 	expect(routes).toContain('/documents/[id]');
+	expect(routes).toContain('/documents/[id]/edit');
+	expect(routes).toContain('/documents/[id]/edit/review');
 	const unknown = routes.filter((r) => !DOCUMENT_ROUTES.includes(r) && !(r in NOT_DOCUMENT_ROUTES));
 	expect(unknown, 'a new dynamic route: walk it below, or give a reason').toEqual([]);
 });
@@ -214,6 +216,40 @@ test('TSK-7D274A only the team owner can change who sees a document, and the oth
 	await owner.context().close();
 });
 
+test('TSK-5C9359 the editor actions answer a viewer the same for a readable and an unreadable document', async ({
+	page
+}) => {
+	await signInAs(page, 'viewer');
+	const origin = originOf(test.info());
+	const post = async (path: string, action: string, form: Record<string, string>) =>
+		(
+			await page.request.post(`${path}?/${action}`, {
+				form,
+				headers: { origin, 'x-sveltekit-action': 'true', accept: 'application/json' }
+			})
+		).text();
+	// Price list: the viewer reads it but cannot edit it. Holiday requests: they cannot even read it.
+	const attempts: [string, string, Record<string, string>][] = [
+		['edit', 'save', { text: 'x', baseVersion: '1' }],
+		['edit', 'rebase', { text: 'x', baseVersion: '1' }],
+		['edit', 'review', { text: 'x', baseVersion: '1' }],
+		['edit', 'discard', {}],
+		['edit/review', 'submit', { reason: 'x', baseVersion: '1', savedAt: new Date(0).toISOString() }]
+	];
+	for (const [where, action, form] of attempts) {
+		const answers = [];
+		// Each answer names the address it was sent to; past that, the two must be the same.
+		for (const target of [PRICE, HOLIDAY])
+			answers.push(
+				(await post(`/documents/${target.id}/${where}`, action, form)).replaceAll(target.id, '<id>')
+			);
+		expect(answers[0], `${where} ${action}`).toContain('That could not be found in your team.');
+		expect(answers[1], `${where} ${action}`).toBe(answers[0]);
+	}
+	// Nothing was made: the viewer still reads the Price list.
+	expect((await page.request.get(`/documents/${PRICE.id}`)).status()).toBe(200);
+});
+
 /** The owner in a window of their own. */
 async function signInOwner(page: Page): Promise<Page> {
 	const browser = page.context().browser()!;
@@ -238,7 +274,8 @@ for (const who of Object.keys(LISTS) as Person[]) {
 			const titles = links
 				.filter((link) => /documents\/[0-9a-f-]{36}$/.test(link.href))
 				.map((link) => link.text.split('\n')[0]!.trim())
-				.filter((title) => title !== BOARD.title);
+				// Documents the editor tests make are called "E2E …".
+				.filter((title) => title !== BOARD.title && !title.startsWith('E2E '));
 			expect(titles.sort(), `${who} on ${path}`).toEqual([...LISTS[who]].sort());
 		}
 	});
@@ -292,10 +329,19 @@ test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', ()
 		const owner = await windowFor(browser, 'owner', info);
 		const viewer = await windowFor(browser, 'viewer', info);
 		const opens = async () => (await viewer.request.get(`/documents/${BOARD.id}`)).status();
-		const summaryOf = () => owner.locator('details > summary');
+		// The dashed "+" in the bar: its name says who can see the document, and it opens the drawer.
+		const summaryOf = () => owner.getByRole('button', { name: /^Who can see this:/ });
+		const drawerOpen = () => owner.getByRole('heading', { name: 'Who can see this' });
 		const openReach = async () => {
 			await owner.goto(`/documents/${BOARD.id}`);
 			await summaryOf().click();
+			await expect(drawerOpen()).toBeVisible();
+		};
+		// The share sheet opens from the bar's Share button, once the drawer is out of the way.
+		const openShare = async () => {
+			if (await drawerOpen().isVisible()) await owner.keyboard.press('Escape');
+			await owner.getByRole('button', { name: 'Share', exact: true }).click();
+			await expect(owner.getByRole('heading', { name: /^Share / })).toBeVisible();
 		};
 		const saved = async (name: string) => {
 			await owner.getByRole('button', { name, exact: true }).click();
@@ -330,10 +376,11 @@ test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', ()
 			expect(await opens()).toBe(404);
 
 			// Shared with the viewer: it opens for them.
+			await openShare();
 			const form = owner.getByRole('form', { name: 'Share' });
 			await form.getByLabel('Person').selectOption({ label });
 			await form.getByLabel('Role').selectOption({ label: 'Viewer' });
-			await saved('Share');
+			await saved('Give access');
 			await expect(
 				owner.getByRole('button', { name: `Withdraw share with ${label}` })
 			).toBeVisible();
@@ -343,6 +390,10 @@ test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', ()
 			await saved(`Withdraw share with ${label}`);
 			await expect(owner.getByRole('button', { name: /^Withdraw share with / })).toHaveCount(0);
 			expect(await opens()).toBe(404);
+			// Escape closes the sheet; the "+" opens the drawer again.
+			await owner.keyboard.press('Escape');
+			await summaryOf().click();
+			await expect(drawerOpen()).toBeVisible();
 
 			// Open to the whole team, through the warning.
 			await place(false, /Who can see this: Whole team/);
@@ -353,9 +404,8 @@ test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', ()
 			expect(await opens()).toBe(404);
 		} finally {
 			// The start state: in Leadership alone, shared with nobody.
-			await owner.goto(`/documents/${BOARD.id}`);
-			const reach = owner.locator('details > summary');
-			if (!(await owner.locator('details[open]').count())) await reach.click();
+			await openReach();
+			const reach = summaryOf();
 			if ((await reach.getAttribute('aria-label'))?.includes('Whole team')) {
 				await leadership().setChecked(true);
 				await saved('Save departments');
@@ -363,6 +413,7 @@ test.describe('TSK-CC6CFA TSK-3060F3 the owner places and shares a document', ()
 				await saved('Save departments');
 				await expect(reach).toHaveAttribute('aria-label', /Leadership/);
 			}
+			await openShare();
 			await withdrawAll();
 			await owner.context().close();
 			await viewer.context().close();

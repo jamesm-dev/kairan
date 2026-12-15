@@ -3,8 +3,12 @@ name: selftest
 # Runs tateru's own checks: the git hooks, the Claude hooks and the scripts.
 # Same script you can run locally: bash .claude/scripts/selftest.sh
 
+# Once per change: a branch with a pull request is checked by the pull_request run, and develop
+# and main on every push. Both at once ran each job twice, and macOS runners are scarce enough that
+# the second copy could wait 15 minutes and be cancelled.
 on:
   push:
+    branches: [main, develop]
   pull_request:
 
 permissions:

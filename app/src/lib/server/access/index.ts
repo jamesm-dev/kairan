@@ -5,13 +5,15 @@
  * applies at the person's next request (rule 12). One internal combine() serves permissionsOn and the reach
  * list: no second copy of the rules.
  */
-import { and, asc, eq, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
+import { render, type SafeHtml } from '#lib/documents/markdown/index.ts';
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
 import {
 	department,
 	departmentMember,
 	document,
+	draft,
 	documentDepartment,
 	documentShare,
 	membership,
@@ -59,7 +61,8 @@ function grantRows(db: Db, only: { accountId?: string; documentId?: string }): P
 	);
 	const active = (orgColumn: typeof document.organizationId) =>
 		and(eq(membership.organizationId, orgColumn), isNull(membership.removedAt));
-	const text = (value: string) => sql.raw(`'${value}'::text`);
+	// Only these fixed words are ever written into the SQL text.
+	const text = (value: Source | 'doc:read') => sql.raw(`'${value}'::text`);
 
 	const team = db
 		.select({
@@ -286,8 +289,13 @@ export type DocumentReach = {
 	} | null;
 };
 
+/** The official text, also drawn: links resolve only to documents of the same team the viewer can read. */
+export type ShownDocument = DocumentView & { html: SafeHtml };
+
 export type DocumentPage = {
-	document: DocumentView;
+	document: ShownDocument;
+	/** True when the viewer has a draft of their own on it. */
+	hasDraft: boolean;
 	/** This person's permissions here, in PERMISSIONS order; always holds 'doc:read'. */
 	permissions: Permission[];
 	reach: DocumentReach;
@@ -449,6 +457,26 @@ async function reachOf(
 	};
 }
 
+/**
+ * The documents of this team the person can read, by title (ids are trusted only as far as the access
+ * check: the list is `readableDocumentIds` narrowed to the team). Used for `[[` suggestions and link
+ * resolving; `exceptId` leaves one out.
+ */
+export async function linkTargets(
+	db: Db,
+	accountId: string,
+	organizationId: string,
+	exceptId?: string
+): Promise<{ id: string; title: string }[]> {
+	const ids = (await readableDocumentIds(db, accountId)).filter((id) => id !== exceptId);
+	if (ids.length === 0) return [];
+	return db
+		.select({ id: document.id, title: document.title })
+		.from(document)
+		.where(and(inArray(document.id, ids), eq(document.organizationId, organizationId)))
+		.orderBy(asc(document.title), asc(document.id));
+}
+
 /** NULL for unknown, malformed, unreadable, other-team and team-less ids ALIKE: the page makes every null the same 404. */
 export async function openDocument(
 	db: Db,
@@ -464,8 +492,22 @@ export async function openDocument(
 	if (!row?.organizationId) return null;
 	const view = await readDocument(db, documentId);
 	if (!view) return null;
+	const targets = await linkTargets(db, accountId, row.organizationId);
+	const byTitle = new Map(targets.map((t) => [t.title.toLowerCase(), t]));
+	const html = render(view.markdown, {
+		resolveLink: (title) => {
+			const found = byTitle.get(title.trim().toLowerCase());
+			return found ? { href: `/documents/${found.id}`, title: found.title } : null;
+		}
+	});
+	const hasDraft =
+		(await db.$count(
+			draft,
+			and(eq(draft.documentId, documentId), eq(draft.accountId, accountId))
+		)) > 0;
 	return {
-		document: view,
+		document: { ...view, html },
+		hasDraft,
 		permissions: inOrder(permissions),
 		reach: await reachOf(db, accountId, documentId, row.organizationId)
 	};
@@ -478,11 +520,12 @@ export async function listDocumentsFor(db: Db, accountId: string): Promise<Docum
 }
 
 /** /example only, no account: DEMO_DOCUMENT_ID, and only while it belongs to no team; otherwise null. */
-export async function readExample(db: Db): Promise<DocumentView | null> {
+export async function readExample(db: Db): Promise<ShownDocument | null> {
 	const [row] = await db
 		.select({ organizationId: document.organizationId })
 		.from(document)
 		.where(eq(document.id, DEMO_DOCUMENT_ID));
 	if (!row || row.organizationId !== null) return null;
-	return readDocument(db, DEMO_DOCUMENT_ID);
+	const view = await readDocument(db, DEMO_DOCUMENT_ID);
+	return view ? { ...view, html: render(view.markdown) } : null;
 }

@@ -663,7 +663,7 @@ describe('teams', () => {
 		if (!dept.ok) throw new Error();
 		const [doc] = await db()
 			.insert(document)
-			.values({ title: 'Policy', createdAt: T0 })
+			.values({ title: 'Policy', createdAt: T0, organizationId: (await t.look()).id })
 			.returning();
 		await db()
 			.insert(documentDepartment)

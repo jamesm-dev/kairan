@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
+	import { buttonSm } from '#lib/ui/styles.ts';
 	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
 
@@ -23,10 +24,18 @@
 >
 	<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-2 text-sm">
 		<a class="flex-none text-mute hover:text-ink" href={resolve('/(app)/documents')}>Documents</a>
-		<span aria-hidden="true" class="text-mute">/</span>
-		<span aria-current="page" class="truncate font-medium">{doc.title}</span>
+		<!-- On a phone the title is only in the heading below: the bar keeps its room for who can see it. -->
+		<span aria-hidden="true" class="text-mute max-sm:hidden">/</span>
+		<span aria-current="page" class="truncate font-medium max-sm:hidden">{doc.title}</span>
 	</nav>
-	<Reach reach={data.page.reach} {form} />
+	<div class="flex flex-none items-center gap-2">
+		{#if data.page.permissions.includes('doc:edit')}
+			<a class={buttonSm} href={resolve('/(app)/documents/[id]/edit', { id: doc.id })}>
+				{data.page.hasDraft ? 'Continue draft' : 'Edit'}
+			</a>
+		{/if}
+		<Reach reach={data.page.reach} {form} title={doc.title} />
+	</div>
 </div>
 
 <DocumentBody {doc} />

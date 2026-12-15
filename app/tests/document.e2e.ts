@@ -72,6 +72,42 @@ test.describe('before any script has loaded', () => {
 		await page.goto('/example');
 		await expect(page.getByRole('listitem').first()).toContainText(FIRST);
 	});
+
+	test('the "Kairan style" switch works as a plain form too', async ({ page }) => {
+		await page.goto('/example');
+		await page.getByRole('switch', { name: 'Kairan style' }).click();
+		await expect(page).toHaveURL(/\/example$/);
+		await expect(page.locator('.md-body')).toHaveClass(/md-plain/);
+	});
+});
+
+test('the "Kairan style" switch shows the Markdown plain, and the choice is kept', async ({
+	page
+}) => {
+	await page.goto('/example');
+	await page.waitForLoadState('networkidle');
+	const body = page.locator('.md-body');
+	const toggle = page.getByRole('switch', { name: 'Kairan style' });
+	// The house style: each step's number on a square.
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	await expect(body).toHaveClass(/md-kairan/);
+	const marker = () =>
+		page
+			.locator('.md-body > ol > li')
+			.first()
+			.evaluate((li) => getComputedStyle(li, '::before').content);
+	expect(await marker()).toBe('"1"');
+
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await expect(body).toHaveClass(/md-plain/);
+	expect(await marker()).toBe('none');
+	await expect(page.getByRole('listitem').first()).toContainText(FIRST);
+
+	await page.reload();
+	await expect(page.locator('.md-body')).toHaveClass(/md-plain/);
+	await page.getByRole('switch', { name: 'Kairan style' }).click();
+	await expect(page.locator('.md-body')).toHaveClass(/md-kairan/);
 });
 
 test('every answer carries the security headers', async ({ request }) => {

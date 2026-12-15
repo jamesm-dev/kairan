@@ -1,0 +1,429 @@
+/*
+ * Prose for Markdown that render() made, in one of two looks the reader picks with the "Kairan style"
+ * switch. Neither comes from the document: Markdown carries no styling, and render() refuses any that
+ * is written into it.
+ *
+ * .md-kairan  The house style. A numbered list at the top level is a document's steps and looks like
+ *             them: a number on a mint square, a hairline between steps. Boxes are tinted, never outlined.
+ * .md-plain   Markdown the way most viewers show it: ordinary numbers and bullets, ruled headings,
+ *             tables with every border.
+ *
+ * Theme colours only; readable from a phone up.
+ */
+
+/* ---- Both looks ---- */
+
+.md-body {
+	color: var(--color-ink);
+	line-height: 1.65;
+	overflow-wrap: anywhere;
+}
+
+.md-body > :first-child {
+	margin-top: 0;
+}
+
+.md-body > :last-child {
+	margin-bottom: 0;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+	line-height: 1.2;
+	text-wrap: balance;
+}
+
+.md-body p,
+.md-body ul,
+.md-body ol,
+.md-body pre,
+.md-body blockquote,
+.md-body table,
+.md-body aside {
+	margin: 0 0 1.25em;
+}
+
+.md-body ul,
+.md-body ol {
+	padding-left: 1.5em;
+}
+
+.md-body ul {
+	list-style: disc;
+}
+
+.md-body ol {
+	list-style: decimal;
+}
+
+.md-body li > ul,
+.md-body li > ol {
+	margin: 0.375em 0 0;
+}
+
+.md-body li + li {
+	margin-top: 0.375em;
+}
+
+.md-body a {
+	color: var(--color-blue);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.md-body code {
+	background: var(--color-soft);
+	border-radius: 0.375rem;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.875em;
+	padding: 0.15em 0.4em;
+}
+
+.md-body pre {
+	background: var(--color-soft);
+	border-radius: 0.5rem;
+	line-height: 1.55;
+	overflow-x: auto;
+	padding: 1rem 1.25rem;
+}
+
+.md-body pre code {
+	background: none;
+	padding: 0;
+}
+
+.md-body hr {
+	border: 0;
+	border-top: 1px solid var(--color-line);
+	margin: 2.5rem 0;
+}
+
+/* Wide tables scroll on their own instead of widening the page. */
+.md-body .table-wrap {
+	margin: 0 0 1.25em;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.md-body table {
+	border-collapse: collapse;
+	margin: 0;
+}
+
+.md-body th,
+.md-body td {
+	padding: 0.5em 0.85em;
+	text-align: left;
+	vertical-align: top;
+}
+
+.md-body th {
+	font-weight: 600;
+}
+
+.md-body .align-center {
+	text-align: center;
+}
+
+.md-body .align-right {
+	text-align: right;
+}
+
+.md-body .align-left {
+	text-align: left;
+}
+
+.md-body .callout {
+	margin-bottom: 1.5em;
+}
+
+.md-body .callout > p {
+	margin: 0;
+}
+
+.md-body .callout > p + p {
+	margin-top: 0.4em;
+}
+
+.md-body .callout-title {
+	font-weight: 700;
+}
+
+/* Task lists */
+.md-body li.task-item {
+	list-style: none;
+	margin-left: -1.5em;
+}
+
+.md-body .task-checkbox {
+	accent-color: var(--color-accent);
+	margin-right: 0.5em;
+	vertical-align: middle;
+}
+
+/* ---- Kairan style ---- */
+
+.md-kairan h1,
+.md-kairan h2,
+.md-kairan h3,
+.md-kairan h4,
+.md-kairan h5,
+.md-kairan h6 {
+	font-family: var(--font-display);
+	font-weight: 700;
+	line-height: 1.15;
+	margin: 2.5rem 0 0.75rem;
+}
+
+.md-kairan h1 {
+	font-size: 1.75rem;
+	letter-spacing: -0.01em;
+}
+
+.md-kairan h2 {
+	font-size: 1.375rem;
+}
+
+.md-kairan h3 {
+	font-size: 1.125rem;
+	margin-top: 2rem;
+}
+
+.md-kairan h4,
+.md-kairan h5,
+.md-kairan h6 {
+	font-size: 1rem;
+	margin: 1.75rem 0 0.5rem;
+}
+
+.md-kairan li::marker {
+	color: var(--color-mute);
+}
+
+.md-kairan strong {
+	font-weight: 650;
+}
+
+/* Steps: a numbered list at the top level. The number is the item's own value, from render(). */
+.md-kairan > ol {
+	border-top: 1px solid var(--color-line);
+	list-style: none;
+	margin-bottom: 1.75em;
+	padding: 0;
+}
+
+.md-kairan > ol > li,
+.md-kairan > ol > li + li {
+	border-bottom: 1px solid var(--color-line);
+	margin: 0;
+	padding: 0.875rem 0 0.875rem 2.875rem;
+	position: relative;
+}
+
+.md-kairan > ol > li::before {
+	background: var(--color-mint);
+	border-radius: 0.5rem;
+	color: var(--color-black);
+	content: attr(value);
+	font-family: var(--font-display);
+	font-size: 0.9375rem;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	left: 0;
+	line-height: 1.75rem;
+	position: absolute;
+	text-align: center;
+	/* Centred on the first line of the step's text. */
+	top: calc(0.875rem + (1.65em - 1.75rem) / 2);
+	width: 2rem;
+}
+
+.md-kairan > ol > li > p {
+	margin: 0;
+}
+
+.md-kairan > ol > li > * + * {
+	margin-top: 0.5em;
+}
+
+.md-kairan > ol > li.task-item {
+	margin-left: 0;
+}
+
+.md-kairan a.wikilink {
+	color: var(--color-ink);
+	text-decoration-color: var(--color-green);
+	text-decoration-thickness: 2px;
+}
+
+.md-kairan a.wikilink:hover {
+	background: var(--color-hi);
+	border-radius: 0.25rem;
+}
+
+.md-kairan pre {
+	border-radius: 0.75rem;
+}
+
+.md-kairan blockquote {
+	border-left: 3px solid var(--color-edge);
+	color: var(--color-mute);
+	padding: 0.1em 0 0.1em 1em;
+}
+
+/* Tables: lines between rows only. */
+.md-kairan table {
+	min-width: 100%;
+}
+
+.md-kairan th,
+.md-kairan td {
+	border-bottom: 1px solid var(--color-line);
+	padding-left: 0;
+	padding-right: 1.25em;
+}
+
+.md-kairan th {
+	border-bottom-color: var(--color-edge);
+	font-size: 0.875em;
+}
+
+/* Callouts: a tinted box, its title in the callout's colour. */
+.md-kairan .callout {
+	background: var(--color-soft);
+	border-radius: 0.75rem;
+	padding: 1rem 1.25rem;
+}
+
+.md-kairan .callout-title {
+	font-family: var(--font-display);
+}
+
+.md-kairan .callout-warning,
+.md-kairan .callout-caution,
+.md-kairan .callout-attention {
+	background: color-mix(in oklab, var(--color-warn) 12%, var(--color-paper));
+}
+
+.md-kairan .callout-warning > .callout-title,
+.md-kairan .callout-caution > .callout-title,
+.md-kairan .callout-attention > .callout-title {
+	color: var(--color-warn);
+}
+
+.md-kairan .callout-danger,
+.md-kairan .callout-error,
+.md-kairan .callout-failure,
+.md-kairan .callout-fail,
+.md-kairan .callout-bug {
+	background: color-mix(in oklab, var(--color-red) 10%, var(--color-paper));
+}
+
+.md-kairan .callout-danger > .callout-title,
+.md-kairan .callout-error > .callout-title,
+.md-kairan .callout-failure > .callout-title,
+.md-kairan .callout-fail > .callout-title,
+.md-kairan .callout-bug > .callout-title {
+	color: var(--color-red);
+}
+
+.md-kairan .callout-success,
+.md-kairan .callout-check,
+.md-kairan .callout-done,
+.md-kairan .callout-tip,
+.md-kairan .callout-hint {
+	background: var(--color-hi);
+}
+
+/* ---- Plain Markdown ---- */
+
+.md-plain h1,
+.md-plain h2,
+.md-plain h3,
+.md-plain h4,
+.md-plain h5,
+.md-plain h6 {
+	font-family: var(--font-sans);
+	font-weight: 600;
+	margin: 1.5em 0 0.6em;
+}
+
+.md-plain h1 {
+	border-bottom: 1px solid var(--color-line);
+	font-size: 1.75em;
+	padding-bottom: 0.3em;
+}
+
+.md-plain h2 {
+	border-bottom: 1px solid var(--color-line);
+	font-size: 1.4em;
+	padding-bottom: 0.3em;
+}
+
+.md-plain h3 {
+	font-size: 1.2em;
+}
+
+.md-plain h4,
+.md-plain h5,
+.md-plain h6 {
+	font-size: 1em;
+}
+
+.md-plain ul,
+.md-plain ol {
+	padding-left: 2em;
+}
+
+.md-plain a.wikilink {
+	color: var(--color-blue);
+}
+
+.md-plain blockquote {
+	border-left: 4px solid var(--color-edge);
+	color: var(--color-mute);
+	padding: 0 1em;
+}
+
+.md-plain th,
+.md-plain td {
+	border: 1px solid var(--color-edge);
+}
+
+.md-plain th {
+	background: var(--color-soft);
+}
+
+/* Callouts the way Obsidian draws them: a coloured bar beside a quiet box. */
+.md-plain .callout {
+	background: var(--color-soft);
+	border-left: 4px solid var(--color-blue);
+	border-radius: 0.25rem;
+	padding: 0.75em 1em;
+}
+
+.md-plain .callout-warning,
+.md-plain .callout-caution,
+.md-plain .callout-attention {
+	border-left-color: var(--color-warn);
+}
+
+.md-plain .callout-danger,
+.md-plain .callout-error,
+.md-plain .callout-failure,
+.md-plain .callout-fail,
+.md-plain .callout-bug {
+	border-left-color: var(--color-red);
+}
+
+.md-plain .callout-success,
+.md-plain .callout-check,
+.md-plain .callout-done,
+.md-plain .callout-tip,
+.md-plain .callout-hint {
+	border-left-color: var(--color-green);
+}

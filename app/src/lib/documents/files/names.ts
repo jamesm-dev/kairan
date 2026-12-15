@@ -53,6 +53,11 @@ function replaceHidden(text: string, by: string): string {
 		.join('');
 }
 
+/** True when the text holds a hidden character that is not part of what a person sees (see replaceHidden). */
+export function hasHiddenCharacters(text: string): boolean {
+	return replaceHidden(text, '') !== text;
+}
+
 /** True when Windows would treat this name (ignoring any extension) as a device. */
 export function isReservedName(name: string): boolean {
 	const firstPart = name.split('.')[0] ?? '';
