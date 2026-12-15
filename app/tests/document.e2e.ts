@@ -22,9 +22,10 @@ test('the landing page says what Kairan is, with no script, and leads to the exa
 	expect(overflow).toBe(0);
 	await page.waitForLoadState('networkidle');
 	expect(problems).toEqual([]);
-	expect(
-		await page.evaluate(() => document.fonts.check('800 16px "Inter Variable"', 'KΛIRΛN'))
-	).toBe(true);
+	// The font arrives from Kairan's own site; on a busy machine it can land a moment after the page.
+	await expect
+		.poll(() => page.evaluate(() => document.fonts.check('800 16px "Inter Variable"', 'KΛIRΛN')))
+		.toBe(true);
 
 	await page.getByRole('link', { name: 'See an example SOP' }).first().click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('New hire onboarding');

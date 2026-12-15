@@ -61,6 +61,8 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.20.0",
+		"docx": "^9.16.2",
+		"pdfmake": "^0.3.16",
 		"zod": "^4.6.7"
 	}
 }

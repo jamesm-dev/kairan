@@ -220,3 +220,12 @@ md.core.ruler.push('step-numbers', (state) => {
 export function render(source: string, options: RenderOptions = {}): SafeHtml {
 	return md.render(source, { resolveLink: options.resolveLink }) as SafeHtml;
 }
+
+/**
+ * The tokens render() draws from, after the same rules (callouts, task items, step numbers) have run.
+ * For the downloads that are not HTML: they walk these instead of the page's HTML, so one parser feeds
+ * every format. Changes nothing about what render() outputs.
+ */
+export function parseMarkdown(source: string): Token[] {
+	return md.parse(source, {});
+}

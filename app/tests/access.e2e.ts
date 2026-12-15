@@ -94,6 +94,9 @@ const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
 };
 const DOCUMENT_ROUTES = ['/documents/[id]', '/documents/[id]/edit', '/documents/[id]/edit/review'];
+/** A file, not a page: walked on its own below, with the format it needs. */
+const DOWNLOAD_ROUTE = '/documents/[id]/download';
+const FORMATS = ['md', 'html', 'pdf', 'docx'];
 
 const fill = (route: string, id: string) => route.replace('[id]', id);
 
@@ -117,7 +120,10 @@ test('every route with a dynamic part is either a document route or has a reason
 	expect(routes).toContain('/documents/[id]');
 	expect(routes).toContain('/documents/[id]/edit');
 	expect(routes).toContain('/documents/[id]/edit/review');
-	const unknown = routes.filter((r) => !DOCUMENT_ROUTES.includes(r) && !(r in NOT_DOCUMENT_ROUTES));
+	expect(routes).toContain(DOWNLOAD_ROUTE);
+	const unknown = routes.filter(
+		(r) => !DOCUMENT_ROUTES.includes(r) && r !== DOWNLOAD_ROUTE && !(r in NOT_DOCUMENT_ROUTES)
+	);
 	expect(unknown, 'a new dynamic route: walk it below, or give a reason').toEqual([]);
 });
 
@@ -155,6 +161,68 @@ for (const who of ['viewer', 'owner'] as const) {
 		}
 	});
 }
+
+for (const who of ['viewer', 'owner'] as const) {
+	test(`TSK-7D274A TSK-2CC8CC ${who} downloads only what they can read, and gets the same 404 for the rest`, async ({
+		page
+	}) => {
+		await signInAs(page, who);
+		const cases = [
+			{ name: 'an unknown id', id: doc(999), secret: null },
+			{ name: 'a word', id: 'nope', secret: null },
+			{ name: 'the example', id: EXAMPLE.id, secret: EXAMPLE.title },
+			{ name: 'the other team', id: OTHER_TEAM.id, secret: OTHER_TEAM.title },
+			...(who === 'viewer' ? [{ name: 'unreadable', id: HOLIDAY.id, secret: HOLIDAY.title }] : [])
+		];
+		const readable = who === 'viewer' ? PRICE : HOLIDAY;
+		for (const format of FORMATS) {
+			let first: { status: number; message: string } | undefined;
+			for (const { name, id, secret } of cases) {
+				const response = await page.request.get(`${fill(DOWNLOAD_ROUTE, id)}?format=${format}`);
+				const body = await response.text();
+				const now = {
+					status: response.status(),
+					message: String((JSON.parse(body) as { message: string }).message)
+				};
+				expect(now.status, `${name} as ${format}`).toBe(404);
+				if (secret) expect(body, `${name} as ${format}`).not.toContain(secret);
+				first ??= now;
+				expect(now, `${name} as ${format}`).toEqual(first);
+			}
+			// A format that is not one of the four is the same refusal, even for a readable document.
+			const odd = await page.request.get(`${fill(DOWNLOAD_ROUTE, readable.id)}?format=txt`);
+			expect(odd.status()).toBe(404);
+			expect(String((JSON.parse(await odd.text()) as { message: string }).message)).toBe(
+				first!.message
+			);
+
+			const ok = await page.request.get(
+				`${fill(DOWNLOAD_ROUTE, readable.id)}?format=${format}&look=plain`
+			);
+			expect(ok.status(), format).toBe(200);
+			const headers = ok.headers();
+			expect(headers['content-disposition'], format).toMatch(
+				new RegExp(`^attachment; filename="${readable.title}\\.${format}"`)
+			);
+			expect(headers['x-content-type-options'], format).toBe('nosniff');
+			expect(headers['cache-control'], format).toBe('private, no-store');
+			if (format === 'html') expect(headers['content-type']).toContain('text/html');
+			if (format === 'md') expect(await ok.text()).toContain(`title: "${readable.title}"`);
+		}
+	});
+}
+
+test('TSK-7D274A signed out, every download address leads to the same sign-in', async ({
+	request
+}) => {
+	for (const id of [doc(999), PRICE.id, HOLIDAY.id]) {
+		const path = `${fill(DOWNLOAD_ROUTE, id)}?format=md`;
+		const response = await request.get(path, { maxRedirects: 0 });
+		expect(response.status(), id).toBe(303);
+		const to = new URL(response.headers().location!, new URL(path, 'http://app.test'));
+		expect(to.pathname + to.search, id).toBe(`/signin?to=${encodeURIComponent(path)}`);
+	}
+});
 
 test('TSK-7D274A signed out, every document address leads to the same sign-in', async ({
 	request
