@@ -18,6 +18,7 @@ People and their AI tools both write to team documents, and it is often unclear 
 |---|---|---|---|
 | [[Accounts And Invite Links]] | now | 4 / 3 / 5 | committed |
 | [[Roles Per Document]] | now | 4 / 3 / 5 | committed |
+| [[Departments And Org-Wide Access]] | now | 3 / 4 / 3 | committed |
 | [[MCP Server For Agents]] | next | 5 / 3 / 4 | committed |
 | [[Bring Your Own AI Key]] | later | 3 / 3 / 4 | committed |
 

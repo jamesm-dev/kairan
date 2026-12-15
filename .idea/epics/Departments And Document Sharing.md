@@ -1,0 +1,58 @@
+---
+title: Departments And Document Sharing
+created: 2026-12-15
+updated: 2026-12-15
+tags: [epic, access]
+status: planned
+theme: People And Agents
+phase: 1
+sources: [Departments And Org-Wide Access, Roles Per Document]
+---
+
+# Departments And Document Sharing
+
+## Outcome
+
+The team owner groups people into departments, gives each department a role, places documents in
+departments and shares a single document with someone outside them, and every person sees and does
+exactly what their permissions allow: no more, no less.
+
+## Acceptance criteria
+
+- [ ] On the Team page the team owner creates, renames and deletes departments, and gives each one any of the team's roles (3 pts) ^tsk-632b8f
+- [ ] The team owner adds members to a department and takes them out; a person can be in several (2 pts) ^tsk-a5ea2f
+- [ ] The team owner places a document in one or more departments and takes it out, and is told before it happens when that narrows the document to its departments or opens it to the whole team (3 pts) ^tsk-cc6cfa
+- [ ] The team owner shares a document that is in a department directly with a member outside it, with any of the team's roles, and can withdraw the share (3 pts) ^tsk-3060f3
+- [ ] One function gives a person's permissions on a document: their team role's on a document in no department, plus each of their departments', plus any direct share's, added together; a document in a department is hidden from everyone else; the team owner can read every document. Proven by a table of cases (5 pts) ^tsk-13b280
+- [ ] The route-by-route access test also walks department and direct grants, with each permission present and missing (2 pts) ^tsk-7d274a
+- [ ] Every change to departments, their members, document placement and shares is an entry naming who made it (2 pts) ^tsk-3fc2e2
+- [ ] A department that still holds documents cannot be deleted until they are moved, so deleting one never opens a document to the whole team (1 pt) ^tsk-cdc7c8
+- [ ] The top right of every document shows who can reach it: its departments and the people it is shared with, or "Whole team"; opening it lists each person and what they can do (3 pts) ^tsk-8a66a7
+- [ ] On a computer, the demo team has members in each built-in role, HR and Sales departments, and linked Markdown documents placed in one, both, none or shared directly, so the pages can be tried at once; the public example SOP stays outside every team (1 pt) ^tsk-f8d735
+
+## Approach
+
+Built after the team half of [[Accounts And Document Access]], on its teams, roles, permissions and
+access function. New tables for departments, department members, placements and direct shares, in one
+migration, each holding a role from the team's roles; the access function gains the department and
+share sources and stays the only place that decides. The rules are in
+[[ADR-0013 Roles Are Sets Of Permissions]], which replaced ADR-0012.
+
+## Dependencies
+
+- Blocked by: [[Accounts And Document Access]]
+
+> [!warning] Risks
+> - Three sources of access are hard to explain. Early sign: a trial member asks why they can, or
+>   cannot, see a document.
+> - It changes who counts as involved in every round. Early sign: a round's count of people differs
+>   from what the team expected.
+> - A route that reads a document without the access function. Covered by the route-by-route test,
+>   which enumerates routes rather than listing them by hand.
+
+## Related
+
+- Theme: [[People And Agents]]
+- From: [[Departments And Org-Wide Access]] · [[Roles Per Document]]
+- Decision: [[ADR-0013 Roles Are Sets Of Permissions]] (replaced [[ADR-0012 Team Department And Document Access]])
+- Phase: 1, in [[ROADMAP]]

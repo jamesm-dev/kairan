@@ -72,13 +72,28 @@ many it caught."
 **Goal.** A small team turns private drafts into one official SOP by submitting, answering and letting
 deadlines close, and any line can say why it says that.
 
-**Epics.** [[Accounts And Document Access]] · [[SOP Editor With Drafts]] · [[Approval Rounds]] ·
+**Epics.** [[Accounts And Document Access]] · [[Departments And Document Sharing]] ·
+[[SOP Editor With Drafts]] · [[Downloads And Obsidian Vaults]] · [[Approval Rounds]] ·
 [[Decision Record Beside The Document]]
+
+> [!note] Grown on 2026-12-15
+> The owner added to this phase, the same day:
+> - the Team page, roles built from permissions, and [[Departments And Document Sharing]]: 5 more
+>   tasks in Accounts And Document Access and 10 in the new epic, 39 points. See
+>   [[ADR-0013 Roles Are Sets Of Permissions]], which replaced
+>   [[ADR-0012 Team Department And Document Access]].
+> - Markdown documents with links, and [[Downloads And Obsidian Vaults]]: 4 more tasks in SOP Editor
+>   With Drafts and 8 in the new epic, 35 points. See [[ADR-0014 Documents Are Markdown Files]].
+>
+> Phase 1 went from 73 points to 147. The clash checker in Phase 2, Kairan's biggest risk, starts
+> later by that much.
 
 **Exit criteria**
 - [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
 - [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
 - [ ] No person can read another's draft or a document they were not added to, proven across every route.
+- [ ] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path.
+- [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
 
@@ -161,7 +176,8 @@ her reason."
 > [!warning] Risks
 > - Overrides feel like rank beating agreement. Early sign: trial teams avoid turning gating on.
 
-**Non-goals.** Custom approval rules, departments.
+**Non-goals.** Custom approval rules. Departments moved to Phase 1 by
+[[ADR-0012 Team Department And Document Access]], now [[ADR-0013 Roles Are Sets Of Permissions]].
 
 ---
 

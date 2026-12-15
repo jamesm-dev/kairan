@@ -19,6 +19,10 @@ leaning: changes pass by default, dissent is recorded, people decide.
 ## Decision
 
 1. **Who is involved:** everyone with edit access when the round goes out. Viewers are not counted.
+
+   > [!note] Changed on 2026-12-15
+   > Now everyone holding `doc:approve` on the document when the round goes out; an author who can
+   > edit but not approve is not counted. See [[ADR-0013 Roles Are Sets Of Permissions]].
 2. **The author counts**, and is recorded as agreeing with their own change.
 3. **A round closes early** once everyone involved has answered. On a document with one person, a
    submission is official at once, after its clash check.
