@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [roadmap, project]
 status: active
 ---
@@ -15,7 +15,7 @@ status: active
 | Phase | Goal | Exit | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
-| 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | planned |
+| 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | in-progress |
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | planned |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person | planned |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
@@ -46,7 +46,7 @@ Claude can be trusted to spot a contradiction.
 
 **Exit criteria**
 - [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
-- [ ] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI.
+- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks
 - [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
 - [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
 - [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.
@@ -97,8 +97,8 @@ deadlines close, and any line can say why it says that.
 **Exit criteria**
 - [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
 - [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
-- [ ] No person can read another's draft or a document they were not added to, proven across every route.
-- [ ] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path.
+- [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
+- [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
 - [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.

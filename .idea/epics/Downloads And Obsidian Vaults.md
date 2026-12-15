@@ -1,9 +1,9 @@
 ---
 title: Downloads And Obsidian Vaults
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, files]
-status: planned
+status: in-progress
 theme: Owning The Files
 phase: 1
 sources: [Downloads In Any Format, Linked Documents]
@@ -19,7 +19,7 @@ or the whole team as a zip that opens as an Obsidian vault whose graph shows how
 ## Acceptance criteria
 
 - [ ] Any document downloads as its `.md` file: the official text, Obsidian frontmatter (title, departments, tags, updated, a link back), links written with current titles, and a file name every system accepts (3 pts) ^tsk-2cc8cc
-- [ ] Titles are unique within a team, ignoring case, so links and file names never collide (1 pt) ^tsk-6f5026
+- [x] Titles are unique within a team, ignoring case, so links and file names never collide — verified by editor.test.ts (a title is taken in the team whatever the case) and markdown-migration.test.ts (clashing titles renamed), 06ad430, 2026-12-16 (1 pt) ^tsk-6f5026
 - [ ] Any document downloads as a self-contained, styled HTML page (2 pts) ^tsk-190dee
 - [ ] Any document downloads as a PDF, built on the server without a browser (3 pts) ^tsk-ce66e5
 - [ ] Downloading as HTML or PDF always asks whether to keep Kairan's style or give the Markdown as written, in a plain look (2 pts) ^tsk-532b65

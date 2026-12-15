@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T20:12:03Z",
+  "generatedAt": "2026-12-15T17:59:59Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -18,8 +18,8 @@
           "done": true
         },
         {
-          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI.",
-          "done": false
+          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks",
+          "done": true
         },
         {
           "text": "A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person",
@@ -57,7 +57,7 @@
     {
       "n": 1,
       "name": "Agree on one SOP",
-      "status": "planned",
+      "status": "in-progress",
       "goal": "A small team turns private drafts into one official SOP by submitting, answering and letting deadlines close, and any line can say why it says that.",
       "demo": "\"Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official, and clicking step 2 shows why.\"",
       "exitCriteria": [
@@ -70,7 +70,15 @@
           "done": false
         },
         {
-          "text": "No person can read another's draft or a document they were not added to, proven across every route.",
+          "text": "No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts",
+          "done": true
+        },
+        {
+          "text": "A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts",
+          "done": true
+        },
+        {
+          "text": "Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.",
           "done": false
         },
         {
@@ -175,7 +183,7 @@
         }
       ],
       "nonGoals": [
-        "Custom approval rules, departments."
+        "Custom approval rules. Departments moved to Phase 1 by ADR-0012 Team Department And Document Access, now ADR-0013 Roles Are Sets Of Permissions."
       ]
     },
     {
@@ -258,7 +266,7 @@
     {
       "title": "Walking Skeleton",
       "phase": 0,
-      "status": "in-progress",
+      "status": "done",
       "theme": "Knowing Why",
       "sources": [
         "Append-Only Event Log"
@@ -299,8 +307,8 @@
         {
           "id": "TSK-1F1F76",
           "text": "Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one",
-          "description": "",
-          "done": false,
+          "description": "verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16",
+          "done": true,
           "priority": "high",
           "points": 3
         },
@@ -325,7 +333,7 @@
     {
       "title": "Accounts And Document Access",
       "phase": 1,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "People And Agents",
       "sources": [
         "Accounts And Invite Links",
@@ -335,50 +343,90 @@
         {
           "id": "TSK-186C54",
           "text": "A person signs up with an email and a password, signs out and signs back in, and gets one-time recovery codes",
-          "description": "",
-          "done": false,
+          "description": "verified by accounts.test.ts, accounts.e2e.ts and session-security.e2e.ts, ecc84f2 and 3834528, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-3C608F",
-          "text": "Signing up creates an organization with that person as its Admin, or joins one through an invite link",
-          "description": "",
-          "done": false,
+          "text": "Signing up creates a team with that person as its owner and an approver, or joins one through an invite link",
+          "description": "verified by team.test.ts (createTeam, joining) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-ACF27E",
+          "text": "Permissions live in a table (`doc:read`, `doc:edit`, `doc:approve`, `doc:delete` for now) and roles are a team's named sets of them; every team has viewer, editor and approver built in",
+          "description": "verified by team.test.ts (the three built-in roles, made roles), 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A57FB4",
+          "text": "The team owner makes roles by ticking permissions, changes them, and deletes them once unused; the three built-in roles cannot be deleted and their permissions only grow, with a warning before each addition",
+          "description": "verified by team.test.ts (built-in roles only grow, made roles) and team.e2e.ts, 90f9937 and af8d5bb, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-5FB492",
-          "text": "A creator copies an invite link for a role; it expires, can be withdrawn, and works once per person",
-          "description": "",
-          "done": false,
+          "text": "The team owner copies an invite link for a role; it expires, can be withdrawn, and works once per person",
+          "description": "verified by team.test.ts (invites, one use per person) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-D158DB",
-          "text": "Contributors can draft and answer, viewers can only read, and outsiders see nothing, proven by a test per role and action",
+          "text": "Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing",
           "description": "",
           "done": false,
           "priority": "normal",
           "points": 5
         },
         {
-          "id": "TSK-77818B",
-          "text": "Repeated wrong passwords are slowed down, counted in the database",
+          "id": "TSK-20EB87",
+          "text": "Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back",
           "description": "",
           "done": false,
           "priority": "normal",
           "points": 2
         },
         {
+          "id": "TSK-77818B",
+          "text": "Repeated wrong passwords are slowed down, counted in the database",
+          "description": "verified by accounts.test.ts and session-security.e2e.ts, ecc84f2, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
           "id": "TSK-C28F1A",
           "text": "Every access change is an event: who was added or removed, and by whom",
-          "description": "",
-          "done": false,
+          "description": "verified by team.test.ts and manage.test.ts (an event for every change, none for a refusal), b15dff9, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 1
+        },
+        {
+          "id": "TSK-0610AC",
+          "text": "The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles",
+          "description": "verified by team.test.ts (setMemberRole) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F90D18",
+          "text": "The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label",
+          "description": "verified by team.test.ts (removeMember) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
         }
       ]
     },
@@ -496,9 +544,225 @@
       ]
     },
     {
+      "title": "Departments And Document Sharing",
+      "phase": 1,
+      "status": "in-progress",
+      "theme": "People And Agents",
+      "sources": [
+        "Departments And Org-Wide Access",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-632B8F",
+          "text": "On the Team page the team owner creates, renames and deletes departments, and gives each one any of the team's roles",
+          "description": "verified by team.test.ts (departments) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A5EA2F",
+          "text": "The team owner adds members to a department and takes them out; a person can be in several",
+          "description": "verified by team.test.ts (several per person) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CC6CFA",
+          "text": "The team owner places a document in one or more departments and takes it out, and is told before it happens when that narrows the document to its departments or opens it to the whole team",
+          "description": "verified by manage.test.ts (narrowing and opening need a yes) and access.e2e.ts, b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-3060F3",
+          "text": "The team owner shares a document that is in a department directly with a member outside it, with any of the team's roles, and can withdraw the share",
+          "description": "verified by manage.test.ts (shares) and access.e2e.ts (a share and its withdrawal), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-13B280",
+          "text": "One function gives a person's permissions on a document: their team role's on a document in no department, plus each of their departments', plus any direct share's, added together; a document in a department is hidden from everyone else; the team owner can read every document. Proven by a table of cases",
+          "description": "verified by access.test.ts (a table of cases), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-7D274A",
+          "text": "The route-by-route access test also walks department and direct grants, with each permission present and missing",
+          "description": "verified by routes.test.ts and access.e2e.ts (the same 404 for each account, every dynamic route), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-3FC2E2",
+          "text": "Every change to departments, their members, document placement and shares is an entry naming who made it",
+          "description": "verified by team.test.ts and manage.test.ts (an entry with a label for each change), 90f9937 and b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CDC7C8",
+          "text": "A department that still holds documents cannot be deleted until they are moved, so deleting one never opens a document to the whole team",
+          "description": "verified by team.test.ts (a department holding documents cannot be deleted), 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-8A66A7",
+          "text": "The top right of every document shows who can reach it: its departments and the people it is shared with, or \"Whole team\"; opening it lists each person and what they can do",
+          "description": "verified by access.e2e.ts (who reaches a document, seen by each person), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F8D735",
+          "text": "On a computer, the demo team has members in each built-in role, HR and Sales departments, and linked Markdown documents placed in one, both, none or shared directly, so the pages can be tried at once; the public example SOP stays outside every team",
+          "description": "verified by access.test.ts (the titles each demo account reads) and demo.test.ts, b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-E6F211",
+          "text": "Creating a document, the creator picks the whole team or one or more of their own departments, and sees each choice before creating",
+          "description": "verified by create.test.ts and editor.e2e.ts (choosing who sees it), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-86B440",
+          "text": "Creating a document in departments, the creator shares it with team members outside them as viewer or editor, and never gives a permission they do not hold",
+          "description": "verified by create.test.ts (shares, never a permission the creator lacks), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-93C9D3",
+          "text": "Creating a document, the team owner invites people from outside the team by email; once it exists, a copyable invite link per person is shown, once",
+          "description": "verified by create.test.ts and editor.e2e.ts (each link shown once), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-AEF7EF",
+          "text": "A personal invite link works once, only for an account with its email; joining with it adds the person to the team as a viewer and shares the document with them, in one recorded change",
+          "description": "verified by create.test.ts (once, for its email only) and editor.e2e.ts, b1bbb1c and 45067ae, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-9AA506",
+          "text": "The Team page lists personal invites with their email and document, and withdraws them like any invite",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Downloads And Obsidian Vaults",
+      "phase": 1,
+      "status": "in-progress",
+      "theme": "Owning The Files",
+      "sources": [
+        "Downloads In Any Format",
+        "Linked Documents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-2CC8CC",
+          "text": "Any document downloads as its `.md` file: the official text, Obsidian frontmatter (title, departments, tags, updated, a link back), links written with current titles, and a file name every system accepts",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-6F5026",
+          "text": "Titles are unique within a team, ignoring case, so links and file names never collide",
+          "description": "verified by editor.test.ts (a title is taken in the team whatever the case) and markdown-migration.test.ts (clashing titles renamed), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-190DEE",
+          "text": "Any document downloads as a self-contained, styled HTML page",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CE66E5",
+          "text": "Any document downloads as a PDF, built on the server without a browser",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-532B65",
+          "text": "Downloading as HTML or PDF always asks whether to keep Kairan's style or give the Markdown as written, in a plain look",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CAE17B",
+          "text": "Any document downloads as a Word file",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-873A32",
+          "text": "A person downloads a department, or the whole team, as a zip of folders that opens as an Obsidian vault, holding only the documents they can read",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-E13324",
+          "text": "Renaming a document keeps every link to it working: links are tracked by document, and pages and downloads write the current title",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F4ED1C",
+          "text": "A test unpacks a downloaded vault and checks every link resolves to exactly one file, names are unique, and the frontmatter parses",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
       "title": "SOP Editor With Drafts",
       "phase": 1,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Agreeing On Changes",
       "sources": [
         "Private Drafts And Explicit Submit"
@@ -506,33 +770,41 @@
       "tasks": [
         {
           "id": "TSK-FA09F5",
-          "text": "A creator makes an SOP with a title and steps, by typing or by pasting a list",
-          "description": "",
-          "done": false,
+          "text": "Someone holding `doc:edit` makes a document with a title and Markdown text, by typing or pasting, for the whole team or one of their departments",
+          "description": "verified by editor.test.ts (createDocument) and editor.e2e.ts, 06ad430, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-04D774",
-          "text": "Steps can be edited, added, removed and moved in a private draft that survives closing the browser",
-          "description": "",
-          "done": false,
+          "text": "A private draft holds the whole document as Markdown, edited beside a live preview, and survives closing the browser",
+          "description": "verified by editor.test.ts (saveDraft) and editor.e2e.ts (kept over a reload), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-2CDC25",
+          "text": "Kairan turns a Markdown draft into block changes (edit, add, remove, move) against the version it started from, proven by a table of cases",
+          "description": "verified by diff.test.ts (a table of cases and a property test), 06ad430, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-5C9359",
           "text": "Nobody else can see a draft or learn what is in it, proven by a test through every route",
-          "description": "",
-          "done": false,
+          "description": "verified by editor.test.ts, access.e2e.ts and editor.e2e.ts (the same answer for every draft route), 06ad430 and f7292ed, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-FF980F",
-          "text": "Submitting needs a reason and shows exactly what will change, before and after",
-          "description": "",
-          "done": false,
+          "text": "Submitting needs a reason and shows exactly what will change, block by block, before and after",
+          "description": "verified by editor.test.ts (submitDraft) and editor.e2e.ts (the review needs a reason), 06ad430, 2026-12-16",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -545,12 +817,44 @@
           "points": 2
         },
         {
+          "id": "TSK-8EBA87",
+          "text": "A toolbar and shortcuts add headings, lists, bold, italics and links, so nobody has to remember Markdown",
+          "description": "verified by editor.e2e.ts (the toolbar and shortcuts), 7fef221 and 6bf111d, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C70D31",
+          "text": "Typing `[[` suggests the team's documents the person can read, and a link opens its document; a link to one they cannot read shows as plain text",
+          "description": "verified by editor.e2e.ts ([[ suggests only readable documents) and render.test.ts (plain text otherwise), 7fef221, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-EC0C00",
+          "text": "Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display",
+          "description": "verified by render.test.ts (render is safe), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
           "id": "TSK-E4B98C",
           "text": "The editor works with a keyboard alone and at phone width",
           "description": "",
           "done": false,
           "priority": "normal",
           "points": 3
+        },
+        {
+          "id": "TSK-B3A525",
+          "text": "Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a \"Kairan style\" switch shows it as plain Markdown instead, and the choice is kept",
+          "description": "verified by document.e2e.ts and editor.e2e.ts (the Kairan style switch, kept), 06ad430, d64b1e7 and 7fef221, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
         }
       ]
     },
@@ -1053,21 +1357,13 @@
       "severity": "warning",
       "nextAction": "The owner signs in on their own computer or sets `ANTHROPIC_API_KEY` there, and agrees to the cost, about $12 in all. Nothing is pasted in chat or saved in the project. Then the three models are scored and the choice is written into ADR-0002.",
       "ref": "ATT-4ED64C"
-    },
-    {
-      "title": "Nothing is online yet, so GitHub has not run the checks",
-      "since": "2026-12-15",
-      "epic": "Walking Skeleton",
-      "severity": "warning",
-      "nextAction": "The owner says yes to a GitHub repository, and whether it is private. The checks are written in `.github/workflows/app.yml` and pass on this computer, but have never run on Linux. Netlify and Supabase follow with `/ship`.",
-      "ref": "ATT-CAF482"
     }
   ],
   "metrics": {
-    "tasksTotal": 81,
-    "tasksDone": 7,
-    "epicsTotal": 16,
-    "epicsDone": 0,
+    "tasksTotal": 115,
+    "tasksDone": 41,
+    "epicsTotal": 18,
+    "epicsDone": 1,
     "phasesTotal": 6,
     "phasesDone": 0
   },
@@ -1075,32 +1371,32 @@
     {
       "name": "Exit criteria",
       "met": false,
-      "why": "4 of 9 met, 3 at release, 2 open: the checks on GitHub, and the model scores"
+      "why": "5 of 9 met, 3 at release, 1 open: the model scores"
     },
     {
       "name": "Tasks",
       "met": false,
-      "why": "4 tasks wait for the owner"
+      "why": "3 tasks wait for the owner"
     },
     {
       "name": "Tests",
       "met": true,
-      "why": "94 unit and 12 browser tests passed on 2026-12-15; both epics have linked runs"
+      "why": "517 unit and 210 browser tests (23 skipped) passed on GitHub for develop at 22a1b8b, 2026-12-16; both epics have linked runs"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types and build pass on this computer, 2026-12-15"
+      "why": "lint, types and build pass on GitHub for develop at 22a1b8b, 2026-12-16"
     },
     {
       "name": "Pull requests",
       "met": true,
-      "why": "none; there is no repository on GitHub yet"
+      "why": "none open against Phase 0's epics"
     },
     {
       "name": "Risks",
       "met": true,
-      "why": "no critical item, 2 warnings"
+      "why": "no critical item, 1 warning"
     },
     {
       "name": "Deploy path",

@@ -1,9 +1,9 @@
 ---
 title: SOP Editor With Drafts
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, agreeing]
-status: planned
+status: in-progress
 theme: Agreeing On Changes
 phase: 1
 sources: [Private Drafts And Explicit Submit]
@@ -17,17 +17,17 @@ A person creates a document in Markdown, edits it privately, and submits the res
 
 ## Acceptance criteria
 
-- [ ] Someone holding `doc:edit` makes a document with a title and Markdown text, by typing or pasting, for the whole team or one of their departments (3 pts) ^tsk-fa09f5
-- [ ] A private draft holds the whole document as Markdown, edited beside a live preview, and survives closing the browser (5 pts) ^tsk-04d774
-- [ ] Kairan turns a Markdown draft into block changes (edit, add, remove, move) against the version it started from, proven by a table of cases (5 pts) ^tsk-2cdc25
-- [ ] Nobody else can see a draft or learn what is in it, proven by a test through every route (2 pts) ^tsk-5c9359
-- [ ] Submitting needs a reason and shows exactly what will change, block by block, before and after (3 pts) ^tsk-ff980f
+- [x] Someone holding `doc:edit` makes a document with a title and Markdown text, by typing or pasting, for the whole team or one of their departments — verified by editor.test.ts (createDocument) and editor.e2e.ts, 06ad430, 2026-12-16 (3 pts) ^tsk-fa09f5
+- [x] A private draft holds the whole document as Markdown, edited beside a live preview, and survives closing the browser — verified by editor.test.ts (saveDraft) and editor.e2e.ts (kept over a reload), 06ad430, 2026-12-16 (5 pts) ^tsk-04d774
+- [x] Kairan turns a Markdown draft into block changes (edit, add, remove, move) against the version it started from, proven by a table of cases — verified by diff.test.ts (a table of cases and a property test), 06ad430, 2026-12-16 (5 pts) ^tsk-2cdc25
+- [x] Nobody else can see a draft or learn what is in it, proven by a test through every route — verified by editor.test.ts, access.e2e.ts and editor.e2e.ts (the same answer for every draft route), 06ad430 and f7292ed, 2026-12-16 (2 pts) ^tsk-5c9359
+- [x] Submitting needs a reason and shows exactly what will change, block by block, before and after — verified by editor.test.ts (submitDraft) and editor.e2e.ts (the review needs a reason), 06ad430, 2026-12-16 (3 pts) ^tsk-ff980f
 - [ ] A draft that looks finished offers "Submit this and raise it for approval?" once, and never for a tiny edit (2 pts) ^tsk-cf5a83
-- [ ] A toolbar and shortcuts add headings, lists, bold, italics and links, so nobody has to remember Markdown (2 pts) ^tsk-8eba87
-- [ ] Typing `[[` suggests the team's documents the person can read, and a link opens its document; a link to one they cannot read shows as plain text (3 pts) ^tsk-c70d31
-- [ ] Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display (3 pts) ^tsk-ec0c00
+- [x] A toolbar and shortcuts add headings, lists, bold, italics and links, so nobody has to remember Markdown — verified by editor.e2e.ts (the toolbar and shortcuts), 7fef221 and 6bf111d, 2026-12-16 (2 pts) ^tsk-8eba87
+- [x] Typing `[[` suggests the team's documents the person can read, and a link opens its document; a link to one they cannot read shows as plain text — verified by editor.e2e.ts ([[ suggests only readable documents) and render.test.ts (plain text otherwise), 7fef221, 2026-12-16 (3 pts) ^tsk-c70d31
+- [x] Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display — verified by render.test.ts (render is safe), 06ad430, 2026-12-16 (3 pts) ^tsk-ec0c00
 - [ ] The editor works with a keyboard alone and at phone width (3 pts) ^tsk-e4b98c
-- [ ] Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a "Kairan style" switch shows it as plain Markdown instead, and the choice is kept (2 pts) ^tsk-b3a525
+- [x] Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a "Kairan style" switch shows it as plain Markdown instead, and the choice is kept — verified by document.e2e.ts and editor.e2e.ts (the Kairan style switch, kept), 06ad430, d64b1e7 and 7fef221, 2026-12-16 (2 pts) ^tsk-b3a525
 
 ## Approach
 
