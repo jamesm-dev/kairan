@@ -125,9 +125,10 @@
 			<div class="flex items-center gap-1.5">
 				<a class={ghostLg} href={resolve('/(app)/documents')}>Cancel</a>
 				<!-- On a phone it reads "Create"; the full name stays for screen readers. One span, so the
-				     button's gap does not open between the two words. -->
+				     button's gap does not open between the words; the space stays outside the hidden word,
+				     where it is not trimmed away. -->
 				<button type="submit" disabled={busy.pending} class={solidLg}>
-					<span>Create<span class="max-sm:sr-only"> document</span></span>
+					<span>Create <span class="max-sm:sr-only">document</span></span>
 				</button>
 			</div>
 		</div>
