@@ -15,6 +15,8 @@
 
 	// svelte-ignore state_referenced_locally
 	let ticked: string[] = $state([...(role?.permissions ?? [])]);
+	// Bound, not a plain value attribute: hydration would put the starting value back over what was typed.
+	let name = $derived(role?.name ?? '');
 	const where = $derived(role ? `save:${role.id}` : 'create');
 	const id = $derived(role?.id ?? 'new');
 	const others = $derived(ticked.some((p) => p !== 'doc:read'));
@@ -40,13 +42,7 @@
 	{#if !role?.builtIn}
 		<div>
 			<label for="role-name-{id}">Name</label>
-			<input
-				class={input}
-				id="role-name-{id}"
-				name="name"
-				value={role?.name ?? ''}
-				autocomplete="off"
-			/>
+			<input class={input} id="role-name-{id}" name="name" bind:value={name} autocomplete="off" />
 		</div>
 	{/if}
 

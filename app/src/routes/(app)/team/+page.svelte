@@ -6,6 +6,8 @@
 
 	let { data, form }: PageProps = $props();
 	const team = $derived(data.overview);
+	// Bound, not a plain value attribute: hydration would put the starting value back over what was typed.
+	let teamName = $derived(team.name);
 	const { submit, ...busy } = oneAtATime();
 
 	const roleName = (id: string) =>
@@ -54,7 +56,7 @@
 			{@render note('rename')}
 			<div>
 				<label for="team-name">Name</label>
-				<input class={input} id="team-name" name="name" value={team.name} autocomplete="off" />
+				<input class={input} id="team-name" name="name" bind:value={teamName} autocomplete="off" />
 			</div>
 			<button class={button} type="submit" disabled={busy.pending}>Rename team</button>
 		</form>
