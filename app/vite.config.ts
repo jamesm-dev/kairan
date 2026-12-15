@@ -48,8 +48,9 @@ export default defineConfig(({ command, mode }) => {
 		test: {
 			expect: { requireAssertions: true },
 			// Each database test starts its own in-process Postgres, which can take seconds on a busy
-			// machine. That must not count against a single test.
-			testTimeout: 30_000,
+			// machine. That must not count against a single test. Some tests open more than one, and on a
+			// laptop short of memory they have taken 35 seconds: give them room, while a hang still fails.
+			testTimeout: 90_000,
 			hookTimeout: 120_000,
 			maxWorkers: 4,
 			reporters: ['default', 'junit'],
