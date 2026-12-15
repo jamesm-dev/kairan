@@ -1,0 +1,27 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Netlify settings for Kairan. The site is linked with Base directory = app, so this file sits beside
+# package.json. No secret belongs here: .env.example lists the settings to make in Netlify itself.
+
+[build]
+# The build first, so one that fails never leaves the database ahead of the live code. Then the
+# migrations: if one fails the command stops, the deploy fails, and the old version stays live.
+command = "pnpm build && pnpm db:migrate"
+publish = "build"
+
+[functions]
+# Kairan's own two functions. SvelteKit's is written by the build to .netlify/v1/functions, which
+# Netlify finds by itself.
+directory = "netlify/functions"
+node_bundler = "esbuild"
+
+[build.environment]
+NODE_VERSION = "24"
+
+# Only the deploy branch is ever published. Anything else stops before it builds or could reach the
+# database. scripts/migrate.ts refuses outside production as well.
+[context.deploy-preview]
+command = "echo 'Kairan deploys only from the deploy branch' && exit 1"
+
+[context.branch-deploy]
+command = "echo 'Kairan deploys only from the deploy branch' && exit 1"

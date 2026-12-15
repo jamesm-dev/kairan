@@ -1,0 +1,62 @@
+{
+	"name": "kairan",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=24 <27"
+	},
+	"packageManager": "pnpm@12.29.0",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "node scripts/git-hooks.js && svelte-kit sync",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"lint": "prettier --check . && eslint .",
+		"format": "prettier --write .",
+		"test": "vitest run && playwright test",
+		"test:unit": "vitest run",
+		"test:e2e": "playwright test",
+		"test:netlify": "node --test tests/netlify.smoke.ts",
+		"e2e:browsers": "playwright install chromium webkit",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate": "node scripts/migrate.ts",
+		"db:seed": "node scripts/seed.ts",
+		"perf": "node scripts/perf.ts",
+		"eval:mediator": "node --env-file-if-exists=.env evals/mediator/run.ts"
+	},
+	"devDependencies": {
+		"@electric-sql/pglite": "^0.6.3",
+		"@eslint/js": "^10.0.1",
+		"@fontsource-variable/inter": "^5.3.2",
+		"@fontsource-variable/space-grotesk": "^5.3.1",
+		"@playwright/test": "^1.65.1",
+		"@sveltejs/adapter-netlify": "^7.0.1",
+		"@sveltejs/kit": "^3.2.0",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@types/node": "^24",
+		"drizzle-kit": "^0.31.11",
+		"drizzle-orm": "^0.45.4",
+		"eslint": "^10.15.0",
+		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-svelte": "^3.24.1",
+		"globals": "^17.14.0",
+		"postgres": "^4.1.1",
+		"prettier": "^3.10.1",
+		"prettier-plugin-svelte": "^4.1.1",
+		"svelte": "^5.57.3",
+		"svelte-check": "^4.7.8",
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.72.2",
+		"vite": "^8.3.8",
+		"vitest": "^5.1.0"
+	},
+	"dependencies": {
+		"@anthropic-ai/sdk": "^1.20.0",
+		"zod": "^4.6.7"
+	}
+}

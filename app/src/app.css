@@ -1,0 +1,52 @@
+/* Tokens from the product spec's own page: black, white and one mint, light and dark. */
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#fff, #0b0b0b);
+	--ink: light-dark(#0b0b0b, #f2f2f2);
+	--mute: light-dark(#555, #a8a8a8);
+	--line: light-dark(#e2e2e2, #2a2a2a);
+	--soft: light-dark(#f5f5f4, #161616);
+	--mint: #b8f5d0;
+	--on-mint: #0b0b0b;
+	--accent: light-dark(#0b0b0b, #b8f5d0);
+	--font: 'Inter Variable', system-ui, sans-serif;
+	--font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 1rem/1.6 var(--font);
+	overflow-wrap: break-word;
+}
+
+.app {
+	display: contents;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	font-family: var(--font-display);
+	font-weight: 700;
+	line-height: 1.1;
+	text-wrap: balance;
+}
+
+a {
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 3px;
+}

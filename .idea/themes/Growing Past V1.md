@@ -1,0 +1,38 @@
+---
+title: Growing Past V1
+created: 2026-12-15
+updated: 2026-12-15
+tags: [moc, theme, later]
+status: active
+---
+
+# Growing Past V1
+
+## Thesis
+
+What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. Kept here so none of it leaks into v1.
+
+## Ideas
+
+| Idea | Horizon | I / E / C | Status |
+|---|---|---|---|
+| [[Import And Sync]] | later | 5 / 5 / 3 | parked |
+| [[Email Notifications]] | later | 4 / 2 / 4 | parked |
+| [[Custom Approval Rules]] | later | 3 / 4 / 3 | parked |
+| [[Real-Time Co-Editing]] | someday | 2 / 5 / 3 | parked |
+| [[Departments And Org-Wide Access]] | later | 3 / 4 / 3 | parked |
+| [[Compliance Exports And Erasure]] | later | 3 / 3 / 4 | parked |
+| [[More Document Types]] | later | 3 / 3 / 4 | parked |
+| [[Paid Plans]] | later | 4 / 3 / 2 | parked |
+
+## Open questions
+
+> [!question]
+> - Which of these would stop a team from adopting v1 at all?
+
+## Related themes
+
+- [[Agreeing On Changes]]
+- [[People And Agents]]
+
+Up: [[INDEX]]

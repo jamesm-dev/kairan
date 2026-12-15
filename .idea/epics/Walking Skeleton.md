@@ -1,0 +1,44 @@
+---
+title: Walking Skeleton
+created: 2026-12-15
+updated: 2026-12-15
+tags: [epic, knowing-why]
+status: in-progress
+theme: Knowing Why
+phase: 0
+sources: [Append-Only Event Log]
+---
+
+# Walking Skeleton
+
+## Outcome
+
+One page of Kairan is served by the real stack, reading one SOP from a real Postgres database, with checks that run on every push and a deploy path that is ready to use.
+
+## Acceptance criteria
+
+- [x] The app starts from `app/` with one command and no outside service, on an in-process Postgres — verified by `pnpm dev` in a fresh clone with no settings, running 28 s after the clone, 2026-12-15 (3 pts) ^tsk-f2f386
+- [x] A page shows one seeded SOP and its steps, read from the database by the server — verified by document.e2e.ts on three devices and documents.test.ts, 2026-12-15 (3 pts) ^tsk-2bbf09
+- [x] An unchecked database is brought up to date by checked-in migrations, and a failing migration stops the deploy — verified by db.test.ts, and a broken migration refused over a real connection, 2026-12-15 (2 pts) ^tsk-19c4e2
+- [x] The events table refuses update and delete at the database level, proven by a test — verified by db.test.ts; removing the protection makes it fail, 2026-12-15 (2 pts) ^tsk-24f813
+- [ ] Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one (3 pts) ^tsk-1f1f76
+- [x] A scheduled function and a background function are built beside the app, and each records that it ran — verified by jobs.test.ts and functions.test.ts, and Netlify's packager lists both beside the site, 2026-12-15 (3 pts) ^tsk-b7262a
+- [x] The performance budget is measured locally, and a script repeats the measurement against any address — verified by `pnpm perf`, numbers in SPECS, 2026-12-15 (2 pts) ^tsk-e09d3d
+
+## Approach
+
+Scaffold SvelteKit with its own tool into `app/`, Drizzle over Postgres (PGlite locally), the Netlify adapter, and two extra Netlify functions. No accounts, no editor, no AI.
+
+## Dependencies
+
+- None. It can start first.
+
+> [!warning] Risks
+> - The extra functions do not deploy beside the SvelteKit one: the build output has no scheduled function listed.
+> - Windows-only breakage: CI on Linux fails where local passes.
+
+## Related
+
+- Theme: [[Knowing Why]]
+- From: [[Append-Only Event Log]]
+- Phase: 0, in [[ROADMAP]]

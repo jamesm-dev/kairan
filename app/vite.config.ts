@@ -1,0 +1,59 @@
+import adapter from '@sveltejs/adapter-netlify';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig(({ command, mode }) => {
+	// `pnpm build` is production: no local database in the bundle, and Netlify's output written.
+	// `vite build --mode test` is the same app for the browser tests, with the in-process database
+	// kept and no Netlify output, served by `vite preview`.
+	const hosted = command === 'build' && mode !== 'test';
+	return {
+		define: { __KAIRAN_HOSTED__: JSON.stringify(hosted) },
+		// A font small enough to inline would become a data: address, which the policy below refuses.
+		build: { assetsInlineLimit: 0 },
+		plugins: [
+			sveltekit({
+				compilerOptions: {
+					// Runes everywhere except in libraries. Can be removed in Svelte 6.
+					runes: ({ filename }) =>
+						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+				},
+				// Passed explicitly, so a setting in Netlify cannot switch the app to edge functions.
+				adapter: hosted ? adapter({ edge: false }) : undefined,
+				csp: {
+					mode: 'auto',
+					directives: {
+						'default-src': ['self'],
+						'script-src': ['self'],
+						'style-src': ['self'],
+						// SvelteKit's screen-reader announcer has one inline style. This allows exactly that
+						// one, by its hash. If an upgrade changes it, the browser test that looks for policy
+						// errors fails and prints the new hash.
+						'style-src-attr': [
+							'unsafe-hashes',
+							'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='
+						],
+						'img-src': ['self'],
+						'connect-src': ['self'],
+						'frame-ancestors': ['none'],
+						'base-uri': ['self'],
+						'form-action': ['self'],
+						'object-src': ['none']
+					}
+				}
+			})
+		],
+		test: {
+			expect: { requireAssertions: true },
+			// Each database test starts its own in-process Postgres, which can take seconds on a busy
+			// machine. That must not count against a single test.
+			testTimeout: 30_000,
+			hookTimeout: 120_000,
+			maxWorkers: 4,
+			reporters: ['default', 'junit'],
+			outputFile: { junit: 'reports/vitest.xml' },
+			environment: 'node',
+			include: ['src/**/*.test.ts', 'netlify/**/*.test.ts', 'evals/**/*.test.ts']
+		}
+	};
+});

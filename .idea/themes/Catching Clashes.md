@@ -1,0 +1,35 @@
+---
+title: Catching Clashes
+created: 2026-12-15
+updated: 2026-12-15
+tags: [moc, theme, clashes]
+status: active
+---
+
+# Catching Clashes
+
+## Thesis
+
+Nobody is told when someone else contradicts them, so the disagreement surfaces later as a mistake. Something has to notice, tell the right people, carry reasons between them, and never decide for them.
+
+## Ideas
+
+| Idea | Horizon | I / E / C | Status |
+|---|---|---|---|
+| [[Contradiction Detection]] | now | 5 / 4 / 2 | committed |
+| [[Relayed Negotiation]] | now | 5 / 4 / 3 | committed |
+| [[Clashes Stay Visible]] | now | 4 / 2 / 4 | committed |
+| [[Final Wording Pass]] | next | 3 / 3 / 3 | committed |
+
+## Open questions
+
+> [!question]
+> - Which models are good enough to be on the supported list?
+> - How often is a flag wrong, and how fast does that cost trust?
+
+## Related themes
+
+- [[Agreeing On Changes]]
+- [[People And Agents]]
+
+Up: [[INDEX]]

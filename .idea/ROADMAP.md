@@ -1,0 +1,188 @@
+---
+title: ROADMAP
+created: 2026-12-15
+updated: 2026-12-15
+tags: [roadmap, project]
+status: active
+---
+
+# ROADMAP
+
+> [!abstract] Shape of the plan
+> Six phases. The riskiest assumption, that an AI can tell a real contradiction from a rewording, is
+> tested in Phase 0 by a spike that needs no app. The contract is [[SPECS]].
+
+| Phase | Goal | Exit | Status |
+|---|---|---|---|
+| 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
+| 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | planned |
+| 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | planned |
+| 3 | Agents join in | An AI agent does everything its person can, recorded as that person | planned |
+| 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
+| 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
+
+Phase status: `planned` → `in-progress` → `verified` (`/setup`: every criterion it can check is met) →
+`done` (`/ship`: the release is live).
+
+```mermaid
+graph LR
+  P0[Phase 0 - Skeleton] --> P1[Phase 1 - Agree]
+  P0 -->|model chosen| P2[Phase 2 - Clashes]
+  P1 --> P2
+  P2 --> P3[Phase 3 - Agents]
+  P2 --> P4[Phase 4 - Owners and upkeep]
+  P3 --> P4
+  P4 --> P5[Phase 5 - Real team]
+```
+
+---
+
+## Phase 0 — Walking skeleton
+
+**Goal.** A page of Kairan is live on the internet through the whole stack, and it is known whether
+Claude can be trusted to spot a contradiction.
+
+**Epics.** [[Walking Skeleton]] · [[Clash Judgement Spike]]
+
+**Exit criteria**
+- [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
+- [ ] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI.
+- [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
+- [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
+- [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.
+- [x] The performance budget that can be measured locally is recorded in SPECS. — 2026-12-15, `pnpm perf`
+- [ ] It is deployed and reachable — at release
+- [ ] The scheduled function is seen to run by itself on the live site — at release
+- [ ] The performance budget is measured on the live site from a phone — at release
+
+**Demo.** "Here is an SOP on a public address, and here are the 60 disagreements we gave the AI and how
+many it caught."
+
+> [!warning] Risks
+> - The spike needs the owner's Claude key. Early sign: no key by the time the labelled set is ready.
+> - Kairan's own functions and SvelteKit's may not deploy together. Early sign: the local Netlify build
+>   does not list them.
+
+**Non-goals.** Accounts, editing, approval, any AI in the app itself.
+
+---
+
+## Phase 1 — Agree on one SOP
+
+**Goal.** A small team turns private drafts into one official SOP by submitting, answering and letting
+deadlines close, and any line can say why it says that.
+
+**Epics.** [[Accounts And Document Access]] · [[SOP Editor With Drafts]] · [[Approval Rounds]] ·
+[[Decision Record Beside The Document]]
+
+**Exit criteria**
+- [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
+- [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
+- [ ] No person can read another's draft or a document they were not added to, proven across every route.
+- [ ] Selecting a line shows its author, answers, silent answers and reason.
+- [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
+
+**Demo.** "Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official,
+and clicking step 2 shows why."
+
+> [!warning] Risks
+> - The editor grows into a word processor. Early sign: anyone asks for a rich text library.
+> - Time bugs around deadlines and time zones. Early sign: a test that passes only at some hours.
+
+**Non-goals.** The mediator, agents, owners and gating, email.
+
+---
+
+## Phase 2 — Settle clashes
+
+**Goal.** When two people contradict each other, Kairan notices, carries their reasons between them, and
+keeps the clash visible until they settle it.
+
+**Epics.** [[Clash Check On Submit]] · [[Settling A Clash]] · [[Wording And Combined Versions]]
+
+**Exit criteria**
+- [ ] The spec's own demo works with the real model: three onboarding SOPs, and day 1 against day 3 is caught and settled.
+- [ ] The mediator's scores on the labelled set still meet the bar, run through the app's own code.
+- [ ] With the AI switched off, everything from Phase 1 still works and says what was not checked.
+- [ ] No test or code path lets the mediator change official text or answer for a person.
+- [ ] An unresolved clash shows both versions to every reader.
+
+**Demo.** "Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and
+she agrees. Here is the record of it."
+
+> [!warning] Risks
+> - Good scores on the labelled set, poor ones on real SOPs. Early sign: "not a clash" pressed often.
+> - Cost per check above the estimate. Early sign: the first week's token counts.
+
+**Non-goals.** Other AI providers, agents, agreement by email.
+
+---
+
+## Phase 3 — Agents join in
+
+**Goal.** A person's AI agent can do everything they can do in Kairan, and the record always shows whose
+agent it was.
+
+**Epics.** [[Agent Access]] · [[Kairan Tools For Agents]]
+
+**Exit criteria**
+- [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
+- [ ] One scenario run through the web and through the tools leaves the same events, apart from "via agent".
+- [ ] A withdrawn token stops working on the next request.
+- [ ] A decision is recorded on how the Claude app connects.
+
+**Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent."
+
+> [!warning] Risks
+> - The Claude app may need OAuth. Early sign: the one-day spike at the start of the phase.
+
+**Non-goals.** Tools for features that arrive in Phase 4; a public directory listing.
+
+---
+
+## Phase 4 — Owners and upkeep
+
+**Goal.** Important documents have an owner with the last word, approved lines can be questioned
+properly, and old sections do not rot unnoticed.
+
+**Epics.** [[Gated Documents And Overrides]] · [[Reopening Approved Lines]] ·
+[[Freshness And Draft Warnings]]
+
+**Exit criteria**
+- [ ] On a gated document nothing becomes official without the owner, proven across the web and the tools.
+- [ ] Every override has a reason, and everyone involved can see it.
+- [ ] Reopening a line shows its record before it accepts a reason.
+- [ ] A section past its freshness window asks one person, and their answer is in the record.
+- [ ] A draft on changed text cannot overwrite the newer version without saying so.
+
+**Demo.** "This line was approved in December. Fay asks to reopen it, sees why it says that, and gives
+her reason."
+
+> [!warning] Risks
+> - Overrides feel like rank beating agreement. Early sign: trial teams avoid turning gating on.
+
+**Non-goals.** Custom approval rules, departments.
+
+---
+
+## Phase 5 — Ready for a real team
+
+**Goal.** A team outside the project runs a real SOP on Kairan for a month and trusts it.
+
+**Epics.** [[Own AI Key Per Workspace]] · [[Safe To Rely On]]
+
+**Exit criteria**
+- [ ] A full copy downloads, and restoring it into an empty database gives the same documents and record.
+- [ ] The security review has no open serious finding.
+- [ ] An organization runs the mediator on its own key, on a model that met the bar.
+- [ ] A monthly cost cap pauses checks and says so.
+- [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
+
+**Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
+day 3, and found out."
+
+> [!warning] Risks
+> - No trial team is ready. Early sign: the interviews have not started by the end of Phase 1.
+> - The free plans pause or run out mid-trial. Early sign: the credit use measured in Phase 0.
+
+**Non-goals.** Billing, imports, email.

@@ -99,27 +99,32 @@ which `/setup` generates from the verified stack
 ([format](.claude/skills/work-on/references/stack-profile.md)); its twin `checks.env` is what
 `pre-push` runs. Never hand-write either from memory — no stack, no profile, generalist agents.
 
-<!-- tateru:before-setup -->
-## No app exists yet
+## Stack and commands
 
-**Assume nothing has been built.** There is no `app/` directory, `/setup` has not run, and no stack
-has been installed. The project holds tateru's workflow (`.claude/`, `.githooks/`) and the plan
-(`.idea/`, `.management/`) — nothing else yet. Never refer to a source file, package manifest,
-script, or dependency as if it exists; check first, and if it is missing, say so.
+Kairan is a SvelteKit 3 app in `app/`, in TypeScript on Node 24, with Postgres through Drizzle. It runs
+on Netlify with Supabase once published; on a computer or in a test, Postgres runs inside the process
+(PGlite). The clash checker calls Claude. [app/README.md](app/README.md) says where things are, and
+[.claude/team/stack.md](.claude/team/stack.md) has versions, idioms and pitfalls.
 
-`/setup` is what creates `app/`. Until it has run:
+Every command runs from `app/`:
 
-- Write plans into `.idea/`, not code into `app/`.
-- `.management/` holds only `README.md`, `DESIGN.md`, `design/` and `contract/`. `BOARD.md`, `PROGRESS.md`,
-  `BLOCKERS.md`, `CHANGELOG.md`, `state.json`, and `board.db` are generated later.
-- There is no chosen language, framework, or package manager. The stack is decided during `/shape`
-  and `/setup` against [quality-bar.md](.claude/skills/shared/quality-bar.md) and recorded as an
-  ADR — never assumed from this file, and never inferred from an example command.
+| Purpose | Command |
+|---|---|
+| install, run | `pnpm install`, `pnpm dev` |
+| lint, types | `pnpm lint` (`pnpm format` fixes), `pnpm check` |
+| test | `pnpm test`. One file: `pnpm test:unit <name>` · `pnpm test:e2e --project=iphone` |
+| build | `pnpm build`, then `pnpm test:netlify` |
+| performance budget | `pnpm perf`, or `pnpm perf <address>` |
+| new migration | change `schema.ts`, then `pnpm db:generate --name <what>` |
 
-Once `/setup` has created it, application code lives in `app/` and every project command runs from
-there, never the root. Git hooks live in [.githooks/](.githooks/), wired with `core.hooksPath` —
-never Husky (see `.claude/skills/setup/references/git-hooks.md`).
-<!-- /tateru:before-setup -->
+Rules that are easy to break without noticing:
+
+- State changes only through `record()`, which writes the change and its event together (ADR-0005).
+- Never read `app/evals/mediator/cases/holdout.json`. It judges the clash checker's instructions, and
+  whoever has read it can no longer write them.
+- `pnpm eval:mediator` costs money on the owner's key: ask first. So does a deploy, in credits.
+- Nothing has been published. The GitHub repository, Netlify site and Supabase project do not exist
+  until the owner says yes to each.
 
 ## Conventions
 
