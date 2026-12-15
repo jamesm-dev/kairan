@@ -311,6 +311,9 @@ test.describe('TSK-5C9359 a draft is private', () => {
 			const response = await page.goto(path);
 			expect(response?.status(), path).toBe(404);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText("We can't find that page");
+			// Let the error page's script settle: on iPhone the next visit could otherwise be cut short
+			// by this page's own start-up ("interrupted by another navigation").
+			await page.waitForLoadState('networkidle');
 		}
 	});
 });
