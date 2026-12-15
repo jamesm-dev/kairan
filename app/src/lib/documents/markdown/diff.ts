@@ -36,19 +36,20 @@ export function stripMarkers(text: string): string {
 	return squash(t);
 }
 
-/** A block's character pairs, counted, as sorted ids so two blocks compare with one merge. */
-type Grams = { ids: Int32Array; counts: Int32Array; total: number };
-const interned = new Map<string, number>();
+/**
+ * A block's character pairs, counted, as sorted ids so two blocks compare with one merge. A pair's id
+ * is its two UTF-16 code units as one number, worked out on the spot: nothing is kept between calls,
+ * so no amount of text sent to the server makes it hold on to more memory.
+ */
+type Grams = { ids: Uint32Array; counts: Int32Array; total: number };
 
 function gramsOf(text: string): Grams {
 	const counts = new Map<number, number>();
 	for (let i = 0; i < text.length - 1; i++) {
-		const g = text.slice(i, i + 2);
-		let id = interned.get(g);
-		if (id === undefined) interned.set(g, (id = interned.size));
+		const id = text.charCodeAt(i) * 0x10000 + text.charCodeAt(i + 1);
 		counts.set(id, (counts.get(id) ?? 0) + 1);
 	}
-	const ids = Int32Array.from(counts.keys()).sort();
+	const ids = Uint32Array.from(counts.keys()).sort();
 	return {
 		ids,
 		counts: Int32Array.from(ids, (id) => counts.get(id)!),
