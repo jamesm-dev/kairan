@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import OtherSignIns from '#lib/ui/OtherSignIns.svelte';
+	import Spinner from '#lib/ui/Spinner.svelte';
 	import type { Problems } from '#lib/server/accounts/index.ts';
 	import type { PageProps } from './$types';
 
@@ -24,11 +25,14 @@
 	// Where to go once signed in, from the address that sent the person here, through every step.
 	const to = $derived(answer?.to ?? data.to);
 
-	const input = 'mt-1 block min-h-11 w-full rounded-lg border border-edge bg-paper px-3';
+	// While an answer is on its way, every field and button rests, dimmed, so nothing looks stuck.
+	const field =
+		'block min-h-11 w-full rounded-lg border border-edge bg-paper px-3 transition-opacity duration-150 disabled:opacity-60';
+	const input = `mt-1 ${field}`;
 	const button =
-		'inline-flex min-h-11 w-full items-center justify-center rounded-lg border px-4 font-semibold transition-colors duration-150';
-	const solid = `${button} border-ink bg-ink text-paper hover:bg-ink/85`;
-	const quiet = 'underline underline-offset-2';
+		'inline-flex min-h-11 w-full items-center justify-center rounded-lg border px-4 font-semibold transition-[background-color,opacity] duration-150 disabled:cursor-progress disabled:opacity-70';
+	const solid = `${button} border-ink bg-ink text-paper not-disabled:hover:bg-ink/85`;
+	const quiet = 'underline underline-offset-2 disabled:cursor-progress disabled:opacity-60';
 
 	let card: HTMLElement | undefined = $state();
 
@@ -51,14 +55,26 @@
 	// first makes the account and its recovery codes, the second ("there is already an account")
 	// arrives after and replaces the only screen that shows them. A second "Sign in" would leave an
 	// extra session behind. Without script the browser sends what it sends.
-	let pending = $state(false);
+	// `busy` is the step whose answer is on its way: its field shows the spinner. Every field is
+	// disabled meanwhile, which is safe: the form's values were read before this runs.
+	let busy: string | null = $state(null);
+	const pending = $derived(busy !== null);
 
-	const submit: SubmitFunction = ({ formElement, cancel }) => {
+	// Said to a screen reader while waiting, since the spinner is only a picture.
+	const waiting: Record<string, string> = {
+		email: 'Checking your email…',
+		password: 'Signing in…',
+		create: 'Creating your account…',
+		recover: 'Checking your recovery code…',
+		forgot: 'One moment…'
+	};
+
+	const submit: SubmitFunction = ({ action, formElement, cancel }) => {
 		if (pending) {
 			cancel();
 			return;
 		}
-		pending = true;
+		busy = action.search.replace(/^\?\//, '');
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'success') {
@@ -78,7 +94,7 @@
 					}
 				}
 			} finally {
-				pending = false;
+				busy = null;
 			}
 			await moveFocus();
 		};
@@ -147,12 +163,22 @@
 	</div>
 {/snippet}
 
+<!-- Inside the field on the right, while this step's answer is on its way. -->
+{#snippet spin(action: string)}
+	{#if busy === action}
+		<span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-mute">
+			<Spinner />
+		</span>
+	{/if}
+{/snippet}
+
 <!-- The way back to the page that asked for sign-in. The server checks it again: only a path here. -->
 {#snippet back()}
 	{#if to}<input type="hidden" name="to" value={to} />{/if}
 {/snippet}
 
 <div bind:this={card} class="mx-auto max-w-[28rem] space-y-5 px-5 pt-[clamp(2rem,6vw,4rem)] pb-20">
+	<p role="status" class="sr-only">{busy ? waiting[busy] : ''}</p>
 	<!-- Each step fades and slides in: the key makes a new step a new element. -->
 	{#key step}
 		<div class="step-in space-y-5">
@@ -161,29 +187,34 @@
 			</h1>
 
 			{#if step === 'email'}
-				<form method="POST" action="?/email" use:enhance={submit} novalidate class="space-y-4">
-					{@render back()}
-					{@render formProblem()}
-					<div>
-						<label for="email">Email</label>
-						<!-- Each step's first field is marked autofocus: the page's only job is this form, and
+				<form method="POST" action="?/email" use:enhance={submit} novalidate>
+					<fieldset disabled={pending} class="min-w-0 space-y-4">
+						{@render back()}
+						{@render formProblem()}
+						<div>
+							<label for="email">Email</label>
+							<!-- Each step's first field is marked autofocus: the page's only job is this form, and
 						SvelteKit focuses the marked field after every answer and every visit, so Enter on the
 						email lands in the password box and "Use a different email" lands here. -->
-						<!-- svelte-ignore a11y_autofocus -->
-						<input
-							class={input}
-							id="email"
-							name="email"
-							type="email"
-							value={email || undefined}
-							autocomplete="email"
-							autofocus
-							aria-invalid={problems.email ? 'true' : undefined}
-							aria-describedby={problems.email ? 'email-error' : undefined}
-						/>
-						{@render error('email')}
-					</div>
-					<button class={solid} type="submit" disabled={pending}>Continue</button>
+							<div class="relative mt-1">
+								<!-- svelte-ignore a11y_autofocus -->
+								<input
+									class="{field} pr-11"
+									id="email"
+									name="email"
+									type="email"
+									value={email || undefined}
+									autocomplete="email"
+									autofocus
+									aria-invalid={problems.email ? 'true' : undefined}
+									aria-describedby={problems.email ? 'email-error' : undefined}
+								/>
+								{@render spin('email')}
+							</div>
+							{@render error('email')}
+						</div>
+						<button class={solid} type="submit">Continue</button>
+					</fieldset>
 				</form>
 
 				<OtherSignIns />
@@ -194,26 +225,31 @@
 					</p>
 				{/if}
 			{:else if step === 'password'}
-				<form method="POST" action="?/password" use:enhance={submit} novalidate class="space-y-4">
-					{@render back()}
-					{@render formProblem()}
-					{@render who()}
-					<div>
-						<label for="password">Password</label>
-						<!-- svelte-ignore a11y_autofocus -->
-						<input
-							class={input}
-							id="password"
-							name="password"
-							type="password"
-							autocomplete="current-password"
-							autofocus
-							aria-invalid={problems.password ? 'true' : undefined}
-							aria-describedby={problems.password ? 'password-error' : undefined}
-						/>
-						{@render error('password')}
-					</div>
-					<button class={solid} type="submit" disabled={pending}>Sign in</button>
+				<form method="POST" action="?/password" use:enhance={submit} novalidate>
+					<fieldset disabled={pending} class="min-w-0 space-y-4">
+						{@render back()}
+						{@render formProblem()}
+						{@render who()}
+						<div>
+							<label for="password">Password</label>
+							<div class="relative mt-1">
+								<!-- svelte-ignore a11y_autofocus -->
+								<input
+									class="{field} pr-11"
+									id="password"
+									name="password"
+									type="password"
+									autocomplete="current-password"
+									autofocus
+									aria-invalid={problems.password ? 'true' : undefined}
+									aria-describedby={problems.password ? 'password-error' : undefined}
+								/>
+								{@render spin('password')}
+							</div>
+							{@render error('password')}
+						</div>
+						<button class={solid} type="submit">Sign in</button>
+					</fieldset>
 				</form>
 				<OtherSignIns />
 				<form method="POST" action="?/forgot" use:enhance={submit}>
@@ -224,93 +260,103 @@
 					</button>
 				</form>
 			{:else if step === 'create'}
-				<form method="POST" action="?/create" use:enhance={submit} novalidate class="space-y-4">
-					{@render back()}
-					<p>
-						No account for <b class="font-semibold">{email}</b> yet. Choose a password to create one.
-					</p>
-					{@render formProblem()}
-					{@render who()}
-					<div>
-						<label for="password">Password</label>
-						<!-- svelte-ignore a11y_autofocus -->
-						<input
-							class={input}
-							id="password"
-							name="password"
-							type="password"
-							autocomplete="new-password"
-							autofocus
-							aria-invalid={problems.password ? 'true' : undefined}
-							aria-describedby={problems.password ? 'password-error' : undefined}
-						/>
-						{@render error('password')}
-					</div>
-					<div>
-						<label for="confirm">Retype password</label>
-						<input
-							class={input}
-							id="confirm"
-							name="confirm"
-							type="password"
-							autocomplete="new-password"
-							aria-invalid={problems.confirm ? 'true' : undefined}
-							aria-describedby={problems.confirm ? 'confirm-error' : undefined}
-						/>
-						{@render error('confirm')}
-					</div>
-					<button class={solid} type="submit" disabled={pending}>Create account</button>
+				<form method="POST" action="?/create" use:enhance={submit} novalidate>
+					<fieldset disabled={pending} class="min-w-0 space-y-4">
+						{@render back()}
+						<p>
+							No account for <b class="font-semibold">{email}</b> yet. Choose a password to create one.
+						</p>
+						{@render formProblem()}
+						{@render who()}
+						<div>
+							<label for="password">Password</label>
+							<!-- svelte-ignore a11y_autofocus -->
+							<input
+								class={input}
+								id="password"
+								name="password"
+								type="password"
+								autocomplete="new-password"
+								autofocus
+								aria-invalid={problems.password ? 'true' : undefined}
+								aria-describedby={problems.password ? 'password-error' : undefined}
+							/>
+							{@render error('password')}
+						</div>
+						<div>
+							<label for="confirm">Retype password</label>
+							<div class="relative mt-1">
+								<input
+									class="{field} pr-11"
+									id="confirm"
+									name="confirm"
+									type="password"
+									autocomplete="new-password"
+									aria-invalid={problems.confirm ? 'true' : undefined}
+									aria-describedby={problems.confirm ? 'confirm-error' : undefined}
+								/>
+								{@render spin('create')}
+							</div>
+							{@render error('confirm')}
+						</div>
+						<button class={solid} type="submit">Create account</button>
+					</fieldset>
 				</form>
 				<OtherSignIns />
 			{:else if step === 'recover'}
-				<form method="POST" action="?/recover" use:enhance={submit} novalidate class="space-y-4">
-					{@render back()}
-					{@render formProblem()}
-					{@render who()}
-					<div>
-						<label for="code">Recovery code</label>
-						<!-- svelte-ignore a11y_autofocus -->
-						<input
-							class="{input} font-mono"
-							id="code"
-							name="code"
-							type="text"
-							autocomplete="one-time-code"
-							autofocus
-							autocapitalize="none"
-							spellcheck="false"
-							aria-invalid={problems.code ? 'true' : undefined}
-							aria-describedby={problems.code ? 'code-error' : undefined}
-						/>
-						{@render error('code')}
-					</div>
-					<div>
-						<label for="password">New password</label>
-						<input
-							class={input}
-							id="password"
-							name="password"
-							type="password"
-							autocomplete="new-password"
-							aria-invalid={problems.password ? 'true' : undefined}
-							aria-describedby={problems.password ? 'password-error' : undefined}
-						/>
-						{@render error('password')}
-					</div>
-					<div>
-						<label for="confirm">Retype new password</label>
-						<input
-							class={input}
-							id="confirm"
-							name="confirm"
-							type="password"
-							autocomplete="new-password"
-							aria-invalid={problems.confirm ? 'true' : undefined}
-							aria-describedby={problems.confirm ? 'confirm-error' : undefined}
-						/>
-						{@render error('confirm')}
-					</div>
-					<button class={solid} type="submit" disabled={pending}>Sign in</button>
+				<form method="POST" action="?/recover" use:enhance={submit} novalidate>
+					<fieldset disabled={pending} class="min-w-0 space-y-4">
+						{@render back()}
+						{@render formProblem()}
+						{@render who()}
+						<div>
+							<label for="code">Recovery code</label>
+							<!-- svelte-ignore a11y_autofocus -->
+							<input
+								class="{input} font-mono"
+								id="code"
+								name="code"
+								type="text"
+								autocomplete="one-time-code"
+								autofocus
+								autocapitalize="none"
+								spellcheck="false"
+								aria-invalid={problems.code ? 'true' : undefined}
+								aria-describedby={problems.code ? 'code-error' : undefined}
+							/>
+							{@render error('code')}
+						</div>
+						<div>
+							<label for="password">New password</label>
+							<input
+								class={input}
+								id="password"
+								name="password"
+								type="password"
+								autocomplete="new-password"
+								aria-invalid={problems.password ? 'true' : undefined}
+								aria-describedby={problems.password ? 'password-error' : undefined}
+							/>
+							{@render error('password')}
+						</div>
+						<div>
+							<label for="confirm">Retype new password</label>
+							<div class="relative mt-1">
+								<input
+									class="{field} pr-11"
+									id="confirm"
+									name="confirm"
+									type="password"
+									autocomplete="new-password"
+									aria-invalid={problems.confirm ? 'true' : undefined}
+									aria-describedby={problems.confirm ? 'confirm-error' : undefined}
+								/>
+								{@render spin('recover')}
+							</div>
+							{@render error('confirm')}
+						</div>
+						<button class={solid} type="submit">Sign in</button>
+					</fieldset>
 				</form>
 			{:else}
 				<p>

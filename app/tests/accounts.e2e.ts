@@ -130,6 +130,33 @@ test('TSK-186C54 a wrong password keeps the person on the password step', async 
 	await expect(page).toHaveURL(/\/signin/);
 });
 
+test('TSK-186C54 while an answer is on its way, the form rests and a spinner turns in the field', async ({
+	page
+}) => {
+	// Hold the email step's answer back, as a slow connection would.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/signin\?\/email$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.goto('/signin');
+	await page.waitForLoadState('networkidle');
+	const emailBox = page.getByLabel('Email');
+	await emailBox.fill(DEMO.email);
+	await next(page).click();
+
+	await expect(page.getByRole('status')).toHaveText('Checking your email…');
+	await expect(emailBox).toBeDisabled();
+	await expect(next(page)).toBeDisabled();
+	await expect(page.locator('form[action="?/email"] .spinner')).toBeVisible();
+
+	release();
+	await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
+	await expect(page.getByRole('status')).toHaveText('');
+	await expect(page.locator('.spinner')).toHaveCount(0);
+});
+
 test('TSK-186C54 focus follows the person through the steps, and a wrong password only adds its message', async ({
 	page,
 	request,
@@ -153,6 +180,10 @@ test('TSK-186C54 focus follows the person through the steps, and a wrong passwor
 	await expect(password).toBeFocused();
 
 	// The form stays the same element: only the message arrives, and the box is emptied for a retry.
+	// That is the page's script at work, so wait for it: the email step can arrive as a whole new page
+	// (Enter pressed before the first page's script ran), and on a phone Enter here could then beat
+	// this page's script too, and send the form the plain way, which rightly makes a new page.
+	await page.waitForLoadState('networkidle');
 	await page.locator('form[action="?/password"]').evaluate((f) => f.setAttribute('data-kept', ''));
 	await untilNotSlowed(page, async () => {
 		await password.fill('not the password');
