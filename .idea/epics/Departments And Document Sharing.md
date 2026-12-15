@@ -29,6 +29,11 @@ exactly what their permissions allow: no more, no less.
 - [ ] A department that still holds documents cannot be deleted until they are moved, so deleting one never opens a document to the whole team (1 pt) ^tsk-cdc7c8
 - [ ] The top right of every document shows who can reach it: its departments and the people it is shared with, or "Whole team"; opening it lists each person and what they can do (3 pts) ^tsk-8a66a7
 - [ ] On a computer, the demo team has members in each built-in role, HR and Sales departments, and linked Markdown documents placed in one, both, none or shared directly, so the pages can be tried at once; the public example SOP stays outside every team (1 pt) ^tsk-f8d735
+- [ ] Creating a document, the creator picks the whole team or one or more of their own departments, and sees each choice before creating (2 pts) ^tsk-e6f211
+- [ ] Creating a document in departments, the creator shares it with team members outside them as viewer or editor, and never gives a permission they do not hold (2 pts) ^tsk-86b440
+- [ ] Creating a document, the team owner invites people from outside the team by email; once it exists, a copyable invite link per person is shown, once (3 pts) ^tsk-93c9d3
+- [ ] A personal invite link works once, only for an account with its email; joining with it adds the person to the team as a viewer and shares the document with them, in one recorded change (3 pts) ^tsk-aef7ef
+- [ ] The Team page lists personal invites with their email and document, and withdraws them like any invite (1 pt) ^tsk-9aa506
 
 ## Approach
 
@@ -55,4 +60,5 @@ share sources and stays the only place that decides. The rules are in
 - Theme: [[People And Agents]]
 - From: [[Departments And Org-Wide Access]] · [[Roles Per Document]]
 - Decision: [[ADR-0013 Roles Are Sets Of Permissions]] (replaced [[ADR-0012 Team Department And Document Access]])
+- Decision: [[ADR-0016 Choosing Who Sees A New Document]] (what a creator picks, and invites from the drawer)
 - Phase: 1, in [[ROADMAP]]

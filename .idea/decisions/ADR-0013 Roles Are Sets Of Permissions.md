@@ -130,6 +130,7 @@ Filled in by Claude where the owner's choices were silent, to confirm or change:
 ## Related
 
 - Replaces: [[ADR-0012 Team Department And Document Access]]
+- Extended by: [[ADR-0016 Choosing Who Sees A New Document]] (a creator chooses departments and shares at creation)
 - Changes rule 1 of: [[ADR-0006 Rules The Spec Leaves Open]]
 - Epics: [[Accounts And Document Access]], [[Departments And Document Sharing]]
 - Ideas: [[Roles Per Document]], [[Departments And Org-Wide Access]]

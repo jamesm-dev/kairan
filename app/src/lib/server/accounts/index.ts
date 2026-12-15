@@ -33,7 +33,8 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 /** Inputs arrive from the network: anything that is not a string is empty. */
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-function checkEmail(value: unknown): { email: string } | { problem: string } {
+/** An email as accounts keep it (trimmed, lower-case), or the words that refuse it. */
+export function checkEmail(value: unknown): { email: string } | { problem: string } {
 	const email = text(value).trim().toLowerCase();
 	const parts = email.split('@');
 	const ok =

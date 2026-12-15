@@ -18,8 +18,8 @@
  *   then re-checks what it read before (as access/manage.ts does).
  * - Text over MAX_DOCUMENT_BYTES (UTF-8) or MAX_BLOCKS blocks is refused in words, before any diff.
  */
-import { randomUUID } from 'node:crypto';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
 	MAX_BLOCKS,
 	MAX_DOCUMENT_BYTES,
@@ -31,14 +31,21 @@ import {
 	type BlockKind,
 	type Change
 } from '#lib/documents/markdown/index.ts';
+import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
+import { checkEmail } from '#lib/server/accounts/index.ts';
 import { linkTargets, permissionsOn } from '#lib/server/access/index.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
+	account,
 	department,
 	departmentMember,
 	document,
 	documentDepartment,
+	documentShare,
 	draft,
+	invite,
+	membership,
+	role,
 	rolePermission,
 	section
 } from '#lib/server/db/schema.ts';
@@ -54,13 +61,40 @@ import {
 	type Problem
 } from '#lib/server/team/index.ts';
 
-/** Where this person may make a new document: the whole team, and/or departments they are in. */
+/** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
+export type ShareRole = { id: string; name: string; permissions: Permission[] };
+
+/** Where this person may make a new document, and whom they may give it to (ADR-0016). */
 export type CreatePlaces = {
 	/** True when their TEAM role holds doc:edit: the document may be open to the whole team. */
 	team: boolean;
-	/** Departments they are an active member of whose role holds doc:edit, by name. */
-	departments: { id: string; name: string }[];
+	/**
+	 * Where they may place it, by name, with what each department's role allows: the departments they
+	 * are in whose role holds doc:edit; the team owner, every department.
+	 */
+	departments: { id: string; name: string; permissions: Permission[] }[];
+	/**
+	 * Active members other than themselves, to share with: named by email for the team owner and by
+	 * label for everyone else. `departmentIds` holds only departments listed above.
+	 */
+	people: { accountId: string; name: string; departmentIds: string[] }[];
+	/** Viewer, then Editor. */
+	roles: ShareRole[];
+	/** Only the team owner invites people from outside the team. */
+	isOwner: boolean;
 };
+
+export type CreateInput = {
+	title: string;
+	text: string;
+	/** Empty: open to the whole team. */
+	departmentIds: string[];
+	shares?: { accountId: string; roleId: string }[];
+	invites?: { email: string; roleId: string }[];
+};
+
+/** A personal invite link made with a document: its token is shown once, then only its hash is kept. */
+export type MadeInvite = { email: string; token: string; expiresAt: Date };
 
 /** A document this person can read in their team, for `[[` suggestions and for resolving links. */
 export type LinkTarget = { id: string; title: string };
@@ -98,6 +132,22 @@ const NO_DRAFT = 'You have no draft of this document to submit.';
 const TOO_BIG = `This document is too long. Keep it under ${MAX_DOCUMENT_BYTES / 1000} kilobytes.`;
 const TOO_MANY = `This document has too many parts. Keep it under ${MAX_BLOCKS} blocks.`;
 const encoder = new TextEncoder();
+const OPEN_TO_TEAM = 'It is open to the whole team already: everyone in the team can read it.';
+/** The roles a creator may give (ADR-0016 rule 5), in the order they are offered. */
+const SHAREABLE_ROLES = ['Viewer', 'Editor'];
+const MAX_DEPARTMENTS = 50;
+const MAX_SHARES = 100;
+const MAX_INVITES = 20;
+const INVITE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+/** Distinct ids, or null when the list is not a list of ids or is too long. */
+function idList(value: unknown): string[] | null {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value) || value.length > MAX_DEPARTMENTS || !value.every(isId)) return null;
+	return [...new Set(value)];
+}
 
 /** Thrown inside a write to leave it, writing nothing, with this answer. */
 class Stop extends Error {
@@ -151,63 +201,192 @@ const draftOf = async (db: Db, documentId: string, accountId: string) =>
 			.where(and(eq(draft.documentId, documentId), eq(draft.accountId, accountId)))
 	)[0] ?? null;
 
-/** Where the actor may create documents. Both empty when they are in no team or hold no doc:edit anywhere. */
+/**
+ * Where the actor may make a document, and whom they may give it to (ADR-0016). All empty when they are
+ * in no team or hold doc:edit nowhere: then they see nobody.
+ */
 export async function createPlaces(db: Db, actorId: string): Promise<CreatePlaces> {
+	const none: CreatePlaces = {
+		team: false,
+		departments: [],
+		people: [],
+		roles: [],
+		isOwner: false
+	};
 	const member = await memberOf(db, actorId);
-	if (!member) return { team: false, departments: [] };
-	const [teamRole] = await db
-		.select({ permission: rolePermission.permission })
+	if (!member) return none;
+	const orgId = member.organizationId;
+	const permissionRows = await db
+		.select({ roleId: rolePermission.roleId, permission: rolePermission.permission })
 		.from(rolePermission)
-		.where(
-			and(eq(rolePermission.roleId, member.roleId), eq(rolePermission.permission, 'doc:edit'))
+		.innerJoin(role, and(eq(role.id, rolePermission.roleId), eq(role.organizationId, orgId)));
+	const permissionsOf = (roleId: string) =>
+		PERMISSIONS.filter((p) =>
+			permissionRows.some((r) => r.roleId === roleId && r.permission === p)
 		);
-	const departments = await db
-		.selectDistinct({ id: department.id, name: department.name })
+
+	const team = permissionsOf(member.roleId).includes('doc:edit');
+	const mine = await db
+		.select({ departmentId: departmentMember.departmentId })
 		.from(departmentMember)
-		.innerJoin(
-			department,
-			and(
-				eq(department.id, departmentMember.departmentId),
-				eq(department.organizationId, member.organizationId)
-			)
-		)
-		.innerJoin(
-			rolePermission,
-			and(eq(rolePermission.roleId, department.roleId), eq(rolePermission.permission, 'doc:edit'))
-		)
-		.where(eq(departmentMember.accountId, actorId))
+		.where(eq(departmentMember.accountId, actorId));
+	const all = await db
+		.select({ id: department.id, name: department.name, roleId: department.roleId })
+		.from(department)
+		.where(eq(department.organizationId, orgId))
 		.orderBy(asc(department.name), asc(department.id));
-	return { team: teamRole !== undefined, departments };
+	// The team owner places documents anywhere (ADR-0013 rule 11); everyone else in their own
+	// departments whose role edits.
+	const departments = all
+		.filter(
+			(d) =>
+				member.isOwner ||
+				(mine.some((m) => m.departmentId === d.id) && permissionsOf(d.roleId).includes('doc:edit'))
+		)
+		.map((d) => ({ id: d.id, name: d.name, permissions: permissionsOf(d.roleId) }));
+	if (!team && departments.length === 0) return none;
+
+	const roles = (
+		await db
+			.select({ id: role.id, name: role.name })
+			.from(role)
+			.where(and(eq(role.organizationId, orgId), eq(role.builtIn, true)))
+	)
+		.filter((r) => (SHAREABLE_ROLES as readonly string[]).includes(r.name))
+		.sort((a, b) => SHAREABLE_ROLES.indexOf(a.name) - SHAREABLE_ROLES.indexOf(b.name))
+		.map((r) => ({ ...r, permissions: permissionsOf(r.id) }));
+
+	const members = await db
+		.select({ accountId: membership.accountId, label: membership.label, email: account.email })
+		.from(membership)
+		.innerJoin(account, eq(account.id, membership.accountId))
+		.where(and(eq(membership.organizationId, orgId), isNull(membership.removedAt)))
+		.orderBy(asc(membership.joinedAt), asc(membership.label));
+	const placeIds = departments.map((d) => d.id);
+	const memberships = placeIds.length
+		? await db
+				.select({
+					accountId: departmentMember.accountId,
+					departmentId: departmentMember.departmentId
+				})
+				.from(departmentMember)
+				.where(inArray(departmentMember.departmentId, placeIds))
+		: [];
+	const people = members
+		.filter((m) => m.accountId !== actorId)
+		.map((m) => ({
+			accountId: m.accountId,
+			// As on every page: the team owner sees emails, everyone else labels.
+			name: member.isOwner ? m.email : m.label,
+			// Only the departments this person could choose: nothing about the rest of the team.
+			departmentIds: memberships
+				.filter((d) => d.accountId === m.accountId)
+				.map((d) => d.departmentId)
+		}));
+	return { team, departments, people, roles, isOwner: member.isOwner };
 }
 
 /**
- * A new document in the actor's team. `departmentId` null → whole team (needs CreatePlaces.team), else one
- * of CreatePlaces.departments (it is placed there). Title through validateTitle, unique in the team
- * ignoring case ("There is already a document called “X”."). Text may be empty. Sections = splitBlocks
- * of the normalised text. Version 1. One record() call: entry 'document.created' (after: the title),
- * with documentId and organizationId, actorLabel the actor's member label; then one 'section.added' per
- * block (sectionId, the block's text as `after`) and, when placed in a department, 'document.placed'
- * (before '', after the department's name). All in the same record() call.
+ * A new document in the actor's team (ADR-0016), with who sees it:
+ * - `departmentIds` empty → the whole team (needs CreatePlaces.team); else each one of
+ *   CreatePlaces.departments, and it is placed in all of them.
+ * - `shares`: people of CreatePlaces.people outside those departments, each with a role of
+ *   CreatePlaces.roles. Only when it is in departments. A creator who is not the team owner gives no
+ *   role holding a permission that none of the chosen departments gives them.
+ * - `invites` (team owner only): emails from outside the team, each with one of those roles. Each
+ *   becomes a personal invite link, for that email, working once, open 7 days: on a document in
+ *   departments the person joins as Viewer and gets it shared with the role; on one open to the whole
+ *   team they join with the role. The tokens come back once, here.
+ * Title through validateTitle, unique in the team ignoring case. Text may be empty; sections =
+ * splitBlocks of the normalised text; version 1. One record() call: 'document.created' (after: the
+ * title), 'section.added' per block, 'document.placed' per department (after: its name),
+ * 'document.shared' per share (after "<label>: <role>") and 'invite.created' per invite (after: the
+ * role it gives on the document). Entries name people by label, never by email.
  */
 export async function createDocument(
 	db: Db,
 	actorId: string,
-	input: { title: string; text: string; departmentId: string | null },
+	input: CreateInput,
 	now: Date
-): Promise<Done<{ id: string }>> {
+): Promise<Done<{ id: string; invites: MadeInvite[] }>> {
 	const member = await memberOf(db, actorId);
 	if (!member) return problem(NOT_FOUND);
 	const places = await createPlaces(db, actorId);
-	const departmentId = input?.departmentId ?? null;
-	if (departmentId === null) {
+
+	const chosen = idList(input?.departmentIds);
+	if (chosen === null) return problem(NOT_FOUND);
+	if (chosen.length === 0) {
 		if (!places.team) return problem('You cannot make a document for the whole team.');
-	} else if (!places.departments.some((d) => d.id === departmentId)) {
-		return problem(NOT_FOUND);
 	}
+	const placed: CreatePlaces['departments'] = [];
+	for (const id of chosen) {
+		const found = places.departments.find((d) => d.id === id);
+		if (!found) return problem(NOT_FOUND);
+		placed.push(found);
+	}
+	const mine = new Set(placed.flatMap((d) => d.permissions));
+
 	const titled = validateTitle(typeof input?.title === 'string' ? input.title : '');
 	if (!titled.ok) return problem(titled.reasons.join(' '));
 	const checked = checkText(input?.text ?? '');
 	if ('problem' in checked) return checked;
+
+	const shareInput = Array.isArray(input?.shares) ? input.shares : [];
+	if (shareInput.length > MAX_SHARES) return problem(`Share with at most ${MAX_SHARES} people.`);
+	if (shareInput.length > 0 && placed.length === 0) return problem(OPEN_TO_TEAM);
+	const shares: { person: CreatePlaces['people'][number]; role: ShareRole }[] = [];
+	for (const raw of shareInput) {
+		const person = places.people.find((p) => p.accountId === raw?.accountId);
+		const given = places.roles.find((r) => r.id === raw?.roleId);
+		if (!person || !given) return problem(NOT_FOUND);
+		if (shares.some((s) => s.person.accountId === person.accountId))
+			return problem(`${person.name} is listed twice.`);
+		const inside = placed.find((d) => person.departmentIds.includes(d.id));
+		if (inside)
+			return problem(`${person.name} is in ${inside.name}, which already holds this document.`);
+		if (!member.isOwner && given.permissions.some((p) => !mine.has(p)))
+			return problem(`You cannot give ${given.name}: it allows more than you can do here.`);
+		shares.push({ person, role: given });
+	}
+
+	const inviteInput = Array.isArray(input?.invites) ? input.invites : [];
+	if (inviteInput.length > 0 && !member.isOwner)
+		return problem('Only the team owner can invite people from outside the team.');
+	if (inviteInput.length > MAX_INVITES) return problem(`Invite at most ${MAX_INVITES} people.`);
+	const viewer = places.roles.find((r) => r.name === 'Viewer');
+	const invites: { email: string; role: ShareRole; teamRoleId: string; token: string }[] = [];
+	if (inviteInput.length > 0) {
+		const emails = new Set(
+			(
+				await db
+					.select({ email: account.email })
+					.from(membership)
+					.innerJoin(account, eq(account.id, membership.accountId))
+					.where(
+						and(eq(membership.organizationId, member.organizationId), isNull(membership.removedAt))
+					)
+			).map((m) => m.email.toLowerCase())
+		);
+		for (const raw of inviteInput) {
+			const email = checkEmail(raw?.email);
+			if ('problem' in email) return problem(email.problem);
+			const given = places.roles.find((r) => r.id === raw?.roleId);
+			if (!given || !viewer) return problem(NOT_FOUND);
+			if (invites.some((i) => i.email === email.email))
+				return problem(`${email.email} is listed twice.`);
+			if (emails.has(email.email))
+				return problem(`${email.email} is already in your team: share with them instead.`);
+			invites.push({
+				email: email.email,
+				role: given,
+				// In departments: they join as Viewer and get this document shared. Open to the whole
+				// team: a share cannot apply, so the role is the one they join with.
+				teamRoleId: placed.length > 0 ? viewer.id : given.id,
+				token: randomBytes(32).toString('base64url')
+			});
+		}
+	}
+
 	const taken = `There is already a document called \u201c${titled.title}\u201d.`;
 	const [same] = await db
 		.select({ id: document.id })
@@ -222,7 +401,26 @@ export async function createDocument(
 
 	const id = randomUUID();
 	const blocks = splitBlocks(checked.text).map((b) => ({ ...b, id: randomUUID() }));
-	const placed = departmentId ? places.departments.find((d) => d.id === departmentId)!.name : null;
+	const labels = new Map(
+		shares.length
+			? (
+					await db
+						.select({ accountId: membership.accountId, label: membership.label })
+						.from(membership)
+						.where(
+							and(
+								eq(membership.organizationId, member.organizationId),
+								isNull(membership.removedAt),
+								inArray(
+									membership.accountId,
+									shares.map((s) => s.person.accountId)
+								)
+							)
+						)
+				).map((m) => [m.accountId, m.label])
+			: []
+	);
+	const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY_MS);
 	const entry = (type: string, rest: Partial<NewEvent>): NewEvent => ({
 		documentId: id,
 		organizationId: member.organizationId,
@@ -238,7 +436,13 @@ export async function createDocument(
 			[
 				entry('document.created', { after: titled.title }),
 				...blocks.map((b) => entry('section.added', { sectionId: b.id, after: b.text })),
-				...(placed === null ? [] : [entry('document.placed', { before: '', after: placed })])
+				...placed.map((d) => entry('document.placed', { before: '', after: d.name })),
+				...shares.map((s) =>
+					entry('document.shared', {
+						after: `${labels.get(s.person.accountId) ?? ''}: ${s.role.name}`
+					})
+				),
+				...invites.map((i) => entry('invite.created', { after: i.role.name }))
 			],
 			async (tx) => {
 				await tx.insert(document).values({
@@ -248,8 +452,10 @@ export async function createDocument(
 					createdAt: now,
 					version: 1
 				});
-				if (departmentId)
-					await tx.insert(documentDepartment).values({ documentId: id, departmentId });
+				if (placed.length > 0)
+					await tx
+						.insert(documentDepartment)
+						.values(placed.map((d) => ({ documentId: id, departmentId: d.id })));
 				if (blocks.length > 0)
 					await tx.insert(section).values(
 						blocks.map((b, position) => ({
@@ -260,15 +466,59 @@ export async function createDocument(
 							text: b.text
 						}))
 					);
+				for (const s of shares) {
+					// Only while they are still in the team: their row lock makes a removal wait for this.
+					const made = await tx
+						.insert(documentShare)
+						.select(
+							tx
+								.select({
+									documentId: sql<string>`${id}::uuid`.as('document_id'),
+									accountId: membership.accountId,
+									roleId: sql<string>`${s.role.id}::uuid`.as('role_id'),
+									createdAt: sql<Date>`${now.toISOString()}::timestamptz`.as('created_at')
+								})
+								.from(membership)
+								.where(
+									and(
+										eq(membership.organizationId, member.organizationId),
+										eq(membership.accountId, s.person.accountId),
+										isNull(membership.removedAt)
+									)
+								)
+								.for('update')
+						)
+						.returning({ accountId: documentShare.accountId });
+					if (made.length === 0)
+						throw new Stop(problem(`${s.person.name} is no longer in your team.`));
+				}
+				if (invites.length > 0)
+					await tx.insert(invite).values(
+						invites.map((i) => ({
+							organizationId: member.organizationId,
+							roleId: i.teamRoleId,
+							tokenHash: sha256(i.token),
+							createdAt: now,
+							expiresAt,
+							email: i.email,
+							documentId: id,
+							documentRoleId: placed.length > 0 ? i.role.id : null
+						}))
+					);
 			}
 		);
 	} catch (error) {
+		if (error instanceof Stop) return error.answer;
 		// Two people making the same title at once: the unique rule answers for the one that lost.
 		if (uniqueViolation(error)) return problem(taken);
 		if (foreignKeyViolation(error)) return problem('Try again.');
 		throw error;
 	}
-	return { ok: true, id };
+	return {
+		ok: true,
+		id,
+		invites: invites.map((i) => ({ email: i.email, token: i.token, expiresAt }))
+	};
 }
 
 /** The documents of the actor's team they can read, for the preview's `[[links]]` before a document exists. */

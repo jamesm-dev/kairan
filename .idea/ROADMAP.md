@@ -87,8 +87,11 @@ deadlines close, and any line can say why it says that.
 > - Kairan's house style for every document, with a switch to plain Markdown, and the same choice
 >   on HTML and PDF downloads: 1 more task in SOP Editor With Drafts and 1 in Downloads And Obsidian
 >   Vaults, 4 points. See [[ADR-0015 One House Style For Documents]].
+> - choosing who sees a new document while creating it (the team, several departments, people, and
+>   invites to outsiders): 5 more tasks in Departments And Document Sharing, 11 points. See
+>   [[ADR-0016 Choosing Who Sees A New Document]].
 >
-> Phase 1 went from 73 points to 151. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 162. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**
