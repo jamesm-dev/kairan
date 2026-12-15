@@ -4,6 +4,7 @@
 	import '../app.css';
 	import { asset, resolve } from '$app/paths';
 	import Logo from '#lib/ui/Logo.svelte';
+	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -16,7 +17,7 @@
 <header>
 	<a class="home" href={resolve('/')}>
 		<span class="mark"><Logo /></span>
-		Kairan
+		<Wordmark />
 	</a>
 </header>
 
@@ -27,17 +28,19 @@
 		border-bottom: 1px solid var(--line);
 		padding: 0.5rem max(1.25rem, env(safe-area-inset-left));
 	}
+	/* Sizes from the spec page's sidebar: a 26px mark and a 17px word logo, 10px apart. */
 	.home {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.625rem;
 		min-height: 2.75rem;
-		font: 700 1.125rem/1 var(--font-display);
+		font-size: 1.0625rem;
 		text-decoration: none;
 	}
 	.mark {
-		width: 1.75rem;
-		height: 1.75rem;
+		flex: none;
+		width: 1.625rem;
+		height: 1.625rem;
 	}
 	main {
 		max-width: 44rem;
