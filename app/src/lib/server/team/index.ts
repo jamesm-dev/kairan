@@ -77,6 +77,10 @@ export type TeamInvite = {
 	withdrawn: boolean;
 	/** How many people have joined with it. A link works once per person, until it expires. */
 	joined: number;
+	/** A personal link (ADR-0016): the email it is for. It works once in all. */
+	email: string | null;
+	/** The document it shares on joining, if any. */
+	documentTitle: string | null;
 };
 
 export type TeamDepartment = {
@@ -104,10 +108,17 @@ export type TeamOverview = {
 export type InvitePreview = {
 	teamName: string;
 	roleName: string;
-	status: 'open' | 'expired' | 'withdrawn';
+	status: 'open' | 'expired' | 'withdrawn' | 'used';
+	/** A personal link brings a document, shared with this role. */
+	document: { title: string; roleName: string } | null;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const USED_ONCE = 'This invite link has already been used. Ask for a new one.';
+/** Thrown inside a join when its document left every department meanwhile. */
+const MOVED = 'invite-document-moved';
+/** Thrown inside a join when the link was withdrawn or ran out while it was on its way. */
+const GONE = 'invite-gone';
 const INVITE_DAYS = 7;
 const MAX_NAME = 100;
 const BUILT_INS: { name: string; permissions: Permission[] }[] = [
@@ -377,6 +388,17 @@ export async function teamOverview(
 		.from(invite)
 		.where(eq(invite.organizationId, orgId))
 		.orderBy(asc(invite.createdAt));
+	const invitedTo = [...new Set(inviteRows.flatMap((i) => (i.documentId ? [i.documentId] : [])))];
+	const titles = new Map(
+		invitedTo.length
+			? (
+					await db
+						.select({ id: document.id, title: document.title })
+						.from(document)
+						.where(and(eq(document.organizationId, orgId), inArray(document.id, invitedTo)))
+				).map((d) => [d.id, d.title])
+			: []
+	);
 	const useRows = await db
 		.select({ inviteId: inviteUse.inviteId })
 		.from(inviteUse)
@@ -446,7 +468,9 @@ export async function teamOverview(
 			createdAt: i.createdAt,
 			expiresAt: i.expiresAt,
 			withdrawn: i.withdrawnAt !== null,
-			joined: useRows.filter((u) => u.inviteId === i.id).length
+			joined: useRows.filter((u) => u.inviteId === i.id).length,
+			email: i.email,
+			documentTitle: titles.get(i.documentId ?? '') ?? null
 		})),
 		departments: departmentRows.map((d) => ({
 			id: d.id,
@@ -734,6 +758,9 @@ async function inviteByToken(db: Db, token: string) {
 			roleId: invite.roleId,
 			expiresAt: invite.expiresAt,
 			withdrawnAt: invite.withdrawnAt,
+			email: invite.email,
+			documentId: invite.documentId,
+			documentRoleId: invite.documentRoleId,
 			teamName: organization.name,
 			roleName: role.name
 		})
@@ -741,7 +768,25 @@ async function inviteByToken(db: Db, token: string) {
 		.innerJoin(organization, eq(organization.id, invite.organizationId))
 		.innerJoin(role, eq(role.id, invite.roleId))
 		.where(eq(invite.tokenHash, sha256(raw)));
-	return row ?? null;
+	if (!row) return null;
+	// The document a personal link shares: only while it is in the link's team and still in a
+	// department (a document open to the whole team needs no share).
+	const [shared] =
+		row.documentId && row.documentRoleId
+			? await db
+					.select({ id: document.id, title: document.title, roleName: role.name })
+					.from(document)
+					.innerJoin(role, eq(role.id, row.documentRoleId))
+					.where(
+						and(
+							eq(document.id, row.documentId),
+							eq(document.organizationId, row.organizationId),
+							eq(role.organizationId, row.organizationId)
+						)
+					)
+			: [];
+	const used = row.email ? await db.$count(inviteUse, eq(inviteUse.inviteId, row.id)) : 0;
+	return { ...row, shared: shared ?? null, used: used > 0 };
 }
 
 /** Null when no invite has this token. Needs no sign-in: the token is the secret. */
@@ -756,13 +801,27 @@ export async function previewInvite(
 		? 'withdrawn'
 		: row.expiresAt.getTime() <= now.getTime()
 			? 'expired'
-			: 'open';
-	return { teamName: row.teamName, roleName: row.roleName, status };
+			: row.used
+				? 'used'
+				: 'open';
+	return {
+		teamName: row.teamName,
+		roleName: row.roleName,
+		status,
+		// A document's title only while the link still works: a spent, expired or withdrawn link
+		// says nothing about what it shared.
+		document:
+			status === 'open' && row.shared
+				? { title: row.shared.title, roleName: row.shared.roleName }
+				: null
+	};
 }
 
 /**
  * Joins the invite's team with its role. Refused, in plain words, when the link is unknown, expired
- * or withdrawn, or the account already belongs to a team.
+ * or withdrawn, or the account already belongs to a team. A personal link (ADR-0016) works only for
+ * an account with its email, once in all, and shares its document with its document role, in the
+ * same recorded change, while the document is still in a department.
  */
 export async function joinWithInvite(
 	db: Db,
@@ -776,33 +835,69 @@ export async function joinWithInvite(
 	if (row.withdrawnAt) return problem('This invite link was withdrawn. Ask for a new one.');
 	if (row.expiresAt.getTime() <= now.getTime())
 		return problem('This invite link has expired. Ask for a new one.');
+	if (row.email) {
+		const [me] = await db
+			.select({ email: account.email })
+			.from(account)
+			.where(eq(account.id, accountId));
+		if (!me || me.email.toLowerCase() !== row.email)
+			return problem(
+				'This invite link was made for another email. Sign in with that one, or ask for a new link.'
+			);
+		if (row.used) return problem(USED_ONCE);
+	}
 	if (await memberOf(db, accountId)) return problem('You already belong to a team.');
 	const used = await db.$count(
 		inviteUse,
 		and(eq(inviteUse.inviteId, row.id), eq(inviteUse.accountId, accountId))
 	);
 	if (used > 0) return problem('You have already used this invite link.');
+	const placed = row.shared
+		? (await db.$count(documentDepartment, eq(documentDepartment.documentId, row.shared.id))) > 0
+		: false;
+	const shared = placed ? row.shared : null;
 	// Two people joining at once may pick the same label: the loser tries again with the next one.
 	let label = '';
 	for (let attempt = 0; ; attempt++) {
 		label = await nextLabel(db, row.organizationId);
+		const at = { actorLabel: label, viaAgent: false, at: now, reason: null };
 		try {
-			await recordForTeam(
+			await record(
 				db,
-				row.organizationId,
 				[
 					{
+						...at,
+						organizationId: row.organizationId,
 						type: 'member.joined',
-						actorLabel: label,
-						viaAgent: false,
-						at: now,
 						before: null,
-						after: row.roleName,
-						reason: null
-					}
+						after: row.roleName
+					},
+					...(shared
+						? [
+								{
+									...at,
+									organizationId: row.organizationId,
+									documentId: shared.id,
+									type: 'document.shared',
+									before: null,
+									after: `${label}: ${shared.roleName}`
+								}
+							]
+						: [])
 				],
 				async (tx) => {
-					await tx.insert(inviteUse).values({ inviteId: row.id, accountId, usedAt: now });
+					// The invite's row, locked and read again: a withdrawal at this very moment either
+					// lands first, and this join is refused, or waits until the join is done.
+					const [live] = await tx
+						.select({ withdrawnAt: invite.withdrawnAt, expiresAt: invite.expiresAt })
+						.from(invite)
+						.where(eq(invite.id, row.id))
+						.for('update');
+					if (!live || live.withdrawnAt || live.expiresAt.getTime() <= now.getTime())
+						throw new Error(GONE);
+					await tx
+						.insert(inviteUse)
+						.values({ inviteId: row.id, accountId, usedAt: now, once: row.email !== null });
 					await tx.insert(membership).values({
 						organizationId: row.organizationId,
 						accountId,
@@ -810,14 +905,39 @@ export async function joinWithInvite(
 						label,
 						joinedAt: now
 					});
+					if (shared) {
+						// The document's row lock first, as every placement change takes it: a document moved
+						// to the whole team at this moment has no share to take, and joining tries again.
+						await tx
+							.select({ id: document.id })
+							.from(document)
+							.where(eq(document.id, shared.id))
+							.for('update');
+						const still = await tx.$count(
+							documentDepartment,
+							eq(documentDepartment.documentId, shared.id)
+						);
+						if (still === 0) throw new Error(MOVED);
+						await tx.insert(documentShare).values({
+							documentId: shared.id,
+							accountId,
+							roleId: row.documentRoleId!,
+							createdAt: now
+						});
+					}
 				}
 			);
 			break;
 		} catch (error) {
+			if (error instanceof Error && error.message === MOVED)
+				return problem('Joining did not work. Please try again.');
+			if (error instanceof Error && error.message === GONE)
+				return problem('This invite link no longer works. Ask for a new one.');
 			if (!uniqueViolation(error)) throw error;
 			const which = constraintOf(error);
 			if (which === 'membership_team_label' && attempt < 4) continue;
 			if (which === 'membership_one_active') return problem('You already belong to a team.');
+			if (which === 'invite_use_once') return problem(USED_ONCE);
 			if (which?.startsWith('invite_use'))
 				return problem('You have already used this invite link.');
 			return problem('Joining did not work. Please try again.');

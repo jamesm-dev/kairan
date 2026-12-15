@@ -190,6 +190,7 @@ erDiagram
 | 13 | Roles and permissions | Roles are a team's named sets of permissions kept in tables; viewer, editor and approver built in, only ever growing; same three levels as 12. Chosen by the owner | [[ADR-0013 Roles Are Sets Of Permissions]] |
 | 14 | What a document is | Markdown, edited as text; a section is one Markdown block; downloads as `.md`, HTML, PDF, Word and Obsidian vaults. Chosen by the owner | [[ADR-0014 Documents Are Markdown Files]] |
 | 15 | How a document looks | One house style matching the app; a reader's "Kairan style" switch shows plain Markdown; HTML and PDF downloads ask which; no author styling is ever applied; titles unique per team, accepting that a taken title is revealed. Chosen by the owner | [[ADR-0015 One House Style For Documents]] |
+| 16 | Who sees a new document | The creator picks the whole team or several of their departments, and shares with members as viewer or editor; the team owner also invites outsiders by a personal link to copy, shown once. Chosen by the owner | [[ADR-0016 Choosing Who Sees A New Document]] |
 
 ## Open questions
 

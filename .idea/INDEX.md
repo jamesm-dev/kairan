@@ -101,6 +101,7 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0013 Roles Are Sets Of Permissions]]
 - [[ADR-0014 Documents Are Markdown Files]]
 - [[ADR-0015 One House Style For Documents]]
+- [[ADR-0016 Choosing Who Sees A New Document]]
 
 ## Sessions
 
