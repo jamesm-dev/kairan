@@ -69,7 +69,17 @@ entry, for everyone.
 
 ## The live site
 
-Not published yet. When it is: Netlify builds the `deploy` branch with Base directory `app`, using
+The database exists: the Supabase project `kairan`, in us-east-2, with the tables in a `kairan`
+schema that Supabase's public data API cannot reach. Its addresses and password are in
+`.env.supabase`, a private file git ignores, and only commands that name it use it. `pnpm dev` and the
+tests keep using the database inside the process. From `app/`:
+
+```sh
+node --env-file=.env.supabase scripts/migrate.ts   # bring Supabase up to date
+node --env-file=.env.supabase scripts/seed.ts      # add the example SOP, once
+```
+
+The site is not published yet. When it is: Netlify builds the `deploy` branch with Base directory `app`, using
 `netlify.toml`. The settings it needs are listed in `.env.example`. The build runs first and the
 migrations second, so if either fails the old version stays up. `pnpm db:seed` adds the example once.
 

@@ -10,6 +10,10 @@ declare global {
 		interface Locals {
 			requestId: string;
 		}
+		/** The /management dashboard's open task: the back button closes the drawer. */
+		interface PageState {
+			task?: string;
+		}
 	}
 }
 

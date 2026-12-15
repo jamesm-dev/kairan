@@ -19,7 +19,13 @@ export default defineConfig({
 	webServer: {
 		command: `pnpm exec vite build --mode test && pnpm exec vite preview --port ${PORT} --strictPort`,
 		url: `http://localhost:${PORT}/health`,
-		env: { DATABASE_URL: 'memory://' },
+		// The /management dashboard reads the contract's fixture plan and keeps its board in memory, so a
+		// test never touches the project's real .management/board.db.
+		env: {
+			DATABASE_URL: 'memory://',
+			MANAGEMENT_STATE: '../.management/contract/fixtures/plan.json',
+			MANAGEMENT_DB: ':memory:'
+		},
 		timeout: 180_000
 	}
 });

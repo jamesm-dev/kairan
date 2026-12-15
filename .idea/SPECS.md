@@ -81,7 +81,7 @@ Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resol
 | Mediator | Claude through `@anthropic-ai/sdk`, structured output; `claude-opus-5-5` until the spike decides | The biggest risk deserves the strongest default, then evidence. Costs money per check, paid by the owner. See [[ADR-0002 Claude As The V1 Mediator]]. | Several providers at once — multiplies the testing. Text comparison alone — cannot see that "day 1" and "before they start" clash. |
 | Background work | Netlify scheduled and background functions | Deadlines close with nobody there; AI checks outlast a page load. Costs being safe to run twice. See [[ADR-0007 Deadlines Close On Schedule And On Read]] and [[ADR-0008 The Mediator Runs After Submit And Only Advises]]. | A queue service — another account for a small volume. |
 | Agent interface | MCP over HTTP with `@modelcontextprotocol/sdk` | The spec requires it, with the same actions as the web app. See [[ADR-0009 Personal Access Tokens For Agents]]. | A plain API — every agent would need its own adapter. |
-| Styling / UI | Scoped Svelte CSS with design tokens taken from the spec page: black, white, mint `#b8f5d0`, Space Grotesk and Inter, light and dark | The spec already has a look, and the screens are few. Costs building controls and their accessibility by hand. | Tailwind or a component library — weight and a second look to fight. |
+| Styling / UI | Tailwind CSS 4, themed with the design tokens from the spec page only: black, white, mint `#b8f5d0`, Space Grotesk and Inter, light and dark. Mobile-first: unprefixed classes are the phone layout | The owner's choice, 2026-12-15. One vocabulary for every screen, phone-first by default. Costs a build plugin and long class lists. See [[ADR-0011 Tailwind CSS For Styling]] | Scoped Svelte CSS (the first choice, until the owner asked for Tailwind); Tailwind's default palette, which brings colours that are not Kairan's. |
 | Testing | Vitest for rules and server code, Playwright for flows at phone and laptop width, the labelled set for the mediator | Rounds and clashes are all edge cases; two people acting in two browsers is the real test. Costs browser downloads in CI. | Unit tests alone — cannot prove two people see the right thing. |
 | Lint / format / typecheck | ESLint, Prettier, svelte-check, as offered by the `sv` scaffolder | The maintained Svelte set. Costs three tools. | Biome — recheck its `.svelte` support at setup. |
 | CI | GitHub Actions: install, lint, typecheck, test, build | Runs the checks on Linux, not only on this Windows laptop. Needs a GitHub repository, which does not exist yet. | The pre-push hook alone — can be skipped. |
@@ -164,6 +164,7 @@ erDiagram
 | 8 | How the mediator runs | After submit, advising only | [[ADR-0008 The Mediator Runs After Submit And Only Advises]] |
 | 9 | Agent sign-in | Tokens first | [[ADR-0009 Personal Access Tokens For Agents]] |
 | 10 | Background jobs | A shared secret; strangers are refused | [[ADR-0010 Background Jobs Answer Only To Kairan]] |
+| 11 | Styling | Tailwind CSS 4 with the spec page's tokens only. Chosen by the owner | [[ADR-0011 Tailwind CSS For Styling]] |
 
 ## Open questions
 

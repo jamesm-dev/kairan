@@ -11,7 +11,7 @@ status: active
 **Phase 0 - Walking skeleton:** 7/11 tasks, 4 of 9 exit criteria met
 **Readiness:** 4 of 7 gates met. Open: Exit criteria, Tasks, Deploy path
 
-The dashboard is put off until Phase 1, which gives the app its own controls to build it from.
+Dashboard: /management, dev only
 
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|

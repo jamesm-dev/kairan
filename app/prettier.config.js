@@ -4,7 +4,9 @@ const config = {
 	singleQuote: true,
 	trailingComma: 'none',
 	printWidth: 100,
-	plugins: ['prettier-plugin-svelte'],
+	// The Tailwind plugin sorts class names, and must come last.
+	plugins: ['prettier-plugin-svelte', 'prettier-plugin-tailwindcss'],
+	tailwindStylesheet: './src/app.css',
 	overrides: [{ files: '*.svelte', options: { parser: 'svelte' } }]
 };
 
