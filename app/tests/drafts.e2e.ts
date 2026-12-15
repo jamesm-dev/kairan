@@ -103,8 +103,10 @@ test.describe('TSK-74B8E4 what is typed on a new document saves itself as a draf
 		const title = unique(info, 'Draft');
 		await signIn(page, info);
 		await newDocumentPage(page);
-		await page.getByLabel('Title').fill(title);
-		await page.getByLabel('Markdown').fill('1. Open the shop\n2. Count the till\n');
+		await page.getByLabel('Title', { exact: true }).fill(title);
+		await page
+			.getByLabel('Markdown', { exact: true })
+			.fill('1. Open the shop\n2. Count the till\n');
 		await expect(saved(page)).toBeVisible();
 		await expect(page).toHaveURL(/\/documents\/new\?draft=[0-9a-f-]{36}$/);
 
@@ -112,11 +114,15 @@ test.describe('TSK-74B8E4 what is typed on a new document saves itself as a draf
 		const row = drafts(page).filter({ hasText: title });
 		await expect(row).toContainText('Draft · saved');
 		await row.getByRole('link').click();
-		await expect(page.getByLabel('Title')).toHaveValue(title);
-		await expect(page.getByLabel('Markdown')).toHaveValue('1. Open the shop\n2. Count the till\n');
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
+		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue(
+			'1. Open the shop\n2. Count the till\n'
+		);
 
 		await page.waitForLoadState('networkidle');
-		await page.getByLabel('Markdown').fill('1. Open the shop\n2. Count the till\n3. Lock up\n');
+		await page
+			.getByLabel('Markdown', { exact: true })
+			.fill('1. Open the shop\n2. Count the till\n3. Lock up\n');
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -133,7 +139,7 @@ test.describe('TSK-74B8E4 what is typed on a new document saves itself as a draf
 		const title = unique(info, 'Quick');
 		await signIn(page, info);
 		await newDocumentPage(page);
-		await page.getByLabel('Title').fill(title);
+		await page.getByLabel('Title', { exact: true }).fill(title);
 		await page.getByRole('link', { name: 'Close' }).click();
 		await expect(page).toHaveURL(/\/documents$/);
 		await expect(drafts(page).filter({ hasText: title })).toBeVisible();
@@ -144,9 +150,9 @@ test.describe('TSK-74B8E4 what is typed on a new document saves itself as a draf
 		const title = unique(info, 'Cleared');
 		await signIn(page, info);
 		await newDocumentPage(page);
-		await page.getByLabel('Title').fill(title);
+		await page.getByLabel('Title', { exact: true }).fill(title);
 		await expect(saved(page)).toBeVisible();
-		await page.getByLabel('Title').fill('');
+		await page.getByLabel('Title', { exact: true }).fill('');
 		await expect(page).toHaveURL(/\/documents\/new$/);
 		await page.goto('/documents');
 		await expect(drafts(page).filter({ hasText: title })).toHaveCount(0);
@@ -176,8 +182,10 @@ test.describe('TSK-BD7756 TSK-7C6B81 importing a file', () => {
 		let sheet = await importFile(page, file);
 		await sheet.getByRole('button', { name: 'Import', exact: true }).click();
 		await expect(page).toHaveURL(/\/documents\/new\?draft=[0-9a-f-]{36}$/, IMPORTED);
-		await expect(page.getByLabel('Title')).toHaveValue(title);
-		await expect(page.getByLabel('Markdown')).toHaveValue(/1\. Ask the manager\n2\. Book the days/);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
+		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue(
+			/1\. Ask the manager\n2\. Book the days/
+		);
 		await page.getByRole('link', { name: 'Close' }).click();
 		await expect(drafts(page).filter({ hasText: title })).toContainText('Imported draft');
 
@@ -185,7 +193,7 @@ test.describe('TSK-BD7756 TSK-7C6B81 importing a file', () => {
 		sheet = await importFile(page, file);
 		await sheet.getByRole('button', { name: 'Import', exact: true }).click();
 		await expect(page).toHaveURL(/\/documents\/new\?draft=[0-9a-f-]{36}$/, IMPORTED);
-		await expect(page.getByLabel('Title')).toHaveValue(`${title} 2.0`);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(`${title} 2.0`);
 
 		await discard(page, `${title} 2.0`);
 		await discard(page, title);
@@ -211,8 +219,10 @@ test.describe('TSK-BD7756 TSK-7C6B81 importing a file', () => {
 		});
 		await sheet.getByRole('button', { name: 'Import', exact: true }).click();
 		await expect(page).toHaveURL(/\/documents\/new\?draft=[0-9a-f-]{36}$/, IMPORTED);
-		await expect(page.getByLabel('Title')).toHaveValue(wordTitle);
-		await expect(page.getByLabel('Markdown')).toHaveValue('Mondays: Ann\n\nTuesdays: Ben\n');
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(wordTitle);
+		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue(
+			'Mondays: Ann\n\nTuesdays: Ben\n'
+		);
 
 		const pdfTitle = unique(info, 'PDF manual');
 		sheet = await importFile(page, {
@@ -222,8 +232,10 @@ test.describe('TSK-BD7756 TSK-7C6B81 importing a file', () => {
 		});
 		await sheet.getByRole('button', { name: 'Import', exact: true }).click();
 		await expect(page).toHaveURL(/\/documents\/new\?draft=[0-9a-f-]{36}$/, IMPORTED);
-		await expect(page.getByLabel('Title')).toHaveValue(pdfTitle);
-		await expect(page.getByLabel('Markdown')).toHaveValue(/Check the exits\.\s+Count everyone\./);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(pdfTitle);
+		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue(
+			/Check the exits\.\s+Count everyone\./
+		);
 		await expect(page.getByText('PDFs keep their words but not always their layout')).toBeVisible();
 
 		// A PDF with nothing in it is refused here, before anything is sent.
