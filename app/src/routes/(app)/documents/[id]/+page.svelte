@@ -21,8 +21,8 @@
 	<title>{doc.title} · Kairan</title>
 </svelte:head>
 
-<div class="mx-auto max-w-[44rem] px-5 pt-[clamp(2rem,6vw,4rem)] pb-20">
-	<h1 class="text-[clamp(2.25rem,8vw,3.5rem)] tracking-[-0.02em]">{doc.title}</h1>
+<div>
+	<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">{doc.title}</h1>
 	<p class="mt-4 text-mute">
 		{plural(stepCount, 'step', 'steps')}.
 		{plural(doc.record.entries, 'entry', 'entries')} in the record{#if doc.record.lastAt}, the last

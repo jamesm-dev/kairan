@@ -11,5 +11,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async () => {
 	const id = await firstDocumentId(await getDb());
 	if (!id) error(404, 'There is no document yet.');
-	redirect(307, resolve('/documents/[id]', { id }));
+	redirect(307, resolve('/(app)/documents/[id]', { id }));
 };

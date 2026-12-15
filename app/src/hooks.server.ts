@@ -1,5 +1,17 @@
+import { redirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { resolve as routeTo } from '$app/paths';
+import { getDb } from '#lib/server/db/index.ts';
 import { loggable } from '#lib/server/errors.ts';
+import { sessionFromCookie } from '#lib/server/session-cookie.ts';
+
+/**
+ * Every page in the app needs someone signed in, checked once here so no page can forget it. The
+ * one exception, until the example SOP gets a page of its own: a document page, which the landing
+ * page's "See an example SOP" opens for anyone, and which today holds only that example.
+ */
+const needsSignIn = (routeId: string | null) =>
+	!!routeId?.startsWith('/(app)/') && routeId !== '/(app)/documents/[id]';
 
 /** On every response. The Content-Security-Policy is in vite.config.ts: it differs per page. */
 const SECURITY_HEADERS = {
@@ -13,9 +25,27 @@ const SECURITY_HEADERS = {
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.requestId = crypto.randomUUID();
 	const started = performance.now();
+	event.locals.account = null;
+	// No cookie, no database: the landing page must stay up when the database is away.
+	try {
+		event.locals.account = await sessionFromCookie(event.cookies, new Date(), getDb);
+	} catch (error) {
+		// Treated as signed out, and the cookie stays: the person may be fine once the database is back.
+		console.error(`${event.locals.requestId} session lookup failed:`, loggable(error));
+	}
+	// After signing in, the person comes back to the page they asked for. A data request's address is
+	// already the page's own here, without SvelteKit's suffix and markers. SvelteKit builds this
+	// redirect's response outside the hook, so it leaves without the headers added below: accepted, as
+	// a 303 with no body has nothing for them to protect, and every other response renews HSTS.
+	if (!event.locals.account && needsSignIn(event.route.id)) {
+		const to = encodeURIComponent(event.url.pathname + event.url.search);
+		redirect(303, `${routeTo('/signin')}?to=${to}`);
+	}
 	const response = await resolve(event);
 	// The time spent here, without the network: what `pnpm perf` reads on the live site.
 	response.headers.set('server-timing', `app;dur=${(performance.now() - started).toFixed(1)}`);
+	if (event.locals.account && !response.headers.has('cache-control'))
+		response.headers.set('cache-control', 'private, no-store');
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	response.headers.set('x-request-id', event.locals.requestId);
 	return response;

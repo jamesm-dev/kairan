@@ -1,0 +1,43 @@
+<script module lang="ts">
+	/** Kairan's few icons: 24 by 24, a line drawn in the text colour. Always decoration; the label is beside it. */
+	export type IconName =
+		'home' | 'document' | 'person' | 'sign-out' | 'menu' | 'chevron-left' | 'chevron-right';
+</script>
+
+<script lang="ts">
+	let { name }: { name: IconName } = $props();
+</script>
+
+<svg
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="1.75"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+	class="block size-6 flex-none"
+>
+	{#if name === 'home'}
+		<rect x="3.5" y="3.5" width="7" height="8" rx="1.5" />
+		<rect x="13.5" y="3.5" width="7" height="5" rx="1.5" />
+		<rect x="13.5" y="11.5" width="7" height="9" rx="1.5" />
+		<rect x="3.5" y="14.5" width="7" height="6" rx="1.5" />
+	{:else if name === 'document'}
+		<path d="M14 3H7.5A1.5 1.5 0 0 0 6 4.5v15A1.5 1.5 0 0 0 7.5 21h9a1.5 1.5 0 0 0 1.5-1.5V7z" />
+		<path d="M14 3v4h4" />
+		<path d="M9 12.5h6M9 16h6" />
+	{:else if name === 'person'}
+		<circle cx="12" cy="8" r="3.5" />
+		<path d="M5 20.5c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5" />
+	{:else if name === 'sign-out'}
+		<path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10" />
+		<path d="M15 8l4 4-4 4M19 12H9.5" />
+	{:else if name === 'menu'}
+		<path d="M4 6.5h16M4 12h16M4 17.5h16" />
+	{:else if name === 'chevron-left'}
+		<path d="M14.5 6l-6 6 6 6" />
+	{:else}
+		<path d="M9.5 6l6 6-6 6" />
+	{/if}
+</svg>

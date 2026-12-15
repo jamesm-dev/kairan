@@ -9,6 +9,8 @@ declare global {
 		}
 		interface Locals {
 			requestId: string;
+			/** The signed-in person, set in hooks.server.ts from the session cookie. */
+			account: import('#lib/server/accounts/index.ts').Account | null;
 		}
 		/** The /management dashboard's open task: the back button closes the drawer. */
 		interface PageState {
