@@ -1,0 +1,1111 @@
+{
+  "generatedAt": "2026-12-14T20:12:03Z",
+  "project": {
+    "name": "Kairan",
+    "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
+    "currentPhase": 0
+  },
+  "phases": [
+    {
+      "n": 0,
+      "name": "Walking skeleton",
+      "status": "in-progress",
+      "goal": "A page of Kairan is live on the internet through the whole stack, and it is known whether Claude can be trusted to spot a contradiction.",
+      "demo": "\"Here is an SOP on a public address, and here are the 60 disagreements we gave the AI and how many it caught.\"",
+      "exitCriteria": [
+        {
+          "text": "One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts",
+          "done": true
+        },
+        {
+          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI.",
+          "done": false
+        },
+        {
+          "text": "A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person",
+          "done": true
+        },
+        {
+          "text": "The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts",
+          "done": true
+        },
+        {
+          "text": "An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.",
+          "done": false
+        },
+        {
+          "text": "The performance budget that can be measured locally is recorded in SPECS. — 2026-12-15, `pnpm perf`",
+          "done": true
+        },
+        {
+          "text": "It is deployed and reachable — at release",
+          "done": false
+        },
+        {
+          "text": "The scheduled function is seen to run by itself on the live site — at release",
+          "done": false
+        },
+        {
+          "text": "The performance budget is measured on the live site from a phone — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Accounts, editing, approval, any AI in the app itself."
+      ]
+    },
+    {
+      "n": 1,
+      "name": "Agree on one SOP",
+      "status": "planned",
+      "goal": "A small team turns private drafts into one official SOP by submitting, answering and letting deadlines close, and any line can say why it says that.",
+      "demo": "\"Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official, and clicking step 2 shows why.\"",
+      "exitCriteria": [
+        {
+          "text": "A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.",
+          "done": false
+        },
+        {
+          "text": "A round closes at its deadline with nobody on the site, proven with a controlled clock.",
+          "done": false
+        },
+        {
+          "text": "No person can read another's draft or a document they were not added to, proven across every route.",
+          "done": false
+        },
+        {
+          "text": "Selecting a line shows its author, answers, silent answers and reason.",
+          "done": false
+        },
+        {
+          "text": "The performance budget still holds with 100 steps, 20 members and 5,000 events.",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "The mediator, agents, owners and gating, email."
+      ]
+    },
+    {
+      "n": 2,
+      "name": "Settle clashes",
+      "status": "planned",
+      "goal": "When two people contradict each other, Kairan notices, carries their reasons between them, and keeps the clash visible until they settle it.",
+      "demo": "\"Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and she agrees. Here is the record of it.\"",
+      "exitCriteria": [
+        {
+          "text": "The spec's own demo works with the real model: three onboarding SOPs, and day 1 against day 3 is caught and settled.",
+          "done": false
+        },
+        {
+          "text": "The mediator's scores on the labelled set still meet the bar, run through the app's own code.",
+          "done": false
+        },
+        {
+          "text": "With the AI switched off, everything from Phase 1 still works and says what was not checked.",
+          "done": false
+        },
+        {
+          "text": "No test or code path lets the mediator change official text or answer for a person.",
+          "done": false
+        },
+        {
+          "text": "An unresolved clash shows both versions to every reader.",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Other AI providers, agents, agreement by email."
+      ]
+    },
+    {
+      "n": 3,
+      "name": "Agents join in",
+      "status": "planned",
+      "goal": "A person's AI agent can do everything they can do in Kairan, and the record always shows whose agent it was.",
+      "demo": "\"I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent.\"",
+      "exitCriteria": [
+        {
+          "text": "Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.",
+          "done": false
+        },
+        {
+          "text": "One scenario run through the web and through the tools leaves the same events, apart from \"via agent\".",
+          "done": false
+        },
+        {
+          "text": "A withdrawn token stops working on the next request.",
+          "done": false
+        },
+        {
+          "text": "A decision is recorded on how the Claude app connects.",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Tools for features that arrive in Phase 4; a public directory listing."
+      ]
+    },
+    {
+      "n": 4,
+      "name": "Owners and upkeep",
+      "status": "planned",
+      "goal": "Important documents have an owner with the last word, approved lines can be questioned properly, and old sections do not rot unnoticed.",
+      "demo": "\"This line was approved in December. Fay asks to reopen it, sees why it says that, and gives her reason.\"",
+      "exitCriteria": [
+        {
+          "text": "On a gated document nothing becomes official without the owner, proven across the web and the tools.",
+          "done": false
+        },
+        {
+          "text": "Every override has a reason, and everyone involved can see it.",
+          "done": false
+        },
+        {
+          "text": "Reopening a line shows its record before it accepts a reason.",
+          "done": false
+        },
+        {
+          "text": "A section past its freshness window asks one person, and their answer is in the record.",
+          "done": false
+        },
+        {
+          "text": "A draft on changed text cannot overwrite the newer version without saying so.",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Custom approval rules, departments."
+      ]
+    },
+    {
+      "n": 5,
+      "name": "Ready for a real team",
+      "status": "planned",
+      "goal": "A team outside the project runs a real SOP on Kairan for a month and trusts it.",
+      "demo": "\"This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on day 3, and found out.\"",
+      "exitCriteria": [
+        {
+          "text": "A full copy downloads, and restoring it into an empty database gives the same documents and record.",
+          "done": false
+        },
+        {
+          "text": "The security review has no open serious finding.",
+          "done": false
+        },
+        {
+          "text": "An organization runs the mediator on its own key, on a model that met the bar.",
+          "done": false
+        },
+        {
+          "text": "A monthly cost cap pauses checks and says so.",
+          "done": false
+        },
+        {
+          "text": "One team runs a real SOP for 30 days, and at least half its members open the decision record — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Billing, imports, email."
+      ]
+    }
+  ],
+  "epics": [
+    {
+      "title": "Clash Judgement Spike",
+      "phase": 0,
+      "status": "in-progress",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Contradiction Detection"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-E32939",
+          "text": "At least 60 labelled SOP change pairs exist, covering additions, rewordings, direct contradictions, contradictions between different steps, and near misses",
+          "description": "verified by mediator.test.ts: 72 cases, 24 of them held back, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 5
+        },
+        {
+          "id": "TSK-73754A",
+          "text": "One command scores a model on the set: contradictions caught, false alarms, quotes that really appear in the text, time and cost per check",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-8D87FC",
+          "text": "Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 are each scored three times and the results recorded",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-2D03F5",
+          "text": "An ADR records the model chosen and the bar it met, or what changes in the product because none met it",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Walking Skeleton",
+      "phase": 0,
+      "status": "in-progress",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F2F386",
+          "text": "The app starts from `app/` with one command and no outside service, on an in-process Postgres",
+          "description": "verified by `pnpm dev` in a fresh clone with no settings, running 28 s after the clone, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-2BBF09",
+          "text": "A page shows one seeded SOP and its steps, read from the database by the server",
+          "description": "verified by document.e2e.ts on three devices and documents.test.ts, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-19C4E2",
+          "text": "An unchecked database is brought up to date by checked-in migrations, and a failing migration stops the deploy",
+          "description": "verified by db.test.ts, and a broken migration refused over a real connection, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-24F813",
+          "text": "The events table refuses update and delete at the database level, proven by a test",
+          "description": "verified by db.test.ts; removing the protection makes it fail, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-1F1F76",
+          "text": "Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-B7262A",
+          "text": "A scheduled function and a background function are built beside the app, and each records that it ran",
+          "description": "verified by jobs.test.ts and functions.test.ts, and Netlify's packager lists both beside the site, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-E09D3D",
+          "text": "The performance budget is measured locally, and a script repeats the measurement against any address",
+          "description": "verified by `pnpm perf`, numbers in SPECS, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Accounts And Document Access",
+      "phase": 1,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "Accounts And Invite Links",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-186C54",
+          "text": "A person signs up with an email and a password, signs out and signs back in, and gets one-time recovery codes",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-3C608F",
+          "text": "Signing up creates an organization with that person as its Admin, or joins one through an invite link",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-5FB492",
+          "text": "A creator copies an invite link for a role; it expires, can be withdrawn, and works once per person",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-D158DB",
+          "text": "Contributors can draft and answer, viewers can only read, and outsiders see nothing, proven by a test per role and action",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-77818B",
+          "text": "Repeated wrong passwords are slowed down, counted in the database",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C28F1A",
+          "text": "Every access change is an event: who was added or removed, and by whom",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Approval Rounds",
+      "phase": 1,
+      "status": "planned",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Batched Approval With Deadlines",
+        "Silence Counts As Yes",
+        "Majority Objection Sends It Back"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-27FC31",
+          "text": "Submissions are raised at the document's interval with a deadline; the defaults are daily and 48 hours and can be changed per document",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-FE30AE",
+          "text": "Everyone involved sees what is waiting for them and the deadline in their own time zone, with \"no response counts as agreeing\"",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-CE07DF",
+          "text": "A person agrees, or objects with a reason, and can change the answer until the round closes",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-7E49FD",
+          "text": "At the deadline silence is recorded as \"no response, counted as agreeing\", and the change becomes official",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-D9FE79",
+          "text": "More than half objecting sends the change back to its author; exactly half does not",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-A9F569",
+          "text": "Objections and their reasons show beside an approved change",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-8F9B55",
+          "text": "A round closes on time with nobody on the site, and closing it twice changes nothing, proven by a test with a controlled clock",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        }
+      ]
+    },
+    {
+      "title": "Decision Record Beside The Document",
+      "phase": 1,
+      "status": "planned",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log",
+        "Per-Line Decision Record"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F9CE98",
+          "text": "Every action in Phase 1 writes one event holding who, when, where, before, after, the reason, and whether it came through an agent",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-B808FA",
+          "text": "Selecting a line shows its history in plain sentences, oldest first, including silent answers",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-5FC7F7",
+          "text": "The official document always matches what replaying its events produces, proven by a test on random sequences",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-806386",
+          "text": "Each entry names people through a label that can later be replaced without touching the entry",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "SOP Editor With Drafts",
+      "phase": 1,
+      "status": "planned",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Private Drafts And Explicit Submit"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-FA09F5",
+          "text": "A creator makes an SOP with a title and steps, by typing or by pasting a list",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-04D774",
+          "text": "Steps can be edited, added, removed and moved in a private draft that survives closing the browser",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-5C9359",
+          "text": "Nobody else can see a draft or learn what is in it, proven by a test through every route",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-FF980F",
+          "text": "Submitting needs a reason and shows exactly what will change, before and after",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-CF5A83",
+          "text": "A draft that looks finished offers \"Submit this and raise it for approval?\" once, and never for a tiny edit",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-E4B98C",
+          "text": "The editor works with a keyboard alone and at phone width",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Clash Check On Submit",
+      "phase": 2,
+      "status": "planned",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Contradiction Detection"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F61FD0",
+          "text": "A submission returns at once, and its check runs in the background and finishes within 30 seconds for a 50-step SOP",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-813902",
+          "text": "Each change is labelled addition, wording or contradiction, with the exact words quoted from each side",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-357611",
+          "text": "A finding whose quotes are not really in the text is thrown away and the check is retried",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-FD6E81",
+          "text": "When the AI is unavailable the change says \"not checked for clashes yet\", the check is retried, and nothing is hidden or blocked",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A7386C",
+          "text": "Anyone involved can mark a finding \"not a clash\" with a reason, and it is recorded",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-5B45B9",
+          "text": "Text inside a document cannot change what the mediator does, proven by hostile cases in the labelled set",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Settling A Clash",
+      "phase": 2,
+      "status": "planned",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Relayed Negotiation",
+        "Clashes Stay Visible"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-8CC4BB",
+          "text": "Each side is told what the other wrote and why, with three answers: keep mine, accept theirs, or propose something else",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-4A3ED5",
+          "text": "When every side is on the same text the clash is settled, and the settled text carries on through the round",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-C70989",
+          "text": "A clash nobody settles shows both versions in the document, marked unresolved, and silence never settles it",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-43A28F",
+          "text": "Where a change contradicts an official line, that line's last editor is asked too",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-647CA1",
+          "text": "If a document has no owner, its creator can break the tie with a reason that everyone sees",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C47CB4",
+          "text": "Every message relayed and every reply is in the record",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Wording And Combined Versions",
+      "phase": 2,
+      "status": "planned",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Final Wording Pass"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-DD3D4E",
+          "text": "A wording finding comes with one suggested text, which its author can accept, edit or ignore",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-EBF8FD",
+          "text": "A clash can ask for a combined version, offered to all sides as a proposal like any other",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-E37F0A",
+          "text": "A finished round offers one wording pass over the document as a draft change, never applied by itself",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-735E13",
+          "text": "Suggested wording keeps the meaning in at least 95% of the labelled wording cases",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Agent Access",
+      "phase": 3,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "MCP Server For Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-D545E7",
+          "text": "A decision is recorded on whether the Claude app connects with a personal access token or needs OAuth, after a 1-day spike",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-8E969D",
+          "text": "A person creates, names and withdraws agent tokens; only a fingerprint of each is stored and it is shown once",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-9D2A4C",
+          "text": "A token can do nothing its person cannot, proven by running the role tests through the agent endpoint",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6A5C61",
+          "text": "Everything done through a token is recorded as the person, marked \"via agent\" with the token's name",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-2E1F7E",
+          "text": "Requests per token are limited, counted in the database",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Kairan Tools For Agents",
+      "phase": 3,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "MCP Server For Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-933A6D",
+          "text": "`read_document` and `get_decision_record` return the official text with open clashes marked, and the reasons for a section",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-AC91E3",
+          "text": "`save_draft` and `submit_update` work privately and submit with a reason",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6DD243",
+          "text": "`get_pending` lists the batches, clashes and questions waiting for the person",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-7162F8",
+          "text": "`respond` needs the person's own words as evidence they decided, and records them",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6445E2",
+          "text": "The web app and the tools call the same functions, proven by one scenario run through both with the same resulting events",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Freshness And Draft Warnings",
+      "phase": 4,
+      "status": "planned",
+      "theme": "Staying Current",
+      "sources": [
+        "Freshness Checks",
+        "Draft Collision Warnings"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-82CBE9",
+          "text": "A section not reviewed in 90 days asks its last editor, or the owner, to confirm or update it; the window can be changed per document",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-B935CD",
+          "text": "A confirmation is recorded and resets the clock, from the web or through `confirm_section`",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-D7EB30",
+          "text": "Someone with a draft on a section is warned when a change to it is submitted or becomes official, without the draft being read",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-CAC64D",
+          "text": "A draft based on old text shows what changed since, and cannot silently undo it",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Gated Documents And Overrides",
+      "phase": 4,
+      "status": "planned",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Owner Gating And Overrides",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-67A80C",
+          "text": "A creator sets an owner and turns gating on or off, and both are recorded",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-828FA5",
+          "text": "On a gated document settled changes wait for the owner, who approves or rejects with a reason",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-11AB03",
+          "text": "An owner or an Admin can override a majority objection with a reason, and everyone involved is told",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-23CD4C",
+          "text": "An owner can settle an unresolved clash on their document with a reason",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Reopening Approved Lines",
+      "phase": 4,
+      "status": "planned",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Reopen With A Reason"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-4A0F7A",
+          "text": "Asking to reopen a line shows its decision record first, then asks for a reason",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-95FD4C",
+          "text": "The request goes through a round like any change, linked to the decision it reopens",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-EA9E44",
+          "text": "Agents can do the same through `request_reopen`, which returns the record before accepting a reason",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Own AI Key Per Workspace",
+      "phase": 5,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "Bring Your Own AI Key"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-78D964",
+          "text": "An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-BF6306",
+          "text": "Only models that met the bar on the labelled set are offered, each with its score and date",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-1AA277",
+          "text": "At least one model from a second provider has been scored on the labelled set",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E91020",
+          "text": "A key that fails says so to the Admin, and checks wait rather than switching to the owner's key",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Safe To Rely On",
+      "phase": 5,
+      "status": "planned",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log",
+        "Accounts And Invite Links"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-0CCC77",
+          "text": "An Admin downloads a full copy of the organization's documents and record, and a restore from it is tested",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-B58243",
+          "text": "A creator can reset a member's access with a one-time link, since no email is sent in v1",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-AA9A8B",
+          "text": "A privacy page says what is sent to the AI, what is stored, and what an erasure request does",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-78C2C6",
+          "text": "A security review of sign-in, invites, tokens and access has no open serious finding",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-8A16AE",
+          "text": "The main screens pass automated accessibility checks and a keyboard walk-through",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-1E2A52",
+          "text": "Costs are visible: checks run, tokens used and the estimate for the month, with a cap that pauses checks visibly",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "title": "Scoring the clash checker needs a Claude sign-in",
+      "since": "2026-12-15",
+      "epic": "Clash Judgement Spike",
+      "severity": "warning",
+      "nextAction": "The owner signs in on their own computer or sets `ANTHROPIC_API_KEY` there, and agrees to the cost, about $12 in all. Nothing is pasted in chat or saved in the project. Then the three models are scored and the choice is written into ADR-0002.",
+      "ref": "ATT-4ED64C"
+    },
+    {
+      "title": "Nothing is online yet, so GitHub has not run the checks",
+      "since": "2026-12-15",
+      "epic": "Walking Skeleton",
+      "severity": "warning",
+      "nextAction": "The owner says yes to a GitHub repository, and whether it is private. The checks are written in `.github/workflows/app.yml` and pass on this computer, but have never run on Linux. Netlify and Supabase follow with `/ship`.",
+      "ref": "ATT-CAF482"
+    }
+  ],
+  "metrics": {
+    "tasksTotal": 81,
+    "tasksDone": 7,
+    "epicsTotal": 16,
+    "epicsDone": 0,
+    "phasesTotal": 6,
+    "phasesDone": 0
+  },
+  "readiness": [
+    {
+      "name": "Exit criteria",
+      "met": false,
+      "why": "4 of 9 met, 3 at release, 2 open: the checks on GitHub, and the model scores"
+    },
+    {
+      "name": "Tasks",
+      "met": false,
+      "why": "4 tasks wait for the owner"
+    },
+    {
+      "name": "Tests",
+      "met": true,
+      "why": "94 unit and 12 browser tests passed on 2026-12-15; both epics have linked runs"
+    },
+    {
+      "name": "Checks",
+      "met": true,
+      "why": "lint, types and build pass on this computer, 2026-12-15"
+    },
+    {
+      "name": "Pull requests",
+      "met": true,
+      "why": "none; there is no repository on GitHub yet"
+    },
+    {
+      "name": "Risks",
+      "met": true,
+      "why": "no critical item, 2 warnings"
+    },
+    {
+      "name": "Deploy path",
+      "met": false,
+      "why": "never deployed"
+    }
+  ]
+}

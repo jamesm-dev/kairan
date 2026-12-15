@@ -1,0 +1,49 @@
+/**
+ * Calls the built Netlify function the way Netlify does, with a database that does not answer:
+ *
+ *   pnpm build && pnpm test:netlify
+ */
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { before, describe, it } from 'node:test';
+
+const FOLDER = '.netlify/v1/functions';
+type Handler = (request: Request, context: { ip: string }) => Promise<Response>;
+let call: (path: string) => Promise<Response>;
+
+before(async () => {
+	assert.ok(existsSync(FOLDER), 'No Netlify build found: run `pnpm build` first.');
+	process.env.DATABASE_URL = 'postgres://kairan:hunter2@127.0.0.1:1/postgres';
+	const [file] = readdirSync(FOLDER).filter((name) => name.endsWith('.mjs'));
+	const built = new URL(`../${FOLDER}/${file}`, import.meta.url);
+	const { default: handler } = (await import(built.href)) as { default: Handler };
+	call = (path) =>
+		handler(new Request(`https://kairan.example${path}`, { headers: { accept: 'text/html' } }), {
+			ip: '203.0.113.7'
+		});
+});
+
+void describe('the built site', () => {
+	void it('answers with plain words and its security headers when the database is away', async () => {
+		const page = await call('/');
+		const html = await page.text();
+		assert.equal(page.status, 500);
+		assert.match(html, /Something went wrong/);
+		assert.doesNotMatch(html, /hunter2|ECONNREFUSED|127\.0\.0\.1/);
+		assert.equal(page.headers.get('x-frame-options'), 'DENY');
+		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+
+		const health = await call('/health');
+		assert.equal(health.status, 503);
+		assert.deepEqual(await health.json(), { ok: false });
+	});
+
+	void it('holds no local database it could fall back to', () => {
+		const files = readdirSync('.netlify/v1', { recursive: true, encoding: 'utf8' })
+			.filter((name) => /\.m?js$/.test(name))
+			.map((name) => readFileSync(join('.netlify/v1', name), 'utf8'));
+		assert.ok(files.length > 0);
+		for (const text of files) assert.doesNotMatch(text, /electric-sql\/pglite/);
+	});
+});
