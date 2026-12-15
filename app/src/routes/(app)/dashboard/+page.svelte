@@ -20,6 +20,21 @@
 		</p>
 	</div>
 
+	{#if !data.member}
+		<section class="{card} space-y-3" aria-labelledby="start-heading">
+			<h2 id="start-heading" class="text-[1.375rem]">You are not in a team yet</h2>
+			<p>Start your own team, or open the invite link someone sent you to join theirs.</p>
+			<p>
+				<a
+					class="inline-flex min-h-11 items-center justify-center rounded-[10px] border-2 border-ink px-4 font-semibold transition-colors duration-150 hover:bg-soft"
+					href={resolve('/(app)/start')}
+				>
+					Start your team
+				</a>
+			</p>
+		</section>
+	{/if}
+
 	<div class="grid gap-6 lg:grid-cols-[3fr_2fr] lg:items-start">
 		<section class="{card} space-y-3" aria-labelledby="documents-heading">
 			<h2 id="documents-heading" class="text-[1.375rem]">Documents</h2>

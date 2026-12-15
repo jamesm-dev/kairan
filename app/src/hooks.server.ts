@@ -4,6 +4,7 @@ import { resolve as routeTo } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
 import { loggable } from '#lib/server/errors.ts';
 import { sessionFromCookie } from '#lib/server/session-cookie.ts';
+import { memberOf } from '#lib/server/team/index.ts';
 
 /**
  * Every page in the app needs someone signed in, checked once here so no page can forget it. The
@@ -26,9 +27,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.requestId = crypto.randomUUID();
 	const started = performance.now();
 	event.locals.account = null;
+	event.locals.member = null;
 	// No cookie, no database: the landing page must stay up when the database is away.
 	try {
 		event.locals.account = await sessionFromCookie(event.cookies, new Date(), getDb);
+		if (event.locals.account)
+			event.locals.member = await memberOf(await getDb(), event.locals.account.id);
 	} catch (error) {
 		// Treated as signed out, and the cookie stays: the person may be fine once the database is back.
 		console.error(`${event.locals.requestId} session lookup failed:`, loggable(error));
@@ -57,6 +61,6 @@ export const handleError: HandleServerError = ({ error, event, kind }) => {
 	// Anything but an unknown error (a missing page, for example) already has words meant for people.
 	if (kind !== 'unknown') return { requestId };
 	const { method } = event.request;
-	console.error(`${requestId} ${method} ${event.url.pathname}:`, loggable(error));
+	console.error(`${requestId} ${method} ${event.route.id ?? 'no route'}:`, loggable(error));
 	return { message: 'Something went wrong on our side. Please try again in a moment.', requestId };
 };

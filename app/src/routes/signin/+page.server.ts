@@ -13,6 +13,7 @@ import {
 } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { loggable } from '#lib/server/errors.ts';
+import { createTeam } from '#lib/server/team/index.ts';
 import { samePath } from '#lib/server/same-path.ts';
 import { setSessionCookie } from '#lib/server/session-cookie.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -124,6 +125,15 @@ export const actions = {
 		const to = returnTo(event, data);
 		if (!result.ok) return again(result.exists ? 'password' : 'create', email, result.problems, to);
 		await begin(event, result.account, result.session);
+		// Someone arriving by an invite link is about to join a team, so they get none of their own.
+		// If starting one fails they carry on, and the dashboard offers to start one.
+		if (!to?.startsWith('/invite/')) {
+			try {
+				await createTeam(await getDb(), result.account.id, '', new Date());
+			} catch (error) {
+				console.error(`${event.locals.requestId} starting a team failed:`, loggable(error));
+			}
+		}
 		return {
 			step: 'codes',
 			email: result.account.email,
