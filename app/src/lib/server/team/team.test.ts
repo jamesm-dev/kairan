@@ -3,6 +3,7 @@ import { eq, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAccount, readSession } from '#lib/server/accounts/index.ts';
 import { DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
+import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	account,
@@ -10,6 +11,7 @@ import {
 	departmentMember,
 	document,
 	documentDepartment,
+	documentShare,
 	event,
 	invite,
 	inviteUse,
@@ -419,6 +421,152 @@ describe('teams', () => {
 		expect(solo.ok).toBe(true);
 	});
 
+	it('a direct share holds its role: inUse counts it and deleteRole is refused until it is gone', async () => {
+		const t = await team();
+		const viewer = (await t.role('Viewer')).id;
+		const dept = await createDepartment(db(), t.owner, { name: 'Ops', roleId: viewer }, T0);
+		if (!dept.ok) throw new Error();
+		const who = await joiner(t.owner, viewer);
+		const made = await createRole(db(), t.owner, { name: 'Guest', permissions: [] }, T0);
+		if (!made.ok) throw new Error();
+		for (const [title, ms] of [
+			['Policy', 0],
+			['Other', 1]
+		] as const) {
+			const [doc] = await db()
+				.insert(document)
+				.values({ title, organizationId: t.organizationId, createdAt: later(ms) })
+				.returning();
+			await setDocumentPlacement(
+				db(),
+				t.owner,
+				doc!.id,
+				{ departmentIds: [dept.departmentId], confirmed: true },
+				T0
+			);
+			expect(
+				await shareDocument(db(), t.owner, doc!.id, { accountId: who, roleId: made.roleId }, T0)
+			).toEqual({ ok: true });
+		}
+		expect((await t.look()).roles.find((r) => r.id === made.roleId)?.inUse).toBe(2);
+		expect(await deleteRole(db(), t.owner, made.roleId, T0)).toMatchObject({
+			ok: false,
+			problem: expect.stringContaining('2 shares') as string
+		});
+		expect((await t.look()).roles.some((r) => r.id === made.roleId)).toBe(true);
+		await db().delete(documentShare).where(eq(documentShare.roleId, made.roleId));
+		expect(await deleteRole(db(), t.owner, made.roleId, T0)).toEqual({ ok: true });
+	});
+
+	it('deleting a role while a share is made with it never fails with a server error', async () => {
+		// The foreign-key path itself (a share landing between the count and the delete) cannot be forced on
+		// one connection, so this runs both at once: whichever wins, the owner gets an answer, not a throw,
+		// and no share is left pointing at a deleted role.
+		const t = await team();
+		const viewer = (await t.role('Viewer')).id;
+		const dept = await createDepartment(db(), t.owner, { name: 'Ops', roleId: viewer }, T0);
+		if (!dept.ok) throw new Error();
+		const who = await joiner(t.owner, viewer);
+		const made = await createRole(db(), t.owner, { name: 'Guest', permissions: [] }, T0);
+		if (!made.ok) throw new Error();
+		const [doc] = await db()
+			.insert(document)
+			.values({ title: 'Raced', organizationId: t.organizationId, createdAt: later(0) })
+			.returning();
+		await setDocumentPlacement(
+			db(),
+			t.owner,
+			doc!.id,
+			{ departmentIds: [dept.departmentId], confirmed: true },
+			T0
+		);
+		const [deleted] = await Promise.all([
+			deleteRole(db(), t.owner, made.roleId, T0),
+			shareDocument(db(), t.owner, doc!.id, { accountId: who, roleId: made.roleId }, T0)
+		]);
+		expect(typeof deleted.ok).toBe('boolean');
+		const left = await db().$count(documentShare, eq(documentShare.roleId, made.roleId));
+		const stillThere = (await t.look()).roles.some((r) => r.id === made.roleId);
+		expect(left === 0 || stillThere).toBe(true);
+	});
+
+	it('removeMember withdraws the shares the person holds, in the same change, with an entry each', async () => {
+		const t = await team();
+		const other = await team('Other');
+		const viewer = (await t.role('Viewer')).id;
+		const dept = await createDepartment(db(), t.owner, { name: 'Ops', roleId: viewer }, T0);
+		if (!dept.ok) throw new Error();
+		const who = await joiner(t.owner, viewer);
+		const keep = await joiner(t.owner, viewer);
+		const ids: string[] = [];
+		for (const title of ['One', 'Two']) {
+			const [doc] = await db()
+				.insert(document)
+				.values({ title, organizationId: t.organizationId, createdAt: T0 })
+				.returning();
+			ids.push(doc!.id);
+			await setDocumentPlacement(
+				db(),
+				t.owner,
+				doc!.id,
+				{ departmentIds: [dept.departmentId], confirmed: true },
+				T0
+			);
+			await shareDocument(db(), t.owner, doc!.id, { accountId: who, roleId: viewer }, T0);
+		}
+		await shareDocument(db(), t.owner, ids[0]!, { accountId: keep, roleId: viewer }, T0);
+		const before = (await events(t.organizationId)).length;
+		expect(await removeMember(db(), t.owner, who, later(9000))).toEqual({ ok: true });
+		expect(await db().$count(documentShare, eq(documentShare.accountId, who))).toBe(0);
+		expect(await db().$count(documentShare, eq(documentShare.accountId, keep))).toBe(1);
+		const log = (await events(t.organizationId)).slice(before);
+		expect(log.map((e) => e.type).sort()).toEqual([
+			'document.unshared',
+			'document.unshared',
+			'member.removed'
+		]);
+		for (const e of log) {
+			expect(e.organizationId).toBe(t.organizationId);
+			expect(JSON.stringify(e)).not.toContain('@');
+		}
+		const unshared = log.filter((e) => e.type === 'document.unshared');
+		expect(unshared.map((e) => e.documentId).sort()).toEqual([...ids].sort());
+		expect(
+			unshared.every((e) => e.before === 'Member 2: Viewer' && e.actorLabel === 'Member 1')
+		).toBe(true);
+		expect(log.find((e) => e.type === 'member.removed')?.documentId).toBeNull();
+		expect((await events(other.organizationId)).length).toBe(1);
+	});
+
+	it('TeamDepartment.documents lists the placed documents, oldest first', async () => {
+		const t = await team();
+		const viewer = (await t.role('Viewer')).id;
+		const a = await createDepartment(db(), t.owner, { name: 'A', roleId: viewer }, T0);
+		const b = await createDepartment(db(), t.owner, { name: 'B', roleId: viewer }, T0);
+		if (!a.ok || !b.ok) throw new Error();
+		const made = async (title: string, ms: number) => {
+			const [doc] = await db()
+				.insert(document)
+				.values({ title, organizationId: t.organizationId, createdAt: later(ms) })
+				.returning();
+			return doc!.id;
+		};
+		const second = await made('Second', 2000);
+		const first = await made('First', 1000);
+		const into = (id: string, departmentIds: string[]) =>
+			setDocumentPlacement(db(), t.owner, id, { departmentIds, confirmed: true }, T0);
+		await into(second, [a.departmentId]);
+		await into(first, [a.departmentId, b.departmentId]);
+		const overview = await t.look();
+		const of = (id: string) => overview.departments.find((d) => d.id === id)!;
+		expect(of(a.departmentId).documents).toEqual([
+			{ id: first, title: 'First' },
+			{ id: second, title: 'Second' }
+		]);
+		expect(of(a.departmentId).documentCount).toBe(2);
+		expect(of(b.departmentId).documents).toEqual([{ id: first, title: 'First' }]);
+	});
+
 	it('departments: unique ignoring case, "Shared" reserved, role required, several per person', async () => {
 		const t = await team();
 		const other = await team('Other');
@@ -606,20 +754,39 @@ describe('teams', () => {
 			]);
 			const roleName = (id: string) => overview.roles.find((r) => r.id === id)?.name;
 			const byEmail = (email: string) => overview.members.find((m) => m.email === email)!;
+			const dept = (name: string) => overview.departments.find((x) => x.name === name)!;
 			expect(roleName(byEmail('demo@kairan.test').roleId)).toBe('Approver');
 			expect(byEmail('demo@kairan.test').isOwner).toBe(true);
 			expect(roleName(byEmail('viewer@kairan.test').roleId)).toBe('Viewer');
 			expect(roleName(byEmail('editor@kairan.test').roleId)).toBe('Editor');
 			expect(overview.departments.map((x) => [x.name, roleName(x.roleId)]).sort()).toEqual([
 				['HR', 'Editor'],
+				['Leadership', 'Approver'],
 				['Sales', 'Viewer']
 			]);
-			const dept = (name: string) => overview.departments.find((x) => x.name === name)!;
+			expect(overview.departments.map((x) => [x.name, x.documents.map((y) => y.title)])).toEqual(
+				expect.arrayContaining([
+					['HR', ['Holiday requests', 'Expense claims']],
+					['Sales', ['Price list', 'Expense claims', 'Discount approvals']],
+					['Leadership', ['Board meeting notes']]
+				])
+			);
+			const [other] = await d.select().from(account).where(eq(account.email, 'other@kairan.test'));
+			const otherTeam = (await teamOverview(d, other!.id, T0))!;
+			expect(otherTeam.name).toBe('Other team');
+			expect(otherTeam.id).not.toBe(overview.id);
+			expect(await d.$count(document)).toBe(7);
+			expect(await d.$count(documentShare)).toBe(1);
+			const entriesNow = await d.$count(event);
+			expect(await seedDemoAccount(d, later(2000))).toBe(false);
+			expect(await d.$count(event)).toBe(entriesNow);
+			expect(await d.$count(document)).toBe(7);
+			expect(dept('Leadership').memberIds).toEqual([]);
 			expect(dept('HR').memberIds).toContain(byEmail('editor@kairan.test').accountId);
 			expect(dept('HR').memberIds).not.toContain(byEmail('viewer@kairan.test').accountId);
 			expect(dept('Sales').memberIds).toContain(byEmail('viewer@kairan.test').accountId);
 			expect(dept('Sales').memberIds).not.toContain(byEmail('editor@kairan.test').accountId);
-			expect(await d.$count(membership)).toBe(4);
+			expect(await d.$count(membership)).toBe(5);
 			expect(await d.$count(event, isNotNull(event.organizationId))).toBeGreaterThan(4);
 			// No sessions are left behind by seeding.
 			expect(await readSession(d, 'x', T0)).toBeNull();

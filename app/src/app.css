@@ -11,6 +11,10 @@
 	--color-mute: light-dark(#555, #a8a8a8);
 	--color-line: light-dark(#e2e2e2, #2a2a2a);
 	--color-soft: light-dark(#f5f5f4, #161616);
+	/* A panel inside the app: the page itself in light, a shade lighter than it in dark. */
+	--color-panel: light-dark(#fff, #111);
+	/* The edge of a text box or a plain button: a step firmer than a dividing line. */
+	--color-edge: light-dark(#d6d6d3, #343434);
 	--color-accent: light-dark(#0b0b0b, #b8f5d0);
 	/* A highlighted line: mint in light, a deep green in dark. */
 	--color-hi: light-dark(#b8f5d0, #1d3a2a);
@@ -33,6 +37,10 @@
 	/* The spec's hard, offset shadow. */
 	--shadow-block: 5px 5px 0 var(--color-black);
 	--shadow-block-lg: 8px 8px 0 var(--color-black);
+	/* A menu above the page: soft, and deeper in dark where a light shadow would not show. */
+	--shadow-pop:
+		0 12px 32px -8px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.7)),
+		0 2px 6px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.5));
 }
 
 @layer base {
@@ -167,6 +175,10 @@
 	.vt-bar {
 		view-transition-name: bar;
 	}
+	/* The team pages' title and tabs: between two tabs only the tab's content moves. */
+	.vt-team {
+		view-transition-name: team;
+	}
 	@media (min-width: 48rem) {
 		.vt-sidebar {
 			view-transition-name: sidebar;
@@ -200,7 +212,8 @@
 }
 /* The sidebar is the same picture before and after, bar the highlight: let that cross-fade quickly. */
 ::view-transition-group(sidebar),
-::view-transition-group(bar) {
+::view-transition-group(bar),
+::view-transition-group(team) {
 	animation-duration: 0.15s;
 }
 

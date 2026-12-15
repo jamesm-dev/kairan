@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { oneAtATime } from '../team/submit.svelte.ts';
-	import { card, input, problemBox, solid } from '../team/styles.ts';
+	import { card, input, problemBox, solid } from '#lib/ui/styles.ts';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();

@@ -1,58 +1,32 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { groupSections } from '#lib/documents/groups.ts';
+	import { resolve } from '$app/paths';
+	import DocumentBody from '#lib/ui/DocumentBody.svelte';
+	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
-
-	const doc = $derived(data.document);
-	const groups = $derived(groupSections(doc.sections));
-	const stepCount = $derived(doc.sections.filter((s) => s.kind === 'step').length);
-
-	// The server does not know the reader's time zone, so it writes the date in UTC. The browser then
-	// corrects it, which can move it by a day.
-	let timeZone = $state<string | undefined>('UTC');
-	onMount(() => (timeZone = undefined));
-	const day = $derived(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone }));
-	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+	let { data, form }: PageProps = $props();
+	const doc = $derived(data.page.document);
 </script>
 
 <svelte:head>
 	<title>{doc.title} · Kairan</title>
+	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div>
-	<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">{doc.title}</h1>
-	<p class="mt-4 text-mute">
-		{plural(stepCount, 'step', 'steps')}.
-		{plural(doc.record.entries, 'entry', 'entries')} in the record{#if doc.record.lastAt}, the last
-			on <time datetime={doc.record.lastAt.toISOString()}>
-				{day.format(doc.record.lastAt)}
-			</time>{/if}.
-	</p>
-
-	{#each groups as group (group.heading?.id ?? 'top')}
-		<section class="mt-10">
-			{#if group.heading}<h2 class="mb-3 text-[1.375rem]">{group.heading.text}</h2>{/if}
-			{#if group.steps.length > 0}
-				<!-- Safari stops calling it a list once the markers are hidden, unless told. -->
-				<ol role="list" start={group.firstNumber} class="border-t border-line">
-					{#each group.steps as step, i (step.id)}
-						<li
-							class="grid grid-cols-[2rem_1fr] items-baseline gap-3.5 border-b border-line py-3.5"
-						>
-							<span
-								class="rounded-lg bg-mint text-center font-display text-[0.9375rem]/7 font-bold text-black tabular-nums"
-							>
-								{group.firstNumber + i}
-							</span>
-							<span>{step.text}</span>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-		</section>
-	{:else}
-		<p class="mt-10">This document has no steps yet.</p>
-	{/each}
+<!--
+	The bar above the document: where it is on the left, who can see it on the right. It stays at the top
+	while the document scrolls under it: below the phone's top bar (53px), at the very top from `md` up.
+	The negative margins pull it out to the edges of the page's padding.
+-->
+<div
+	class="sticky top-[53px] z-10 -mx-5 -mt-[clamp(1rem,4vw,2.5rem)] mb-[clamp(1.5rem,4vw,2.5rem)] flex min-h-14 items-center justify-between gap-3 border-b border-line bg-paper/85 px-5 py-1.5 backdrop-blur-md sm:-mx-8 sm:px-8 md:top-0"
+>
+	<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-2 text-sm">
+		<a class="flex-none text-mute hover:text-ink" href={resolve('/(app)/documents')}>Documents</a>
+		<span aria-hidden="true" class="text-mute">/</span>
+		<span aria-current="page" class="truncate font-medium">{doc.title}</span>
+	</nav>
+	<Reach reach={data.page.reach} {form} />
 </div>
+
+<DocumentBody {doc} />

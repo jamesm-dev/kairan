@@ -8,7 +8,9 @@
 </script>
 
 {#if documents.length === 0}
-	<p class="text-mute">There are no documents yet.</p>
+	<p class="text-mute">
+		No documents yet. Documents you can read will appear here once your team has some.
+	</p>
 {:else}
 	<ul role="list" class="divide-y divide-line border-y border-line">
 		{#each documents as doc (doc.id)}

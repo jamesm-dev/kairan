@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
-const TITLE = 'New hire onboarding';
+const TITLE = 'Office opening hours';
+const EXAMPLE = 'New hire onboarding';
 
 /** Through the sign-in screen. The email step is rate-limited, so only a few tests walk it. */
 async function signInOnScreen(page: Page) {
@@ -238,7 +239,7 @@ test('the app pages run clean and fit the screen, moving between them', async ({
 	expect(problems).toEqual([]);
 });
 
-test('signed out, the app pages lead to sign in and a shared document has no sidebar', async ({
+test('signed out, the app pages lead to sign in and the example has no sidebar', async ({
 	page
 }) => {
 	for (const path of ['/dashboard', '/documents']) {
@@ -249,9 +250,10 @@ test('signed out, the app pages lead to sign in and a shared document has no sid
 		await page.waitForLoadState('networkidle');
 	}
 
+	// The public example stays where it is, under the public header.
 	await page.goto('/example');
-	await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
+	await expect(page).toHaveURL(/\/example$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(EXAMPLE);
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 	await expect(page.locator('#app-sidebar')).toHaveCount(0);
 	await expect(page.locator('main')).toHaveCount(1);

@@ -24,10 +24,10 @@
 	// Where to go once signed in, from the address that sent the person here, through every step.
 	const to = $derived(answer?.to ?? data.to);
 
-	const input = 'mt-1 block min-h-11 w-full rounded-[10px] border-2 border-ink bg-paper px-3';
+	const input = 'mt-1 block min-h-11 w-full rounded-lg border border-edge bg-paper px-3';
 	const button =
-		'inline-flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 px-4 font-semibold';
-	const solid = `${button} border-ink bg-ink text-paper`;
+		'inline-flex min-h-11 w-full items-center justify-center rounded-lg border px-4 font-semibold transition-colors duration-150';
+	const solid = `${button} border-ink bg-ink text-paper hover:bg-ink/85`;
 	const quiet = 'underline underline-offset-2';
 
 	let card: HTMLElement | undefined = $state();
@@ -317,7 +317,7 @@
 					Save these recovery codes somewhere safe. Each one lets you back in once if you forget
 					your password. This is the only time they are shown.
 				</p>
-				<ul role="list" class="grid gap-1 rounded-xl border-2 border-ink bg-soft p-4 font-mono">
+				<ul role="list" class="grid gap-1 rounded-xl border border-line bg-soft p-4 font-mono">
 					{#each answer?.codes ?? [] as code (code)}
 						<li>{code}</li>
 					{/each}

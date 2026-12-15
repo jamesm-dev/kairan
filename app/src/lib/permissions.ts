@@ -12,3 +12,11 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 	'doc:approve': 'Approve changes',
 	'doc:delete': 'Archive documents'
 };
+
+/** One short word for each permission, for lines like "Read, Edit". */
+export const PERMISSION_VERBS: Record<Permission, string> = {
+	'doc:read': 'Read',
+	'doc:edit': 'Edit',
+	'doc:approve': 'Approve',
+	'doc:delete': 'Archive'
+};

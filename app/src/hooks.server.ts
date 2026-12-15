@@ -8,11 +8,9 @@ import { memberOf } from '#lib/server/team/index.ts';
 
 /**
  * Every page in the app needs someone signed in, checked once here so no page can forget it. The
- * one exception, until the example SOP gets a page of its own: a document page, which the landing
- * page's "See an example SOP" opens for anyone, and which today holds only that example.
+ * public example SOP lives outside the app group, at /example.
  */
-const needsSignIn = (routeId: string | null) =>
-	!!routeId?.startsWith('/(app)/') && routeId !== '/(app)/documents/[id]';
+const needsSignIn = (routeId: string | null) => !!routeId?.startsWith('/(app)/');
 
 /** On every response. The Content-Security-Policy is in vite.config.ts: it differs per page. */
 const SECURITY_HEADERS = {

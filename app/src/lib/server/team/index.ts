@@ -12,12 +12,14 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { validateDepartmentName } from '#lib/documents/files/names.ts';
-import { recordForTeam, type NewTeamEvent } from '#lib/server/db/record.ts';
+import { record, recordForTeam, type NewEvent, type NewTeamEvent } from '#lib/server/db/record.ts';
 import {
 	account,
 	department,
 	departmentMember,
+	document,
 	documentDepartment,
+	documentShare,
 	invite,
 	inviteUse,
 	membership,
@@ -52,7 +54,7 @@ export type TeamRole = {
 	/** viewer, editor and approver: never deleted or renamed, permissions only ever added. */
 	builtIn: boolean;
 	permissions: Permission[];
-	/** Members, departments and unused invite links holding it. A made role is deletable at 0. */
+	/** Members, departments, direct shares and unused invite links holding it. A made role is deletable at 0. */
 	inUse: number;
 };
 
@@ -84,6 +86,8 @@ export type TeamDepartment = {
 	memberIds: string[];
 	/** Documents placed in it. A department holding any cannot be deleted (ADR-0013 rule 13). */
 	documentCount: number;
+	/** Placed documents, oldest first, so the owner can move them before deleting. */
+	documents: { id: string; title: string }[];
 };
 
 export type TeamOverview = {
@@ -112,22 +116,27 @@ const BUILT_INS: { name: string; permissions: Permission[] }[] = [
 	{ name: 'Approver', permissions: ['doc:read', 'doc:edit', 'doc:approve'] }
 ];
 
-const NOT_OWNER = 'Only the team owner can do that.';
-const NOT_FOUND = 'That could not be found in your team.';
+export const NOT_OWNER = 'Only the team owner can do that.';
+export const NOT_FOUND = 'That could not be found in your team.';
 const NAME_TAKEN = 'The team already has a department with that name.';
 const ROLE_TAKEN = 'The team already has a role with that name.';
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-const problem = (words: string): Problem => ({ ok: false, problem: words });
+export const problem = (words: string): Problem => ({ ok: false, problem: words });
 const isProblem = (value: unknown): value is Problem =>
 	typeof value === 'object' && value !== null && 'ok' in value;
-const isId = (value: unknown): value is string =>
+export const isId = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-const uniqueViolation = (error: unknown) => {
+export const uniqueViolation = (error: unknown) => {
 	const cause = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
 	return cause?.code === '23505';
+};
+
+export const foreignKeyViolation = (error: unknown) => {
+	const cause = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
+	return cause?.code === '23503';
 };
 
 const constraintOf = (error: unknown): string | undefined => {
@@ -139,7 +148,7 @@ const constraintOf = (error: unknown): string | undefined => {
 };
 
 /** The owner of the team the actor belongs to, or null for anyone else. */
-async function ownerOf(db: Db, actorId: string): Promise<Member | null> {
+export async function ownerOf(db: Db, actorId: string): Promise<Member | null> {
 	const member = await memberOf(db, actorId);
 	return member?.isOwner ? member : null;
 }
@@ -152,19 +161,24 @@ const entry = (actor: Member, now: Date, e: Entry): NewTeamEvent => ({
 	at: now
 });
 
-/** Writes the change and its entry together. A clash with a unique rule becomes `clash`, in words. */
+/**
+ * Writes the change and its entry together. A clash with a unique rule becomes `clash`, in words; when
+ * `held` is given, so does a foreign key that a row made in the meantime now holds.
+ */
 async function change(
 	db: Db,
 	organizationId: string,
 	events: NewTeamEvent[],
 	clash: string,
-	write: (tx: Db) => Promise<void>
+	write: (tx: Db) => Promise<void>,
+	held?: string
 ): Promise<Problem | null> {
 	try {
 		await recordForTeam(db, organizationId, events, write);
 		return null;
 	} catch (error) {
 		if (uniqueViolation(error)) return problem(clash);
+		if (held && foreignKeyViolation(error)) return problem(held);
 		throw error;
 	}
 }
@@ -197,7 +211,7 @@ function checkRoleName(raw: unknown): { name: string } | Problem {
 	return { name };
 }
 
-async function roleIn(db: Db, organizationId: string, roleId: unknown) {
+export async function roleIn(db: Db, organizationId: string, roleId: unknown) {
 	if (!isId(roleId)) return null;
 	const [row] = await db
 		.select()
@@ -206,7 +220,7 @@ async function roleIn(db: Db, organizationId: string, roleId: unknown) {
 	return row ?? null;
 }
 
-async function activeMember(db: Db, organizationId: string, accountId: unknown) {
+export async function activeMember(db: Db, organizationId: string, accountId: unknown) {
 	if (!isId(accountId)) return null;
 	const [row] = await db
 		.select()
@@ -221,7 +235,7 @@ async function activeMember(db: Db, organizationId: string, accountId: unknown) 
 	return row ?? null;
 }
 
-async function departmentIn(db: Db, organizationId: string, departmentId: unknown) {
+export async function departmentIn(db: Db, organizationId: string, departmentId: unknown) {
 	if (!isId(departmentId)) return null;
 	const [row] = await db
 		.select()
@@ -379,14 +393,26 @@ export async function teamOverview(
 		.innerJoin(department, eq(department.id, departmentMember.departmentId))
 		.where(eq(department.organizationId, orgId));
 	const placed = await db
-		.select({ departmentId: documentDepartment.departmentId })
+		.select({
+			departmentId: documentDepartment.departmentId,
+			id: document.id,
+			title: document.title
+		})
 		.from(documentDepartment)
 		.innerJoin(department, eq(department.id, documentDepartment.departmentId))
-		.where(eq(department.organizationId, orgId));
+		.innerJoin(document, eq(document.id, documentDepartment.documentId))
+		.where(eq(department.organizationId, orgId))
+		.orderBy(asc(document.createdAt), asc(document.id));
+	const shareRows = await db
+		.select({ roleId: documentShare.roleId })
+		.from(documentShare)
+		.innerJoin(role, eq(role.id, documentShare.roleId))
+		.where(eq(role.organizationId, orgId));
 
 	const holding = (roleId: string) =>
 		memberRows.filter((m) => m.roleId === roleId).length +
 		departmentRows.filter((d) => d.roleId === roleId).length +
+		shareRows.filter((s) => s.roleId === roleId).length +
 		inviteRows.filter(
 			(i) => i.roleId === roleId && !i.withdrawnAt && i.expiresAt.getTime() > now.getTime()
 		).length;
@@ -424,7 +450,10 @@ export async function teamOverview(
 			name: d.name,
 			roleId: d.roleId,
 			memberIds: deptMemberRows.filter((m) => m.departmentId === d.id).map((m) => m.accountId),
-			documentCount: placed.filter((p) => p.departmentId === d.id).length
+			documentCount: placed.filter((p) => p.departmentId === d.id).length,
+			documents: placed
+				.filter((p) => p.departmentId === d.id)
+				.map((p) => ({ id: p.id, title: p.title }))
 		}))
 	};
 }
@@ -570,6 +599,7 @@ export async function deleteRole(
 		and(eq(membership.roleId, target.id), isNull(membership.removedAt))
 	);
 	const departments = await db.$count(department, eq(department.roleId, target.id));
+	const shares = await db.$count(documentShare, eq(documentShare.roleId, target.id));
 	const links = await db.$count(
 		invite,
 		and(eq(invite.roleId, target.id), isNull(invite.withdrawnAt), gt(invite.expiresAt, now))
@@ -577,6 +607,7 @@ export async function deleteRole(
 	const holders = [
 		members > 0 && `${members} member${members === 1 ? '' : 's'}`,
 		departments > 0 && `${departments} department${departments === 1 ? '' : 's'}`,
+		shares > 0 && `${shares} share${shares === 1 ? '' : 's'}`,
 		links > 0 && `${links} invite link${links === 1 ? '' : 's'}`
 	].filter(Boolean);
 	if (holders.length > 0)
@@ -619,7 +650,9 @@ export async function deleteRole(
 				.where(and(eq(membership.roleId, target.id), sql`${membership.removedAt} is not null`));
 			await tx.delete(rolePermission).where(eq(rolePermission.roleId, target.id));
 			await tx.delete(role).where(eq(role.id, target.id));
-		}
+		},
+		// A share made with this role since the count above holds it by foreign key.
+		'That role is still in use.'
 	);
 	return refused ?? { ok: true };
 }
@@ -856,14 +889,21 @@ export async function removeMember(
 	const person = await activeMember(db, owner.organizationId, accountId);
 	if (!person) return problem(NOT_FOUND);
 	if (person.accountId === actorId) return problem('The team owner cannot be removed.');
-	const refused = await change(
-		db,
-		owner.organizationId,
-		[
-			entry(owner, now, { type: 'member.removed', before: person.label, after: null, reason: null })
-		],
-		'Try again.',
-		async (tx) => {
+	// One record() call with entries about documents too, so the entries carry both ids. The list grows
+	// inside the change: it holds one entry for every share that is really withdrawn.
+	const events: NewEvent[] = [
+		{
+			...entry(owner, now, {
+				type: 'member.removed',
+				before: person.label,
+				after: null,
+				reason: null
+			}),
+			organizationId: owner.organizationId
+		}
+	];
+	try {
+		await record(db, events, async (tx) => {
 			await tx
 				.update(membership)
 				.set({ removedAt: now })
@@ -887,9 +927,44 @@ export async function removeMember(
 						inArray(departmentMember.departmentId, mine)
 					)
 				);
-		}
-	);
-	return refused ?? { ok: true };
+			// Their direct shares go in the same change: a share must never outlive the membership.
+			const withdrawn = await tx
+				.delete(documentShare)
+				.where(
+					and(
+						eq(documentShare.accountId, person.accountId),
+						inArray(
+							documentShare.documentId,
+							tx
+								.select({ id: document.id })
+								.from(document)
+								.where(eq(document.organizationId, owner.organizationId))
+						)
+					)
+				)
+				.returning({ documentId: documentShare.documentId, roleId: documentShare.roleId });
+			for (const share of withdrawn) {
+				const [held] = await tx
+					.select({ name: role.name })
+					.from(role)
+					.where(eq(role.id, share.roleId));
+				events.push({
+					...entry(owner, now, {
+						type: 'document.unshared',
+						before: `${person.label}: ${held?.name ?? ''}`,
+						after: null,
+						reason: null
+					}),
+					documentId: share.documentId,
+					organizationId: owner.organizationId
+				});
+			}
+		});
+	} catch (error) {
+		if (uniqueViolation(error)) return problem('Try again.');
+		throw error;
+	}
+	return { ok: true };
 }
 
 function checkDepartmentName(raw: unknown): { name: string } | Problem {
