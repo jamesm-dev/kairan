@@ -160,8 +160,9 @@
 		<div class="space-y-3">
 			<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">{made.created.title}</h1>
 			<p class="max-w-prose leading-relaxed text-mute" role="status">
-				It is ready. Send each person their invite link: it works once, for that email only, until
-				{made.links[0]?.expiresOn}. Copy them now, they are shown only this once.
+				It is ready. Send each person their invite link yourself, privately: whoever holds it can
+				join, once, with that email, until {made.links[0]?.expiresOn}. Copy them now, they are shown
+				only this once.
 			</p>
 		</div>
 		<ul role="list" class="space-y-3">

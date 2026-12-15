@@ -342,7 +342,11 @@ describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who sees
 				actorLabel: joined.member.label
 			}
 		]);
-		expect((await previewInvite(db(), link!.token, at()))?.status).toBe('used');
+		// A spent link no longer says what it shared.
+		expect(await previewInvite(db(), link!.token, at())).toMatchObject({
+			status: 'used',
+			document: null
+		});
 		refused(await joinWithInvite(db(), outsider, link!.token, at()));
 	});
 

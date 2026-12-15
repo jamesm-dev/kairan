@@ -117,6 +117,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const USED_ONCE = 'This invite link has already been used. Ask for a new one.';
 /** Thrown inside a join when its document left every department meanwhile. */
 const MOVED = 'invite-document-moved';
+/** Thrown inside a join when the link was withdrawn or ran out while it was on its way. */
+const GONE = 'invite-gone';
 const INVITE_DAYS = 7;
 const MAX_NAME = 100;
 const BUILT_INS: { name: string; permissions: Permission[] }[] = [
@@ -806,7 +808,12 @@ export async function previewInvite(
 		teamName: row.teamName,
 		roleName: row.roleName,
 		status,
-		document: row.shared ? { title: row.shared.title, roleName: row.shared.roleName } : null
+		// A document's title only while the link still works: a spent, expired or withdrawn link
+		// says nothing about what it shared.
+		document:
+			status === 'open' && row.shared
+				? { title: row.shared.title, roleName: row.shared.roleName }
+				: null
 	};
 }
 
@@ -879,6 +886,15 @@ export async function joinWithInvite(
 						: [])
 				],
 				async (tx) => {
+					// The invite's row, locked and read again: a withdrawal at this very moment either
+					// lands first, and this join is refused, or waits until the join is done.
+					const [live] = await tx
+						.select({ withdrawnAt: invite.withdrawnAt, expiresAt: invite.expiresAt })
+						.from(invite)
+						.where(eq(invite.id, row.id))
+						.for('update');
+					if (!live || live.withdrawnAt || live.expiresAt.getTime() <= now.getTime())
+						throw new Error(GONE);
 					await tx
 						.insert(inviteUse)
 						.values({ inviteId: row.id, accountId, usedAt: now, once: row.email !== null });
@@ -915,6 +931,8 @@ export async function joinWithInvite(
 		} catch (error) {
 			if (error instanceof Error && error.message === MOVED)
 				return problem('Joining did not work. Please try again.');
+			if (error instanceof Error && error.message === GONE)
+				return problem('This invite link no longer works. Ask for a new one.');
 			if (!uniqueViolation(error)) throw error;
 			const which = constraintOf(error);
 			if (which === 'membership_team_label' && attempt < 4) continue;
