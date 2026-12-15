@@ -73,7 +73,7 @@ void describe('the built site', () => {
 		const files = readdirSync('.netlify/v1', { recursive: true, encoding: 'utf8' })
 			.filter((name) => /\.m?js$/.test(name))
 			.map((name) => readFileSync(join('.netlify/v1', name), 'utf8'));
-		for (const text of files) assert.doesNotMatch(text, /demo-password|demo@kairan\.test/);
+		for (const text of files) assert.doesNotMatch(text, /demo-password|@kairan\.test/);
 	});
 
 	void it('keeps a session cookie when the database is away, and still signs out', async () => {

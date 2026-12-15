@@ -1,7 +1,14 @@
 <script module lang="ts">
 	/** Kairan's few icons: 24 by 24, a line drawn in the text colour. Always decoration; the label is beside it. */
 	export type IconName =
-		'home' | 'document' | 'person' | 'sign-out' | 'menu' | 'chevron-left' | 'chevron-right';
+		| 'home'
+		| 'document'
+		| 'person'
+		| 'people'
+		| 'sign-out'
+		| 'menu'
+		| 'chevron-left'
+		| 'chevron-right';
 </script>
 
 <script lang="ts">
@@ -30,6 +37,10 @@
 	{:else if name === 'person'}
 		<circle cx="12" cy="8" r="3.5" />
 		<path d="M5 20.5c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5" />
+	{:else if name === 'people'}
+		<circle cx="9" cy="8" r="3" />
+		<path d="M3 19.5c.5-3.2 3-4.8 6-4.8s5.5 1.6 6 4.8" />
+		<path d="M15.5 5.3a3 3 0 0 1 0 5.4M17.5 14.9c2 .5 3.2 2 3.5 4.6" />
 	{:else if name === 'sign-out'}
 		<path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10" />
 		<path d="M15 8l4 4-4 4M19 12H9.5" />

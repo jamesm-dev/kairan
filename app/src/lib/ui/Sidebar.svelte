@@ -29,6 +29,16 @@
 			icon: 'document',
 			active: at('/documents')
 		},
+		...((page.data.member as { isOwner: boolean } | null)?.isOwner
+			? [
+					{
+						href: resolve('/(app)/team'),
+						label: 'Team',
+						icon: 'people' as const,
+						active: at('/team')
+					}
+				]
+			: []),
 		{ href: resolve('/(app)/account'), label: 'Account', icon: 'person', active: at('/account') }
 	]);
 

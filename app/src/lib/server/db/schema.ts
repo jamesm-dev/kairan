@@ -6,6 +6,7 @@ import {
 	index,
 	integer,
 	pgSchema,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -49,9 +50,9 @@ export const event = kairan.table(
 	'event',
 	{
 		id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
-		documentId: uuid('document_id')
-			.notNull()
-			.references(() => document.id),
+		// Null for a change to a team, which is not about one document (ADR-0013). One of the two is set.
+		documentId: uuid('document_id').references(() => document.id),
+		organizationId: uuid('organization_id').references(() => organization.id),
 		// Not a foreign key: a removed section is gone from `section`, and its history stays here.
 		sectionId: uuid('section_id'),
 		type: text('type').notNull(),
@@ -63,7 +64,11 @@ export const event = kairan.table(
 		after: text('after'),
 		reason: text('reason')
 	},
-	(t) => [index('event_document').on(t.documentId, t.id)]
+	(t) => [
+		index('event_document').on(t.documentId, t.id),
+		index('event_organization').on(t.organizationId, t.id),
+		check('event_subject', sql`${t.documentId} is not null or ${t.organizationId} is not null`)
+	]
 );
 
 /** One row for each time a background job ran: how anyone can tell that the jobs are alive. */
@@ -79,7 +84,7 @@ export const jobRun = kairan.table(
 	(t) => [index('job_run_job_started').on(t.job, t.startedAt)]
 );
 
-// The tables below are written directly, not through `record()`: the event log is per document
+// The tables below are written directly, not through `record()`, except teams (see below):
 // (document_id NOT NULL), like `job_run`. Access to documents is recorded by TSK-C28F1A.
 
 /** A person. The email is stored trimmed and lowercased; it identifies an account and proves nothing. */
@@ -129,3 +134,154 @@ export const attemptCounter = kairan.table('attempt_counter', {
 	windowStart: instant('window_start').notNull(),
 	lastAt: instant('last_at').notNull()
 });
+
+// Teams (ADR-0013). Changes go through `recordForTeam()`, with an event that carries the organization.
+
+/** A team. The owner manages it and cannot be removed. */
+export const organization = kairan.table('organization', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	name: text('name').notNull(),
+	ownerAccountId: uuid('owner_account_id')
+		.notNull()
+		.references(() => account.id),
+	createdAt: instant('created_at').notNull()
+});
+
+/** The fixed list of things a role can allow. Rows are inserted by a migration, with the code that checks them. */
+export const permission = kairan.table('permission', {
+	name: text('name').primaryKey()
+});
+
+export const role = kairan.table(
+	'role',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		name: text('name').notNull(),
+		builtIn: boolean('built_in').notNull().default(false),
+		createdAt: instant('created_at').notNull()
+	},
+	(t) => [uniqueIndex('role_team_name').on(t.organizationId, sql`lower(${t.name})`)]
+);
+
+export const rolePermission = kairan.table(
+	'role_permission',
+	{
+		roleId: uuid('role_id')
+			.notNull()
+			.references(() => role.id),
+		permission: text('permission')
+			.notNull()
+			.references(() => permission.name)
+	},
+	(t) => [primaryKey({ columns: [t.roleId, t.permission] })]
+);
+
+/** A person's place in a team. A removed one stays, with its label, so the record still reads. */
+export const membership = kairan.table(
+	'membership',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		roleId: uuid('role_id')
+			.notNull()
+			.references(() => role.id),
+		label: text('label').notNull(),
+		joinedAt: instant('joined_at').notNull(),
+		removedAt: instant('removed_at')
+	},
+	(t) => [
+		uniqueIndex('membership_one_active')
+			.on(t.accountId)
+			.where(sql`${t.removedAt} is null`),
+		uniqueIndex('membership_team_label').on(t.organizationId, t.label),
+		index('membership_team').on(t.organizationId)
+	]
+);
+
+/** An invite link. Only the SHA-256 of its token is stored. */
+export const invite = kairan.table(
+	'invite',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		roleId: uuid('role_id')
+			.notNull()
+			.references(() => role.id),
+		tokenHash: text('token_hash').notNull(),
+		createdAt: instant('created_at').notNull(),
+		expiresAt: instant('expires_at').notNull(),
+		withdrawnAt: instant('withdrawn_at')
+	},
+	(t) => [
+		uniqueIndex('invite_token_hash').on(t.tokenHash),
+		index('invite_team').on(t.organizationId)
+	]
+);
+
+/** Who joined with a link: it works once per person. */
+export const inviteUse = kairan.table(
+	'invite_use',
+	{
+		inviteId: uuid('invite_id')
+			.notNull()
+			.references(() => invite.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		usedAt: instant('used_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.inviteId, t.accountId] })]
+);
+
+export const department = kairan.table(
+	'department',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		name: text('name').notNull(),
+		roleId: uuid('role_id')
+			.notNull()
+			.references(() => role.id),
+		createdAt: instant('created_at').notNull()
+	},
+	(t) => [uniqueIndex('department_team_name').on(t.organizationId, sql`lower(${t.name})`)]
+);
+
+export const departmentMember = kairan.table(
+	'department_member',
+	{
+		departmentId: uuid('department_id')
+			.notNull()
+			.references(() => department.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id)
+	},
+	(t) => [primaryKey({ columns: [t.departmentId, t.accountId] })]
+);
+
+/** A document placed in a department. Nothing writes it yet. */
+export const documentDepartment = kairan.table(
+	'document_department',
+	{
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		departmentId: uuid('department_id')
+			.notNull()
+			.references(() => department.id)
+	},
+	(t) => [primaryKey({ columns: [t.documentId, t.departmentId] })]
+);

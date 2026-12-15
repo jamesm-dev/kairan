@@ -11,6 +11,8 @@ declare global {
 			requestId: string;
 			/** The signed-in person, set in hooks.server.ts from the session cookie. */
 			account: import('#lib/server/accounts/index.ts').Account | null;
+			/** Their team, set in hooks.server.ts alongside `account`: null with no team or signed out. */
+			member: import('#lib/server/team/index.ts').Member | null;
 		}
 		/** The /management dashboard's open task: the back button closes the drawer. */
 		interface PageState {
