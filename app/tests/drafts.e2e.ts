@@ -7,9 +7,10 @@ import JSZip from 'jszip';
  */
 const OWNER = { email: 'demo@kairan.test', password: 'demo-password' };
 
-// The three projects share one database: every test makes its own titles.
+// The three projects share one database: every test makes its own titles. They start with "E2E",
+// like every document the browser tests make, so the access tests leave them off the lists they check.
 const unique = (info: TestInfo, what: string) =>
-	`${what} ${info.project.name} ${Math.random().toString(36).slice(2, 8)}`;
+	`E2E ${what} ${info.project.name} ${Math.random().toString(36).slice(2, 8)}`;
 
 async function signIn(page: Page, info: TestInfo) {
 	const origin = new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
