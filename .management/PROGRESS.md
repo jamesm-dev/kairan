@@ -1,22 +1,22 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [progress, management]
 status: active
 ---
 
 # PROGRESS
 
-**Phase 0 - Walking skeleton:** 7/11 tasks, 4 of 9 exit criteria met
+**Phase 0 - Walking skeleton:** 8/11 tasks, 5 of 9 exit criteria met
 **Readiness:** 4 of 7 gates met. Open: Exit criteria, Tasks, Deploy path
 
 Dashboard: /management, dev only
 
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
-| 0 | Walking skeleton | 7/11 | in-progress |
-| 1 | Agree on one SOP | 0/23 | planned |
+| 0 | Walking skeleton | 8/11 | in-progress |
+| 1 | Agree on one SOP | 33/57 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/10 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -24,18 +24,18 @@ Dashboard: /management, dev only
 
 ## Deployment readiness — Phase 0
 
-- [ ] **Exit criteria** — 4 of 9 met, 3 at release, 2 open: the checks on GitHub, and the model scores
-- [ ] **Tasks** — 4 tasks wait for the owner
-- [x] **Tests** — 94 unit and 12 browser tests passed on 2026-12-15; both epics have linked runs
-- [x] **Checks** — lint, types and build pass on this computer, 2026-12-15
-- [x] **Pull requests** — none; there is no repository on GitHub yet
-- [x] **Risks** — no critical item, 2 warnings
+- [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
+- [ ] **Tasks** — 3 tasks wait for the owner
+- [x] **Tests** — 517 unit and 210 browser tests (23 skipped) passed on GitHub for develop at 22a1b8b, 2026-12-16; both epics have linked runs
+- [x] **Checks** — lint, types and build pass on GitHub for develop at 22a1b8b, 2026-12-16
+- [x] **Pull requests** — none open against Phase 0's epics
+- [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
 
 ## Phase 0 — Walking skeleton
 
 - [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
-- [ ] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI.
+- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks
 - [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
 - [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
 - [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.
@@ -44,17 +44,19 @@ Dashboard: /management, dev only
 - [ ] The scheduled function is seen to run by itself on the live site — at release
 - [ ] The performance budget is measured on the live site from a phone — at release
 
-What remains: the model scores, the first run of the checks on GitHub, and the release.
+What remains: the model scores, which wait for the owner, and the release.
 
 ## Phase 1 — Agree on one SOP
 
 - [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
 - [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
-- [ ] No person can read another's draft or a document they were not added to, proven across every route.
+- [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
+- [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
+- [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
 
-Not started.
+What remains: approval rounds, the decision record, the remaining downloads and the Obsidian zip, archiving, and the editor's keyboard test. Downloads as Markdown, HTML, PDF and Word are built on a branch, its pull request next.
 
 ## Phase 2 — Settle clashes
 

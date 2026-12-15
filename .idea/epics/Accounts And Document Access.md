@@ -1,9 +1,9 @@
 ---
 title: Accounts And Document Access
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, access]
-status: planned
+status: in-progress
 theme: People And Agents
 phase: 1
 sources: [Accounts And Invite Links, Roles Per Document]
@@ -17,17 +17,17 @@ People sign up, belong to a team, and reach only the documents their roles allow
 
 ## Acceptance criteria
 
-- [ ] A person signs up with an email and a password, signs out and signs back in, and gets one-time recovery codes (5 pts) ^tsk-186c54
-- [ ] Signing up creates a team with that person as its owner and an approver, or joins one through an invite link (3 pts) ^tsk-3c608f
-- [ ] Permissions live in a table (`doc:read`, `doc:edit`, `doc:approve`, `doc:delete` for now) and roles are a team's named sets of them; every team has viewer, editor and approver built in (3 pts) ^tsk-acf27e
-- [ ] The team owner makes roles by ticking permissions, changes them, and deletes them once unused; the three built-in roles cannot be deleted and their permissions only grow, with a warning before each addition (3 pts) ^tsk-a57fb4
-- [ ] The team owner copies an invite link for a role; it expires, can be withdrawn, and works once per person (3 pts) ^tsk-5fb492
+- [x] A person signs up with an email and a password, signs out and signs back in, and gets one-time recovery codes — verified by accounts.test.ts, accounts.e2e.ts and session-security.e2e.ts, ecc84f2 and 3834528, 2026-12-16 (5 pts) ^tsk-186c54
+- [x] Signing up creates a team with that person as its owner and an approver, or joins one through an invite link — verified by team.test.ts (createTeam, joining) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-3c608f
+- [x] Permissions live in a table (`doc:read`, `doc:edit`, `doc:approve`, `doc:delete` for now) and roles are a team's named sets of them; every team has viewer, editor and approver built in — verified by team.test.ts (the three built-in roles, made roles), 90f9937, 2026-12-16 (3 pts) ^tsk-acf27e
+- [x] The team owner makes roles by ticking permissions, changes them, and deletes them once unused; the three built-in roles cannot be deleted and their permissions only grow, with a warning before each addition — verified by team.test.ts (built-in roles only grow, made roles) and team.e2e.ts, 90f9937 and af8d5bb, 2026-12-16 (3 pts) ^tsk-a57fb4
+- [x] The team owner copies an invite link for a role; it expires, can be withdrawn, and works once per person — verified by team.test.ts (invites, one use per person) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-5fb492
 - [ ] Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing (5 pts) ^tsk-d158db
 - [ ] Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back (2 pts) ^tsk-20eb87
-- [ ] Repeated wrong passwords are slowed down, counted in the database (2 pts) ^tsk-77818b
-- [ ] Every access change is an event: who was added or removed, and by whom (1 pt) ^tsk-c28f1a
-- [ ] The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles (3 pts) ^tsk-0610ac
-- [ ] The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label (3 pts) ^tsk-f90d18
+- [x] Repeated wrong passwords are slowed down, counted in the database — verified by accounts.test.ts and session-security.e2e.ts, ecc84f2, 2026-12-16 (2 pts) ^tsk-77818b
+- [x] Every access change is an event: who was added or removed, and by whom — verified by team.test.ts and manage.test.ts (an event for every change, none for a refusal), b15dff9, 2026-12-16 (1 pt) ^tsk-c28f1a
+- [x] The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles — verified by team.test.ts (setMemberRole) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-0610ac
+- [x] The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label — verified by team.test.ts (removeMember) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-f90d18
 
 ## Approach
 
