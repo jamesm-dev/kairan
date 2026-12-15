@@ -56,6 +56,9 @@ export default defineConfig(({ command, mode }) => {
 			reporters: ['default', 'junit'],
 			outputFile: { junit: 'reports/vitest.xml' },
 			environment: 'node',
+			// Vitest swaps every stylesheet for nothing. These two are read as text (`?raw`) by the
+			// downloads, which inline them into the files they make.
+			css: { include: [/[\\/](app|markdown)\.css\?raw$/] },
 			include: ['src/**/*.test.ts', 'netlify/**/*.test.ts', 'evals/**/*.test.ts']
 		}
 	};
