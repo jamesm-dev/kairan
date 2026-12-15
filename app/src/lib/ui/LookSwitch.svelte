@@ -10,14 +10,18 @@
 	 * switches at once and keeps the choice; without it the form does the same and comes back here.
 	 * On a phone the label stands beside the switch; from `md` up only the switch shows, and a card
 	 * on hover or keyboard focus says what it does. The card is also the switch's description.
+	 *
+	 * `inForm`: inside another form (the editor's preview), where a form of its own cannot be. It is
+	 * then a plain button, which needs script; so does the preview it sits in.
 	 */
+	let { inForm = false }: { inForm?: boolean } = $props();
+
 	const uid = $props.id();
 	const tip = `look-tip-${uid}`;
 	let on = $derived(lookOf(page.data.look) === 'kairan');
 	const back = $derived(page.url.pathname + page.url.search);
 
-	function flip(event: SubmitEvent) {
-		event.preventDefault();
+	function change() {
 		on = !on;
 		const secure = location.protocol === 'https:' ? '; Secure' : '';
 		document.cookie = `${LOOK_COOKIE}=${on ? 'kairan' : 'plain'}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax${secure}`;
@@ -26,15 +30,14 @@
 	}
 </script>
 
-<form method="POST" action={resolve('/look')} onsubmit={flip} class="group relative flex-none">
-	<input type="hidden" name="back" value={back} />
-	<input type="hidden" name="look" value={on ? 'plain' : 'kairan'} />
+{#snippet control()}
 	<button
-		type="submit"
+		type={inForm ? 'button' : 'submit'}
 		role="switch"
 		aria-checked={on}
 		aria-describedby={tip}
 		class="relative inline-flex min-h-11 items-center gap-2.5 text-sm text-mute transition-colors duration-150 hover:text-ink md:min-w-11 md:justify-center"
+		onclick={inForm ? change : undefined}
 	>
 		<span
 			aria-hidden="true"
@@ -61,4 +64,22 @@
 			apps show it.
 		</span>
 	</span>
-</form>
+{/snippet}
+
+{#if inForm}
+	<span class="group relative flex-none">{@render control()}</span>
+{:else}
+	<form
+		method="POST"
+		action={resolve('/look')}
+		onsubmit={(event) => {
+			event.preventDefault();
+			change();
+		}}
+		class="group relative flex-none"
+	>
+		<input type="hidden" name="back" value={back} />
+		<input type="hidden" name="look" value={on ? 'plain' : 'kairan'} />
+		{@render control()}
+	</form>
+{/if}

@@ -10,7 +10,14 @@
 		| 'chevron-left'
 		| 'chevron-right'
 		| 'plus'
-		| 'close';
+		| 'close'
+		| 'heading'
+		| 'bold'
+		| 'italic'
+		| 'bullets'
+		| 'numbers'
+		| 'link'
+		| 'document-link';
 </script>
 
 <script lang="ts">
@@ -52,6 +59,27 @@
 		<path d="M12 5v14M5 12h14" />
 	{:else if name === 'close'}
 		<path d="M6 6l12 12M18 6L6 18" />
+	{:else if name === 'heading'}
+		<path d="M6 5v14M17 5v14M6 12h11" />
+	{:else if name === 'bold'}
+		<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7.5a3.5 3.5 0 0 1 0 7H7z" />
+	{:else if name === 'italic'}
+		<path d="M11 5h7M6 19h7M14.5 5l-5 14" />
+	{:else if name === 'bullets'}
+		<path d="M10 6h10M10 12h10M10 18h10" />
+		<circle cx="5" cy="6" r="1.25" fill="currentColor" stroke="none" />
+		<circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" />
+		<circle cx="5" cy="18" r="1.25" fill="currentColor" stroke="none" />
+	{:else if name === 'numbers'}
+		<path
+			d="M11 6h9M11 12h9M11 18h9M4.5 4.5L6 4v5M4 15.5a1.5 1.5 0 0 1 3 .25c0 1.25-3 1.75-3 3.25h3"
+		/>
+	{:else if name === 'link'}
+		<path
+			d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"
+		/>
+	{:else if name === 'document-link'}
+		<path d="M7 5H4v14h3M10.5 5h-3v14h3M13.5 5h3v14h-3M17 5h3v14h-3" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}

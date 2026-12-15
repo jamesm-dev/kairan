@@ -108,6 +108,6 @@
 		class="space-y-4"
 	>
 		<input type="hidden" name="baseVersion" value={editor.document.version} />
-		<EditorPane bind:value={text} links={editor.links} />
+		<EditorPane bind:value={text} links={editor.links} self={editor.document.id} />
 	</form>
 </div>
