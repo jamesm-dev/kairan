@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Keep secrets out of history.
+#
+# Blocks a commit whose staged changes add a key, a password, a connection
+# string, an .env file, or a value from one of this checkout's git-ignored .env
+# files. A secret that reaches a commit is in history for good, even after it is
+# deleted, so this is the second hook that should stop you (pre-push is the
+# first). The scan itself lives in .claude/scripts/secret-scan.sh.
+#
+# Never edits the commit.
+
+set -u
+
+SCAN=".claude/scripts/secret-scan.sh"
+[ -f "$SCAN" ] || { echo "pre-commit: $SCAN is missing, so nothing can check for secrets. Commit blocked." >&2; exit 1; }
+bash "$SCAN" || { echo "pre-commit: commit blocked by the secret scan." >&2; exit 1; }
+exit 0

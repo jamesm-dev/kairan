@@ -1,52 +1,76 @@
-/* Tokens from the product spec's own page: black, white and one mint, light and dark. */
-:root {
-	color-scheme: light dark;
-	--bg: light-dark(#fff, #0b0b0b);
-	--ink: light-dark(#0b0b0b, #f2f2f2);
-	--mute: light-dark(#555, #a8a8a8);
-	--line: light-dark(#e2e2e2, #2a2a2a);
-	--soft: light-dark(#f5f5f4, #161616);
-	--mint: #b8f5d0;
-	--on-mint: #0b0b0b;
-	--accent: light-dark(#0b0b0b, #b8f5d0);
-	--font: 'Inter Variable', system-ui, sans-serif;
+@import 'tailwindcss';
+
+/*
+ * Kairan's look, from the product spec's page: black, white and one mint, in light and dark.
+ * Tailwind's own palette is switched off, so these are the only colours a class can name.
+ */
+@theme {
+	--color-*: initial;
+	--color-paper: light-dark(#fff, #0b0b0b);
+	--color-ink: light-dark(#0b0b0b, #f2f2f2);
+	--color-mute: light-dark(#555, #a8a8a8);
+	--color-line: light-dark(#e2e2e2, #2a2a2a);
+	--color-soft: light-dark(#f5f5f4, #161616);
+	--color-accent: light-dark(#0b0b0b, #b8f5d0);
+	/* A highlighted line: mint in light, a deep green in dark. */
+	--color-hi: light-dark(#b8f5d0, #1d3a2a);
+	--color-mint: #b8f5d0;
+	/* Quieter text on mint. */
+	--color-mint-ink: #2c4a38;
+	--color-black: #0b0b0b;
+	--color-white: #fff;
+	--color-red: light-dark(#c0331f, #ff8f7d);
+	--color-blue: light-dark(#2457c5, #8fb2ff);
+	--color-green: light-dark(#137a43, #7fe0a8);
+	/* Parked, pending, unverified: work set aside or claimed without evidence (the /management page). */
+	--color-warn: light-dark(#a8620a, #d9a05b);
+	--color-transparent: transparent;
+	--color-current: currentColor;
+
+	--font-sans: 'Inter Variable', system-ui, sans-serif;
 	--font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+
+	/* The spec's hard, offset shadow. */
+	--shadow-block: 5px 5px 0 var(--color-black);
+	--shadow-block-lg: 8px 8px 0 var(--color-black);
 }
 
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
-	min-width: 0;
-}
+@layer base {
+	:root {
+		color-scheme: light dark;
+	}
 
-body {
-	margin: 0;
-	background: var(--bg);
-	color: var(--ink);
-	font: 1rem/1.6 var(--font);
-	overflow-wrap: break-word;
-}
+	/* As on the spec's page: long words and wide grids shrink instead of pushing the page sideways. */
+	*,
+	::before,
+	::after {
+		min-width: 0;
+	}
 
-.app {
-	display: contents;
-}
+	body {
+		background: var(--color-paper);
+		color: var(--color-ink);
+		font-family: var(--font-sans);
+		line-height: 1.6;
+		overflow-wrap: break-word;
+	}
 
-h1,
-h2,
-h3 {
-	margin: 0;
-	font-family: var(--font-display);
-	font-weight: 700;
-	line-height: 1.1;
-	text-wrap: balance;
-}
+	/* app.html wraps the page in this, because the security policy refuses inline styles. */
+	.app {
+		display: contents;
+	}
 
-a {
-	color: inherit;
-}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+		font-weight: 700;
+		line-height: 1.1;
+		text-wrap: balance;
+	}
 
-:focus-visible {
-	outline: 3px solid var(--accent);
-	outline-offset: 3px;
+	:focus-visible {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 3px;
+	}
 }

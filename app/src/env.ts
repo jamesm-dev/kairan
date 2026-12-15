@@ -8,5 +8,16 @@ export const variables = defineEnvVars({
 		// Optional only so the build, which has no database, can run. getDb() refuses to work without
 		// it outside development.
 		schema: (value) => value || undefined
+	},
+	// The /management dashboard exists only outside the published site, and these are for tests.
+	MANAGEMENT_STATE: {
+		description:
+			'Development only: the state.json the /management dashboard reads. Unset, it is ../.management/state.json.',
+		schema: (value) => value || undefined
+	},
+	MANAGEMENT_DB: {
+		description:
+			'Development only: the SQLite file the /management dashboard writes, or :memory:. Unset, it is ../.management/board.db.',
+		schema: (value) => value || undefined
 	}
 });

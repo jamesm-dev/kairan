@@ -1,5 +1,6 @@
 import adapter from '@sveltejs/adapter-netlify';
 import { sveltekit } from '@sveltejs/kit/vite';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig(({ command, mode }) => {
@@ -12,6 +13,7 @@ export default defineConfig(({ command, mode }) => {
 		// A font small enough to inline would become a data: address, which the policy below refuses.
 		build: { assetsInlineLimit: 0 },
 		plugins: [
+			tailwindcss(),
 			sveltekit({
 				compilerOptions: {
 					// Runes everywhere except in libraries. Can be removed in Svelte 6.

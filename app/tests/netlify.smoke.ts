@@ -10,6 +10,7 @@ import { before, describe, it } from 'node:test';
 
 const FOLDER = '.netlify/v1/functions';
 type Handler = (request: Request, context: { ip: string }) => Promise<Response>;
+let handler: Handler;
 let call: (path: string) => Promise<Response>;
 
 before(async () => {
@@ -17,7 +18,7 @@ before(async () => {
 	process.env.DATABASE_URL = 'postgres://kairan:hunter2@127.0.0.1:1/postgres';
 	const [file] = readdirSync(FOLDER).filter((name) => name.endsWith('.mjs'));
 	const built = new URL(`../${FOLDER}/${file}`, import.meta.url);
-	const { default: handler } = (await import(built.href)) as { default: Handler };
+	({ default: handler } = (await import(built.href)) as { default: Handler });
 	call = (path) =>
 		handler(new Request(`https://kairan.example${path}`, { headers: { accept: 'text/html' } }), {
 			ip: '203.0.113.7'
@@ -25,8 +26,14 @@ before(async () => {
 });
 
 void describe('the built site', () => {
+	void it('keeps the landing page up when the database is away', async () => {
+		const landing = await call('/');
+		assert.equal(landing.status, 200);
+		assert.match(await landing.text(), /A record of why/);
+	});
+
 	void it('answers with plain words and its security headers when the database is away', async () => {
-		const page = await call('/');
+		const page = await call('/example');
 		const html = await page.text();
 		assert.equal(page.status, 500);
 		assert.match(html, /Something went wrong/);
@@ -37,6 +44,26 @@ void describe('the built site', () => {
 		const health = await call('/health');
 		assert.equal(health.status, 503);
 		assert.deepEqual(await health.json(), { ok: false });
+	});
+
+	void it('does not publish the /management dashboard, its writes, or the code behind them', async () => {
+		for (const path of ['/management', '/management/api/state']) {
+			assert.equal((await call(path)).status, 404, path);
+		}
+		const write = await handler(
+			new Request('https://kairan.example/management/api/status', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: '{}'
+			}),
+			{ ip: '203.0.113.7' }
+		);
+		assert.equal(write.status, 404);
+		const files = readdirSync('.netlify/v1', { recursive: true, encoding: 'utf8' })
+			.filter((name) => /\.m?js$/.test(name))
+			.map((name) => readFileSync(join('.netlify/v1', name), 'utf8'));
+		for (const text of files)
+			assert.doesNotMatch(text, /node:sqlite|DatabaseSync|task_meta|phase_advance/);
 	});
 
 	void it('holds no local database it could fall back to', () => {

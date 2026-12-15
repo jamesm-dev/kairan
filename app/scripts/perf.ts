@@ -58,7 +58,9 @@ async function measure(url: URL) {
 	const scripts = [...html.matchAll(/<link[^>]+rel="modulepreload"[^>]*>/g)].map(
 		([tag]) => /href="([^"]+)"/.exec(tag)![1]!
 	);
-	if (scripts.length === 0) throw new Error('No scripts found: is this a built page of Kairan?');
+	// The landing page sends no script on purpose. Any other page without one is not Kairan's.
+	if (scripts.length === 0 && !html.includes('aria-label="Kairan"'))
+		throw new Error('No scripts found: is this a built page of Kairan?');
 	let scriptBytes = 0;
 	for (const href of scripts) {
 		const file = await fetch(new URL(href, url));

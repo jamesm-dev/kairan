@@ -90,6 +90,7 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0008 The Mediator Runs After Submit And Only Advises]]
 - [[ADR-0009 Personal Access Tokens For Agents]]
 - [[ADR-0010 Background Jobs Answer Only To Kairan]]
+- [[ADR-0011 Tailwind CSS For Styling]]
 
 ## Sessions
 

@@ -61,6 +61,23 @@ All three fail open and never block on their own error. Everything outside those
 through untouched. If you change the vault contract, change the validator in the same edit — a rule
 that only exists in prose is not a rule.
 
+### Kairan's security gate
+
+Kairan's security comes first, so two more hooks in the same file keep unreviewed work out of git:
+
+| Event | Script | Does |
+|---|---|---|
+| `PreToolUse` | [security-gate.mjs](.claude/hooks/security-gate.mjs) | Refuses a `git commit` until the [security-reviewer](.claude/agents/security-reviewer.md) agent, on Claude Opus 5.5, has passed exactly the staged changes, and a `git push` until it has passed every commit the push sends. Refuses `--no-verify`, `core.hooksPath` and anything touching the review records |
+| `SubagentStop` | the same script | Records the reviewer's pass in `.git/kairan-security/`, only if every reply came from Opus 5.5 and its own tool calls show it read what it names |
+
+The order: stage with `git add`; ask the security-reviewer agent to review the staged changes; fix
+what it finds; then run `git commit` on its own. A commit made that way pushes with no second review;
+any other unpushed commit needs one. Unlike tateru's hooks, the gate fails closed: a commit or push it
+cannot judge is refused. Under it, for every commit and not only Claude's, git's `pre-commit` and
+`pre-push` hooks run [secret-scan.sh](.claude/scripts/secret-scan.sh), which blocks keys, passwords,
+connection strings, `.env` files and any value from a git-ignored `.env` file. `/upgrade` counts
+these files as tateru's: keep them when it asks.
+
 ## Scripts
 
 [.claude/scripts/](.claude/scripts/) holds checks nothing triggers automatically; a skill or a person
@@ -119,12 +136,16 @@ Every command runs from `app/`:
 
 Rules that are easy to break without noticing:
 
+- Security comes first. Every commit and push goes through the security gate above: never around it
+  with `--no-verify`, a changed `core.hooksPath`, or a command the gate cannot see.
 - State changes only through `record()`, which writes the change and its event together (ADR-0005).
 - Never read `app/evals/mediator/cases/holdout.json`. It judges the clash checker's instructions, and
   whoever has read it can no longer write them.
 - `pnpm eval:mediator` costs money on the owner's key: ask first. So does a deploy, in credits.
-- Nothing has been published. The GitHub repository, Netlify site and Supabase project do not exist
-  until the owner says yes to each.
+- What exists, each with the owner's yes: the private GitHub repository `jamesm-dev/kairan` (work goes
+  into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
+  in us-east-2, migrated and seeded. Its connection details are only in `app/.env.supabase`, which git
+  ignores: never print them. The Netlify site does not exist until the owner says yes.
 
 ## Conventions
 

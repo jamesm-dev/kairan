@@ -8,6 +8,24 @@
 
 set -u
 
+# Secrets first: a secret that reaches the remote has leaked, whatever the
+# checks say. Git passes one line per ref being pushed on stdin; scan every
+# commit that the remote does not already have, messages included.
+SCAN=".claude/scripts/secret-scan.sh"
+[ -f "$SCAN" ] || { echo "pre-push: $SCAN is missing, so nothing can check for secrets. Push blocked." >&2; exit 1; }
+if [ ! -t 0 ]; then
+  while read -r _lref lsha _rref rsha; do
+    case "$lsha" in *[!0]*) ;; *) continue ;; esac   # deleting a remote branch sends nothing
+    case "$rsha" in
+      *[!0]*) revs=$(git rev-list "$rsha..$lsha" 2>/dev/null) || revs=$(git rev-list "$lsha" --not --remotes) ;;
+      *) revs=$(git rev-list "$lsha" --not --remotes) ;;
+    esac
+    [ -n "$revs" ] || continue
+    # shellcheck disable=SC2086
+    bash "$SCAN" $revs || { echo "pre-push: push blocked by the secret scan." >&2; exit 1; }
+  done
+fi
+
 APP="app"
 CHECKS=".claude/team/checks.env"
 
