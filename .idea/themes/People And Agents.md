@@ -1,0 +1,34 @@
+---
+title: People And Agents
+created: 2026-12-15
+updated: 2026-12-15
+tags: [moc, theme, access]
+status: active
+---
+
+# People And Agents
+
+## Thesis
+
+People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. Everyone needs the right access, and an agent must always trace back to one human.
+
+## Ideas
+
+| Idea | Horizon | I / E / C | Status |
+|---|---|---|---|
+| [[Accounts And Invite Links]] | now | 4 / 3 / 5 | committed |
+| [[Roles Per Document]] | now | 4 / 3 / 5 | committed |
+| [[MCP Server For Agents]] | next | 5 / 3 / 4 | committed |
+| [[Bring Your Own AI Key]] | later | 3 / 3 / 4 | committed |
+
+## Open questions
+
+> [!question]
+> - Can the Claude app connect with a personal access token, or does it need full OAuth?
+
+## Related themes
+
+- [[Catching Clashes]]
+- [[Knowing Why]]
+
+Up: [[INDEX]]

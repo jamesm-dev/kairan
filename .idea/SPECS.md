@@ -1,0 +1,222 @@
+---
+title: SPECS
+created: 2026-12-15
+updated: 2026-12-15
+tags: [specs, project]
+status: active
+---
+
+# SPECS
+
+> [!abstract] In one sentence
+> Kairan is a shared team document where an AI mediator catches contradictions, helps the people
+> involved settle them, and records why every line says what it says. People decide; the agent never
+> does.
+
+Product source: Kairan product spec v0.1, 2026-12-14, as an
+[interactive page](https://claude.ai/artifact/LabxLYxGajoPM419Fh1SPr) and an
+[editable document](https://claude.ai/artifact/1nNWZf1XRqxanHtvqS8A89). This note is the build contract
+made from it. Where the two disagree, ask.
+
+## Identity
+
+| | |
+|---|---|
+| Name | Kairan (回覧), after the board Japanese neighbours pass from house to house |
+| One-liner | One doc. Everyone's input. A record of why. |
+| Domain | kairanhq.com, named in the spec; ownership not confirmed |
+| Repo / package | `kairan`, local only so far |
+| License | Not chosen |
+
+## Users and job
+
+Teams of about 3 to 20 people who keep SOPs, and find that several versions exist and nobody knows why a
+step is there. One person running several agents is a supported case, not an afterthought. They hire
+Kairan to end up with one agreed document that can explain itself. See [[Agreeing On Changes]] and
+[[Knowing Why]].
+
+## Success
+
+A team runs a real SOP through Kairan for 30 days, and members open the decision record to answer "why
+does it say this?" The number that counts as working: at least one team completes the month, and at
+least half its members open the record at least once.
+
+The second half of that number is a proposal; the spec gives the signal without a threshold.
+
+## Scope — v1
+
+- [[Walking Skeleton]] and [[Clash Judgement Spike]]
+- [[Accounts And Document Access]], [[SOP Editor With Drafts]], [[Approval Rounds]],
+  [[Decision Record Beside The Document]]
+- [[Clash Check On Submit]], [[Settling A Clash]], [[Wording And Combined Versions]]
+- [[Agent Access]], [[Kairan Tools For Agents]]
+- [[Gated Documents And Overrides]], [[Reopening Approved Lines]], [[Freshness And Draft Warnings]]
+- [[Own AI Key Per Workspace]], [[Safe To Rely On]]
+
+## Non-goals
+
+| Out of v1 | Why |
+|---|---|
+| [[Import And Sync]] | A product of its own; one SOP can be pasted in |
+| [[Email Notifications]] | The spec puts it later; v1 tells people in the app and through their agent |
+| [[Paid Plans]] | Prices are open, and billing proves nothing about the mediator |
+| [[Real-Time Co-Editing]] | Works against private drafts and explicit submit |
+| [[Custom Approval Rules]] | One set of rules until real teams show where it fails |
+| [[Departments And Org-Wide Access]] | Per-person access is enough for a first team |
+| [[Compliance Exports And Erasure]] | The log is built for it now; the tools come later |
+| [[More Document Types]] | SOPs are enough to prove the mediator |
+
+## Stack
+
+Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resolves.
+
+| Layer | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Language / runtime | TypeScript on Node.js 24 | One language for pages, rules, jobs and MCP tools; the types carry the round and clash states. Node 24 is Netlify's default and what is installed here. Costs a build step. | Node 26 — Payday found Netlify's runtime for it was only a preview (2026-11-15); recheck later. Plain JavaScript — no help with states. |
+| Framework | SvelteKit 3 with Svelte 5 | Reading must be quick on a phone, so little JavaScript; pages, form actions and the MCP endpoint live in one project. Familiar from Payday, which is a real reason here. Costs a smaller ecosystem than React. | Next.js — larger ecosystem, more JavaScript on the page. Separate front end and API — two deploys for one small team. |
+| Package manager | pnpm 12, pinned in `packageManager` | Catches undeclared dependencies; quick in CI. Costs one more tool. | npm — already there, allows undeclared imports. |
+| Database | Supabase Postgres, reached only by the server; PGlite in development and tests | Closing a round needs transactions and row locks, and the log needs a trigger that refuses edits. Costs: no backups and a pause after a quiet week on the free plan. See [[ADR-0001 Same Hosting As Payday]]. | SQLite — no disk on Netlify. A document store — no row locks across records. |
+| Data access / migrations | Drizzle ORM 0.45 with the `postgres` driver; checked-in SQL migrations run by the deploy | Typed queries close to SQL, and migrations a person can read. Costs two dependencies. Payday had to stay on `postgres` 3.4.9; rechecked at setup, 4.3.0 works with Drizzle 0.45.4 (migrations, seed and both jobs run over a real connection). | Prisma — heavier client. Raw SQL — no typed schema. |
+| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links | No outside service, and email is out of v1. Costs: the security work is ours, and no emailed reset. See [[ADR-0003 Password Sign-In And Invite Links]]. | Google sign-in, emailed links, Supabase Auth — each adds a service or a lock-in. |
+| Mediator | Claude through `@anthropic-ai/sdk`, structured output; `claude-opus-5-5` until the spike decides | The biggest risk deserves the strongest default, then evidence. Costs money per check, paid by the owner. See [[ADR-0002 Claude As The V1 Mediator]]. | Several providers at once — multiplies the testing. Text comparison alone — cannot see that "day 1" and "before they start" clash. |
+| Background work | Netlify scheduled and background functions | Deadlines close with nobody there; AI checks outlast a page load. Costs being safe to run twice. See [[ADR-0007 Deadlines Close On Schedule And On Read]] and [[ADR-0008 The Mediator Runs After Submit And Only Advises]]. | A queue service — another account for a small volume. |
+| Agent interface | MCP over HTTP with `@modelcontextprotocol/sdk` | The spec requires it, with the same actions as the web app. See [[ADR-0009 Personal Access Tokens For Agents]]. | A plain API — every agent would need its own adapter. |
+| Styling / UI | Scoped Svelte CSS with design tokens taken from the spec page: black, white, mint `#b8f5d0`, Space Grotesk and Inter, light and dark | The spec already has a look, and the screens are few. Costs building controls and their accessibility by hand. | Tailwind or a component library — weight and a second look to fight. |
+| Testing | Vitest for rules and server code, Playwright for flows at phone and laptop width, the labelled set for the mediator | Rounds and clashes are all edge cases; two people acting in two browsers is the real test. Costs browser downloads in CI. | Unit tests alone — cannot prove two people see the right thing. |
+| Lint / format / typecheck | ESLint, Prettier, svelte-check, as offered by the `sv` scaffolder | The maintained Svelte set. Costs three tools. | Biome — recheck its `.svelte` support at setup. |
+| CI | GitHub Actions: install, lint, typecheck, test, build | Runs the checks on Linux, not only on this Windows laptop. Needs a GitHub repository, which does not exist yet. | The pre-push hook alone — can be skipped. |
+| Hosting / deploy | Netlify Free, deployed on purpose from a `deploy` branch | $0 and proven in Payday. Costs 15 of 300 monthly credits per deploy. | See [[ADR-0001 Same Hosting As Payday]]. |
+| Secrets / env | `.env` locally, ignored by git; documented empty in `.env.example`; Netlify settings in production | The database password and the Claude key must never be committed. | A secrets manager — too much for one owner. |
+
+## Module boundaries
+
+Parts that change for different reasons are kept apart:
+
+- **rules** — pure functions for rounds, answers, clashes and freshness. No database, no clock, no AI.
+- **data** — schema, migrations, and the one function that writes state together with its event.
+- **services** — what a person can do, each checking access first. The web and MCP both call these.
+- **mediator** — one interface, the Claude adapter, the labelled set.
+- **web** and **mcp** — two thin ways in.
+- **jobs** — the scheduled and background functions, which call services.
+
+Pages are rendered by the server from the database. Forms work before scripts load and are enhanced
+after.
+
+## Performance budget
+
+| Budget | Target | Measured on | Status |
+|---|---|---|---|
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.72 s on a simulated slow-4G phone against this computer, 2026-12-15. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 6 ms with 100 steps and 5,000 events, database in the same process, 2026-12-15. Members do not exist yet. Production: not yet measured |
+| Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
+| Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 37.5 KB, 2026-12-15 |
+
+## Mediator quality bar
+
+Held like the performance budget, measured on the labelled set from [[Clash Judgement Spike]]:
+
+| Measure | Bar |
+|---|---|
+| Real contradictions caught | ≥ 95% |
+| Flags that are real contradictions | ≥ 90% |
+| Quotes that appear word for word in the text | 100%, enforced by code |
+
+## Data model sketch
+
+```mermaid
+erDiagram
+  ORGANIZATION ||--o{ MEMBERSHIP : has
+  PERSON ||--o{ MEMBERSHIP : holds
+  ORGANIZATION ||--o{ DOCUMENT : owns
+  DOCUMENT ||--o{ ACCESS : grants
+  PERSON ||--o{ ACCESS : receives
+  DOCUMENT ||--o{ SECTION : contains
+  PERSON ||--o{ DRAFT : keeps
+  DRAFT ||--o{ DRAFT_CHANGE : holds
+  DOCUMENT ||--o{ BATCH : raises
+  BATCH ||--o{ SUBMISSION : carries
+  SUBMISSION ||--o{ RESPONSE : receives
+  SUBMISSION ||--o{ FINDING : gets
+  CONFLICT ||--o{ POSITION : has
+  SUBMISSION ||--o{ POSITION : starts
+  DOCUMENT ||--o{ EVENT : records
+  PERSON ||--o{ AGENT_TOKEN : issues
+```
+
+- A section is one step or heading, with text, position, last editor and last reviewed.
+- A submission is one change (edit, add, remove, move) with before, after, reason and via agent.
+- A response is agree, object or silent, with a reason when objecting.
+- A conflict is open, settled or unresolved, and holds any number of positions.
+- An event is append-only: type, actor label, via agent, time, before, after, reason.
+
+## Decisions
+
+| # | Decision | Choice | ADR |
+|---|---|---|---|
+| 1 | Hosting and database | Netlify and Supabase, free plans. Chosen by the owner | [[ADR-0001 Same Hosting As Payday]] |
+| 2 | Mediator AI | Claude on the owner's key. Chosen by the owner | [[ADR-0002 Claude As The V1 Mediator]] |
+| 3 | Sign-in | Password and invite links. Chosen by the owner | [[ADR-0003 Password Sign-In And Invite Links]] |
+| 4 | What a line is | One step is one section | [[ADR-0004 One SOP Step Is One Section]] |
+| 5 | The record | One log beside state tables | [[ADR-0005 One Event Log With Current-State Tables]] |
+| 6 | Gaps in the twelve rules | Ten answers | [[ADR-0006 Rules The Spec Leaves Open]] |
+| 7 | Deadlines | On schedule and on read | [[ADR-0007 Deadlines Close On Schedule And On Read]] |
+| 8 | How the mediator runs | After submit, advising only | [[ADR-0008 The Mediator Runs After Submit And Only Advises]] |
+| 9 | Agent sign-in | Tokens first | [[ADR-0009 Personal Access Tokens For Agents]] |
+| 10 | Background jobs | A shared secret; strangers are refused | [[ADR-0010 Background Jobs Answer Only To Kairan]] |
+
+## Open questions
+
+> [!question]
+> - Do daily rounds and 48-hour deadlines suit most teams? Is 90 days right for freshness?
+> - Price points for the two plans, and which models join the supported list.
+> - Is kairanhq.com owned? A free `netlify.app` address works until then.
+> - Does the Claude app accept a personal access token?
+
+> [!warning] Building before the interviews
+> The spec says to interview 5 to 10 teams before building. The owner asked to build on 2026-12-15.
+> Phases 0 and 1 cost time and no money, so the interviews can run beside them; their answers matter
+> most before Phase 2.
+
+## Traceability
+
+| Idea | Epic | Phase |
+|---|---|---|
+| [[Append-Only Event Log]] | [[Walking Skeleton]], [[Decision Record Beside The Document]], [[Safe To Rely On]] | 0, 1, 5 |
+| [[Contradiction Detection]] | [[Clash Judgement Spike]], [[Clash Check On Submit]] | 0, 2 |
+| [[Accounts And Invite Links]] | [[Accounts And Document Access]] | 1 |
+| [[Roles Per Document]] | [[Accounts And Document Access]], [[Gated Documents And Overrides]] | 1, 4 |
+| [[Private Drafts And Explicit Submit]] | [[SOP Editor With Drafts]] | 1 |
+| [[Batched Approval With Deadlines]], [[Silence Counts As Yes]], [[Majority Objection Sends It Back]] | [[Approval Rounds]] | 1 |
+| [[Per-Line Decision Record]] | [[Decision Record Beside The Document]] | 1 |
+| [[Relayed Negotiation]], [[Clashes Stay Visible]] | [[Settling A Clash]] | 2 |
+| [[Final Wording Pass]] | [[Wording And Combined Versions]] | 2 |
+| [[MCP Server For Agents]] | [[Agent Access]], [[Kairan Tools For Agents]] | 3 |
+| [[Owner Gating And Overrides]] | [[Gated Documents And Overrides]] | 4 |
+| [[Reopen With A Reason]] | [[Reopening Approved Lines]] | 4 |
+| [[Freshness Checks]], [[Draft Collision Warnings]] | [[Freshness And Draft Warnings]] | 4 |
+| [[Bring Your Own AI Key]] | [[Own AI Key Per Workspace]] | 5 |
+
+## Setup log
+
+Appended by `/setup` after each run, dated.
+
+### 2026-12-15 — Phase 0, first run
+
+Built in `app/`: the document page, the append-only record, migrations, the scheduled and background
+jobs, the checks, and the clash checker with 72 labelled cases. Versions are in
+`app/pnpm-lock.yaml`.
+
+- **Ran green:** lint, types, 94 unit tests, 12 browser tests (iPhone, Android, laptop), the Netlify
+  build and a call to it. A fresh clone with an empty package store was running 28 seconds later.
+- **Proven once by hand:** Netlify's own packager lists the site, the scheduled job and the background
+  job, and the packaged jobs start. Migrations, seeding and both jobs ran over a real Postgres
+  connection. A broken migration was refused and left nothing behind. The push check blocked a push
+  after the record's protection was weakened on purpose.
+- **Not done:** no model has been scored, which needs the owner's Claude sign-in. Nothing has run on
+  GitHub, Netlify or Supabase, which need the owner's yes.
+- **Added to the plan:** [[ADR-0010 Background Jobs Answer Only To Kairan]].
+- **Put off:** the `/management` dashboard, until Phase 1 gives the app its own controls to build it
+  from.
+- **Known:** `pnpm audit` reports one moderate issue, in an old esbuild inside `drizzle-kit`. It
+  concerns that copy's web server, which is never started here, and it is not in the published site.

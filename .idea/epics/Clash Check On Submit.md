@@ -1,0 +1,43 @@
+---
+title: Clash Check On Submit
+created: 2026-12-15
+updated: 2026-12-15
+tags: [epic, clashes]
+status: planned
+theme: Catching Clashes
+phase: 2
+sources: [Contradiction Detection]
+---
+
+# Clash Check On Submit
+
+## Outcome
+
+Every submission is compared with the official text and the other open submissions, and each finding shows the words that led to it.
+
+## Acceptance criteria
+
+- [ ] A submission returns at once, and its check runs in the background and finishes within 30 seconds for a 50-step SOP (5 pts) ^tsk-f61fd0
+- [ ] Each change is labelled addition, wording or contradiction, with the exact words quoted from each side (3 pts) ^tsk-813902
+- [ ] A finding whose quotes are not really in the text is thrown away and the check is retried (2 pts) ^tsk-357611
+- [ ] When the AI is unavailable the change says "not checked for clashes yet", the check is retried, and nothing is hidden or blocked (3 pts) ^tsk-fd6e81
+- [ ] Anyone involved can mark a finding "not a clash" with a reason, and it is recorded (2 pts) ^tsk-a7386c
+- [ ] Text inside a document cannot change what the mediator does, proven by hostile cases in the labelled set (3 pts) ^tsk-5b45b9
+
+## Approach
+
+One call to the model chosen in [[Clash Judgement Spike]], structured output, run from a Netlify background function. Drafts are never sent. See [[ADR-0008 The Mediator Runs After Submit And Only Advises]].
+
+## Dependencies
+
+- Blocked by: [[Clash Judgement Spike]]
+- Blocked by: [[Approval Rounds]]
+
+> [!warning] Risks
+> - Cost growth: each check records its token count, and the owner sees a monthly total.
+
+## Related
+
+- Theme: [[Catching Clashes]]
+- From: [[Contradiction Detection]]
+- Phase: 2, in [[ROADMAP]]
