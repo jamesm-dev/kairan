@@ -40,7 +40,7 @@
 			method="POST"
 			action="?/create"
 			use:enhance={submit}
-			class="grid gap-3 px-5 pb-5 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-6"
+			class="grid gap-4 px-5 pb-6 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-7"
 		>
 			<div>
 				<label class={label} for="new-dep-name">Name</label>

@@ -8,20 +8,20 @@
 // No overflow-hidden: a menu dropping from a row must not be cut off at the panel's edge.
 export const panel = 'rounded-2xl border border-line bg-panel';
 /** A panel with its own padding, for a page of a few short sections. */
-export const card = 'rounded-2xl border border-line bg-panel p-5 sm:p-6';
+export const card = 'rounded-2xl border border-line bg-panel p-6 sm:p-7';
 /** A panel's heading row: title and description on the left, an action on the right. */
 export const panelHead =
-	'flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6';
+	'flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pt-6 pb-5 sm:px-7';
 export const panelTitle = 'font-sans text-base font-semibold';
-export const panelText = 'text-sm text-mute';
+export const panelText = 'text-sm leading-relaxed text-mute';
 /** Padding for a panel's body. */
-export const panelBody = 'px-5 pb-5 sm:px-6';
+export const panelBody = 'px-5 pb-6 sm:px-7';
 /** A panel's last row: a hint on the left, the action on the right. */
 export const panelFoot =
-	'flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-soft px-5 py-3 sm:px-6';
+	'flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-soft px-5 py-4 sm:px-7';
 /** A list of rows inside a panel. */
 export const rows = 'divide-y divide-line border-t border-line';
-export const row = 'flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5 sm:px-6';
+export const row = 'flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-7';
 
 const field =
 	'block rounded-lg border border-edge bg-paper transition-colors duration-150 hover:border-mute';
@@ -29,7 +29,7 @@ const field =
 export const input = `${field} min-h-11 w-full px-3 text-[0.9375rem] sm:min-h-10`;
 /** A small list to choose from inside a row, as wide as its longest choice. */
 export const selectSm = `${field} min-h-9 px-2 text-sm`;
-export const label = 'mb-1.5 block text-sm font-medium';
+export const label = 'mb-2 block text-sm font-medium';
 
 // Each class list names every property once, so no two utilities fight over one.
 const action =

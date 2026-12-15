@@ -8,7 +8,9 @@
 		| 'sign-out'
 		| 'menu'
 		| 'chevron-left'
-		| 'chevron-right';
+		| 'chevron-right'
+		| 'plus'
+		| 'close';
 </script>
 
 <script lang="ts">
@@ -46,6 +48,10 @@
 		<path d="M15 8l4 4-4 4M19 12H9.5" />
 	{:else if name === 'menu'}
 		<path d="M4 6.5h16M4 12h16M4 17.5h16" />
+	{:else if name === 'plus'}
+		<path d="M12 5v14M5 12h14" />
+	{:else if name === 'close'}
+		<path d="M6 6l12 12M18 6L6 18" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}

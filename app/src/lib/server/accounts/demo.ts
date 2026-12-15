@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { splitBlocks } from '#lib/documents/markdown/index.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
 import { record } from '#lib/server/db/record.ts';
 import { account, document, section } from '#lib/server/db/schema.ts';
@@ -41,6 +42,8 @@ type DemoDocument = {
 	title: string;
 	heading: string;
 	steps: string[];
+	/** Markdown after the steps: links to other documents of the team, a callout. */
+	after?: string;
 	/** Department names; none = the whole team. */
 	departments: string[];
 	share?: { email: string; role: string };
@@ -78,6 +81,7 @@ const DEMO_DOCUMENTS: DemoDocument[] = [
 			'File the claim before the end of the month',
 			'Finance pays within ten working days'
 		],
+		after: 'Going away for work? Ask for the days first: see [[Holiday requests]].\n',
 		departments: ['HR', 'Sales']
 	},
 	{
@@ -96,6 +100,9 @@ const DEMO_DOCUMENTS: DemoDocument[] = [
 			'Above 5 percent: ask the sales lead first',
 			'Write the reason on the quote'
 		],
+		after:
+			'> [!WARNING]\n> Never promise a discount to a customer before it is approved.\n\n' +
+			'Start from the [[Price list]].\n',
 		departments: ['Sales'],
 		share: { email: 'editor@kairan.test', role: 'Viewer' }
 	},
@@ -149,10 +156,15 @@ async function makeDemoDocument(
 	now: Date
 ): Promise<boolean> {
 	if ((await db.$count(document, eq(document.id, spec.id))) > 0) return false;
-	const sections = [
-		{ kind: 'heading' as const, text: spec.heading },
-		...spec.steps.map((text) => ({ kind: 'step' as const, text }))
-	].map((s, position) => ({ ...s, position, id: randomUUID() }));
+	const markdown =
+		`## ${spec.heading}\n\n` +
+		spec.steps.map((text, i) => `${i + 1}. ${text}\n`).join('') +
+		(spec.after ? `\n${spec.after}` : '');
+	const sections = splitBlocks(markdown).map((s, position) => ({
+		...s,
+		position,
+		id: randomUUID()
+	}));
 	await record(
 		db,
 		[

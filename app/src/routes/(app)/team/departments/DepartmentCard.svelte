@@ -76,12 +76,12 @@
 	</div>
 
 	<div class="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
-		<div class="space-y-3 px-5 py-4 sm:px-6">
+		<div class="space-y-4 px-5 py-6 sm:px-7">
 			<h3 class={sectionTitle}>Members</h3>
 			{#if department.memberIds.length === 0}
 				<p class="text-sm text-mute">Nobody yet.</p>
 			{:else}
-				<ul role="list" class="space-y-1">
+				<ul role="list" class="space-y-2">
 					{#each department.memberIds as accountId (accountId)}
 						<li class="flex items-center gap-3">
 							<Avatar name={emailOf(accountId)} size="sm" />
@@ -125,14 +125,14 @@
 			{@render note(`members:${department.id}`)}
 		</div>
 
-		<div class="space-y-3 border-t border-line px-5 py-4 sm:px-6 md:border-t-0">
+		<div class="space-y-4 border-t border-line px-5 py-6 sm:px-7 md:border-t-0">
 			<h3 class={sectionTitle}>Documents</h3>
 			{#if department.documents.length === 0}
 				<p class="text-sm text-mute">
 					None placed here. Place a document from the document itself.
 				</p>
 			{:else}
-				<ul role="list" class="space-y-1">
+				<ul role="list" class="space-y-2">
 					{#each department.documents as doc (doc.id)}
 						<li>
 							<a
@@ -152,7 +152,7 @@
 		method="POST"
 		action="?/update"
 		use:enhance={submit}
-		class="grid gap-3 border-t border-line px-5 py-4 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-6"
+		class="grid gap-4 border-t border-line px-5 py-6 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-7"
 	>
 		<input type="hidden" name="department" value={department.id} />
 		<div>

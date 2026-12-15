@@ -165,6 +165,121 @@
 }
 
 /*
+ * Panels over the page, opened by a button's `popovertarget`, so they open, close on Escape and on a
+ * click outside, without script. Both slide in and out: `.drawer` from the right edge, `.sheet` up from
+ * the bottom on a phone and into the middle from `sm` up.
+ */
+@layer components {
+	.drawer,
+	.sheet {
+		margin: 0;
+		border: 0;
+		padding: 0;
+		max-width: none;
+		max-height: none;
+		flex-direction: column;
+		overflow: hidden;
+		background: var(--color-panel);
+		color: var(--color-ink);
+		transition:
+			translate 0.3s var(--ease-smooth),
+			opacity 0.3s var(--ease-smooth),
+			display 0.3s allow-discrete,
+			overlay 0.3s allow-discrete;
+	}
+	.drawer:popover-open,
+	.sheet:popover-open {
+		display: flex;
+	}
+	.drawer::backdrop,
+	.sheet::backdrop {
+		background: rgb(0 0 0 / 0);
+		transition:
+			background-color 0.3s var(--ease-smooth),
+			display 0.3s allow-discrete,
+			overlay 0.3s allow-discrete;
+	}
+	.drawer:popover-open::backdrop,
+	.sheet:popover-open::backdrop {
+		background: rgb(0 0 0 / 0.45);
+	}
+	@starting-style {
+		.drawer:popover-open::backdrop,
+		.sheet:popover-open::backdrop {
+			background: rgb(0 0 0 / 0);
+		}
+	}
+
+	.drawer {
+		inset: 0 0 0 auto;
+		height: 100dvh;
+		width: min(26rem, 100vw);
+		border-left: 1px solid var(--color-line);
+		translate: 100% 0;
+	}
+	.drawer:popover-open {
+		translate: 0 0;
+	}
+	@starting-style {
+		.drawer:popover-open {
+			translate: 100% 0;
+		}
+	}
+
+	.sheet {
+		inset: auto 0 0 0;
+		width: 100%;
+		max-height: 88dvh;
+		border-top: 1px solid var(--color-line);
+		border-radius: 1rem 1rem 0 0;
+		padding-bottom: env(safe-area-inset-bottom);
+		translate: 0 100%;
+	}
+	.sheet:popover-open {
+		translate: 0 0;
+	}
+	@starting-style {
+		.sheet:popover-open {
+			translate: 0 100%;
+		}
+	}
+	@media (min-width: 40rem) {
+		.sheet {
+			inset: 0;
+			margin: auto;
+			width: min(36rem, calc(100vw - 2rem));
+			height: fit-content;
+			max-height: 80dvh;
+			border: 1px solid var(--color-line);
+			border-radius: 1rem;
+			padding-bottom: 0;
+			box-shadow: var(--shadow-pop);
+			translate: 0 1.5rem;
+			opacity: 0;
+		}
+		.sheet:popover-open {
+			translate: 0 0;
+			opacity: 1;
+		}
+		@starting-style {
+			.sheet:popover-open {
+				translate: 0 1.5rem;
+				opacity: 0;
+			}
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.drawer,
+		.sheet,
+		.drawer::backdrop,
+		.sheet::backdrop {
+			transition: none;
+		}
+	}
+}
+
+/*
  * Moving between pages: the sidebar (and the phone's top bar) stay still while the page fades out and
  * the next one fades in, a little lower than it ends. Each name is used by one element on a page.
  */

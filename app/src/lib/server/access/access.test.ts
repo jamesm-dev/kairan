@@ -422,6 +422,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 		try {
 			await seedDemo(own.db, T0);
 			expect((await readExample(own.db))?.id).toBe(DEMO_DOCUMENT_ID);
+			expect((await readExample(own.db))?.html).toContain('<h2>Before the first day</h2>');
 			const t = await createAccount(
 				own.db,
 				{

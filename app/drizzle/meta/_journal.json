@@ -36,6 +36,13 @@
       "when": 1797338155135,
       "tag": "0004_document_access",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797343153808,
+      "tag": "0005_markdown_documents",
+      "breakpoints": true
     }
   ]
 }

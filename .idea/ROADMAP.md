@@ -84,8 +84,11 @@ deadlines close, and any line can say why it says that.
 >   [[ADR-0012 Team Department And Document Access]].
 > - Markdown documents with links, and [[Downloads And Obsidian Vaults]]: 4 more tasks in SOP Editor
 >   With Drafts and 8 in the new epic, 35 points. See [[ADR-0014 Documents Are Markdown Files]].
+> - Kairan's house style for every document, with a switch to plain Markdown, and the same choice
+>   on HTML and PDF downloads: 1 more task in SOP Editor With Drafts and 1 in Downloads And Obsidian
+>   Vaults, 4 points. See [[ADR-0015 One House Style For Documents]].
 >
-> Phase 1 went from 73 points to 147. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 151. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

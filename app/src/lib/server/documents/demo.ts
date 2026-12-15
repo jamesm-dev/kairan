@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fromSections, splitBlocks } from '#lib/documents/markdown/index.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
@@ -50,7 +51,15 @@ const SECTIONS: { kind: 'heading' | 'step'; text: string; reason?: string }[] = 
 /** Adds the example SOP, with its record, unless it is already there. Returns whether it did. */
 export async function seedDemo(db: Db, now: Date): Promise<boolean> {
 	if ((await db.$count(document)) > 0) return false;
-	const steps = SECTIONS.map((s, position) => ({ ...s, position, id: randomUUID() }));
+	// The example as Markdown, cut into blocks: one block for each heading and each step, in this order.
+	const blocks = splitBlocks(fromSections(SECTIONS));
+	const steps = SECTIONS.map((s, position) => ({
+		reason: s.reason,
+		position,
+		id: randomUUID(),
+		kind: blocks[position]!.kind,
+		text: blocks[position]!.text
+	}));
 	const actorLabel = 'Kairan example';
 	await record(
 		db,

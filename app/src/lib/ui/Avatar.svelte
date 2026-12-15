@@ -18,7 +18,7 @@
 	/**
 	 * A small badge for whoever can see something: round with initials for a person, square for a
 	 * department, square with the people icon for the whole team. Decoration: the name is said beside it,
-	 * or in the label of what holds it. `stacked` gives it a ring the colour of the page, to sit over the
+	 * or in the label of what holds it (and, in the document bar, on a hover card). `stacked` gives it a ring the colour of the page, to sit over the
 	 * one before it.
 	 */
 	let {
@@ -43,7 +43,6 @@
 
 <span
 	aria-hidden="true"
-	title={name}
 	class="inline-flex flex-none items-center justify-center font-semibold tracking-wide select-none {sizes[
 		size
 	]} {kinds[kind]} {stacked ? 'ring-2 ring-paper' : ''}"

@@ -25,12 +25,23 @@ export const document = kairan.table(
 		title: text('title').notNull(),
 		// The team the document belongs to. Null for the public example, which belongs to no team.
 		organizationId: uuid('organization_id').references(() => organization.id),
-		createdAt: instant('created_at').notNull()
+		createdAt: instant('created_at').notNull(),
+		// Goes up by one each time a submitted draft changes the text (ADR-0014).
+		version: integer('version').notNull().default(1)
 	},
-	(t) => [index('document_organization').on(t.organizationId)]
+	(t) => [
+		index('document_organization').on(t.organizationId),
+		// Two documents of a team never share a title, whatever the case.
+		uniqueIndex('document_team_title')
+			.on(t.organizationId, sql`lower(${t.title})`)
+			.where(sql`${t.organizationId} is not null`)
+	]
 );
 
-/** One step or one heading of a document: the small thing a decision attaches to (ADR-0004). */
+/**
+ * One top-level Markdown block of a document: a heading, a step (a list item), a paragraph...: the small
+ * thing a decision attaches to (ADR-0004). `text` is the block's exact Markdown (ADR-0014).
+ */
 export const section = kairan.table(
 	'section',
 	{
@@ -39,12 +50,17 @@ export const section = kairan.table(
 			.notNull()
 			.references(() => document.id),
 		position: integer('position').notNull(),
-		kind: text('kind', { enum: ['heading', 'step'] }).notNull(),
+		kind: text('kind', {
+			enum: ['heading', 'step', 'paragraph', 'code', 'quote', 'callout', 'table', 'rule']
+		}).notNull(),
 		text: text('text').notNull()
 	},
 	(t) => [
 		index('section_document_position').on(t.documentId, t.position),
-		check('section_kind', sql`${t.kind} in ('heading', 'step')`)
+		check(
+			'section_kind',
+			sql`${t.kind} in ('heading', 'step', 'paragraph', 'code', 'quote', 'callout', 'table', 'rule')`
+		)
 	]
 );
 
@@ -314,4 +330,21 @@ export const documentShare = kairan.table(
 		primaryKey({ columns: [t.documentId, t.accountId] }),
 		index('document_share_account').on(t.accountId)
 	]
+);
+
+/** One person's private draft of one document: the whole Markdown, and the version it started from. */
+export const draft = kairan.table(
+	'draft',
+	{
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		baseVersion: integer('base_version').notNull(),
+		text: text('text').notNull(),
+		savedAt: instant('saved_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.documentId, t.accountId] })]
 );

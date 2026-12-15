@@ -1,13 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { groupSections } from '#lib/documents/groups.ts';
-	import type { DocumentView } from '#lib/server/documents/read.ts';
+	import type { ShownDocument } from '#lib/server/access/index.ts';
+	import LookSwitch from '#lib/ui/LookSwitch.svelte';
+	import MarkdownBody from '#lib/ui/MarkdownBody.svelte';
 
-	/** The document's title, counts and steps. */
-	let { doc }: { doc: DocumentView } = $props();
-
-	const groups = $derived(groupSections(doc.sections));
-	const stepCount = $derived(doc.sections.filter((s) => s.kind === 'step').length);
+	/** The document's title, counts and text (already made safe by the server's render()). */
+	let { doc }: { doc: ShownDocument } = $props();
 
 	// The server does not know the reader's time zone, so it writes the date in UTC. The browser then
 	// corrects it, which can move it by a day.
@@ -19,36 +17,22 @@
 
 <div>
 	<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">{doc.title}</h1>
-	<p class="mt-4 text-mute">
-		{plural(stepCount, 'step', 'steps')}.
-		{plural(doc.record.entries, 'entry', 'entries')} in the record{#if doc.record.lastAt}, the last
-			on <time datetime={doc.record.lastAt.toISOString()}>
-				{day.format(doc.record.lastAt)}
-			</time>{/if}.
-	</p>
+	<div class="mt-3 flex flex-wrap items-center justify-between gap-x-6">
+		<p class="py-2 text-mute">
+			{plural(doc.steps, 'step', 'steps')}.
+			{plural(doc.record.entries, 'entry', 'entries')} in the record{#if doc.record.lastAt}, the
+				last on <time datetime={doc.record.lastAt.toISOString()}>
+					{day.format(doc.record.lastAt)}
+				</time>{/if}.
+		</p>
+		<LookSwitch />
+	</div>
 
-	{#each groups as group (group.heading?.id ?? 'top')}
-		<section class="mt-10">
-			{#if group.heading}<h2 class="mb-3 text-[1.375rem]">{group.heading.text}</h2>{/if}
-			{#if group.steps.length > 0}
-				<!-- Safari stops calling it a list once the markers are hidden, unless told. -->
-				<ol role="list" start={group.firstNumber} class="border-t border-line">
-					{#each group.steps as step, i (step.id)}
-						<li
-							class="grid grid-cols-[2rem_1fr] items-baseline gap-3.5 border-b border-line py-3.5"
-						>
-							<span
-								class="rounded-lg bg-mint text-center font-display text-[0.9375rem]/7 font-bold text-black tabular-nums"
-							>
-								{group.firstNumber + i}
-							</span>
-							<span>{step.text}</span>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-		</section>
-	{:else}
-		<p class="mt-10">This document has no steps yet.</p>
-	{/each}
+	<div class="mt-8">
+		{#if doc.markdown.trim() === ''}
+			<p>This document has no text yet.</p>
+		{:else}
+			<MarkdownBody html={doc.html} />
+		{/if}
+	</div>
 </div>

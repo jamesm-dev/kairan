@@ -27,6 +27,7 @@ A person creates a document in Markdown, edits it privately, and submits the res
 - [ ] Typing `[[` suggests the team's documents the person can read, and a link opens its document; a link to one they cannot read shows as plain text (3 pts) ^tsk-c70d31
 - [ ] Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display (3 pts) ^tsk-ec0c00
 - [ ] The editor works with a keyboard alone and at phone width (3 pts) ^tsk-e4b98c
+- [ ] Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a "Kairan style" switch shows it as plain Markdown instead, and the choice is kept (2 pts) ^tsk-b3a525
 
 ## Approach
 
@@ -43,5 +44,5 @@ Each section is one top-level Markdown block, and a draft is the whole document'
 
 - Theme: [[Agreeing On Changes]]
 - From: [[Private Drafts And Explicit Submit]] · [[Markdown As The Backbone]] · [[Linked Documents]]
-- Decision: [[ADR-0014 Documents Are Markdown Files]]
+- Decision: [[ADR-0014 Documents Are Markdown Files]] · [[ADR-0015 One House Style For Documents]]
 - Phase: 1, in [[ROADMAP]]

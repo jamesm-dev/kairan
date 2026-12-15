@@ -22,6 +22,7 @@ or the whole team as a zip that opens as an Obsidian vault whose graph shows how
 - [ ] Titles are unique within a team, ignoring case, so links and file names never collide (1 pt) ^tsk-6f5026
 - [ ] Any document downloads as a self-contained, styled HTML page (2 pts) ^tsk-190dee
 - [ ] Any document downloads as a PDF, built on the server without a browser (3 pts) ^tsk-ce66e5
+- [ ] Downloading as HTML or PDF always asks whether to keep Kairan's style or give the Markdown as written, in a plain look (2 pts) ^tsk-532b65
 - [ ] Any document downloads as a Word file (3 pts) ^tsk-cae17b
 - [ ] A person downloads a department, or the whole team, as a zip of folders that opens as an Obsidian vault, holding only the documents they can read (5 pts) ^tsk-873a32
 - [ ] Renaming a document keeps every link to it working: links are tracked by document, and pages and downloads write the current title (3 pts) ^tsk-e13324
@@ -30,7 +31,7 @@ or the whole team as a zip that opens as an Obsidian vault whose graph shows how
 ## Approach
 
 One Markdown parser, shared with the page and the editor's preview, feeds every format. HTML reuses
-the page's renderer with the styles inlined; PDF and Word are built in a server function by
+the page's renderer with the styles of the look the person picked inlined; PDF and Word are built in a server function by
 JavaScript libraries, chosen and version-checked when built. The zip is assembled in memory. Rules in
 [[ADR-0014 Documents Are Markdown Files]]; who may read what, in
 [[ADR-0013 Roles Are Sets Of Permissions]].
@@ -49,5 +50,5 @@ JavaScript libraries, chosen and version-checked when built. The zip is assemble
 
 - Theme: [[Owning The Files]]
 - From: [[Downloads In Any Format]] · [[Linked Documents]]
-- Decision: [[ADR-0014 Documents Are Markdown Files]]
+- Decision: [[ADR-0014 Documents Are Markdown Files]] · [[ADR-0015 One House Style For Documents]]
 - Phase: 1, in [[ROADMAP]]
