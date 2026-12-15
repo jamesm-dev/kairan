@@ -1,0 +1,288 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+const PASSWORD = 'correct horse battery';
+const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
+
+// The three projects share one database and one address: every test makes its own email.
+const emailFor = (info: TestInfo) =>
+	`${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
+
+const next = (page: Page) => page.getByRole('button', { name: 'Continue', exact: true });
+
+async function enterEmail(page: Page, email: string) {
+	await page.goto('/signin');
+	await page.getByLabel('Email').fill(email);
+	await next(page).click();
+}
+
+/** From a new email to the signed-in dashboard, with the recovery codes it showed. */
+async function createAccount(page: Page, email: string, password = PASSWORD): Promise<string[]> {
+	await enterEmail(page, email);
+	await expect(page.getByText(`No account for ${email} yet.`)).toBeVisible();
+	await page.getByLabel('Password', { exact: true }).fill(password);
+	await page.getByLabel('Retype password').fill(password);
+	await page.getByRole('button', { name: 'Create account' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	const codes = await page.getByRole('listitem').allTextContents();
+	expect(codes).toHaveLength(10);
+	await page.getByRole('link', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	return codes.map((code) => code.trim());
+}
+
+async function signOut(page: Page) {
+	// On a phone the sidebar is a panel behind the Menu button.
+	const panel = page.locator('#app-sidebar');
+	const menu = page.getByRole('button', { name: 'Menu' });
+	// Wait for the app's frame: right after a move the old page can still be on screen, with no Menu
+	// button yet, and the check below would then skip opening a panel that arrives closed.
+	await expect(panel).toHaveCount(1);
+	// The button toggles: press it only for a panel that is not already open.
+	if ((await menu.isVisible()) && !(await panel.evaluate((el) => el.matches(':popover-open')))) {
+		await menu.click();
+	}
+	await expect(panel).toBeVisible();
+	await panel.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+}
+
+async function signIn(page: Page, email: string, password: string) {
+	await enterEmail(page, email);
+	await page.getByLabel('Password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('TSK-186C54 a new email creates an account, shows the codes once, and signs in again', async ({
+	page
+}, info) => {
+	const email = emailFor(info);
+	await enterEmail(page, email);
+	await expect(
+		page.getByText(`No account for ${email} yet. Choose a password to create one.`)
+	).toBeVisible();
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByLabel('Retype password').fill(`${PASSWORD}!`);
+	await page.getByRole('button', { name: 'Create account' }).click();
+	await expect(page.getByText('The two passwords are different.')).toBeVisible();
+	await expect(page.getByLabel('Retype password')).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.getByLabel('Email')).toHaveValue(email);
+
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByLabel('Retype password').fill(PASSWORD);
+	await page.getByRole('button', { name: 'Create account' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	await expect(page.getByText('This is the only time they are shown.')).toBeVisible();
+	await expect(page.getByRole('listitem')).toHaveCount(10);
+	await page.getByRole('link', { name: 'Continue' }).click();
+
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expect(page.getByText('Recovery codes left: 10 of 10')).toBeVisible();
+	await signOut(page);
+
+	await enterEmail(page, email);
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+});
+
+test('TSK-186C54 the demo note shows, and the demo account signs in', async ({ page }) => {
+	await page.goto('/signin');
+	await expect(page.getByText('Trying it out? Use the demo account')).toContainText(
+		`${DEMO.email} / ${DEMO.password}`
+	);
+	await signIn(page, DEMO.email, DEMO.password);
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page.getByText(`Signed in as ${DEMO.email}`)).toBeVisible();
+});
+
+test('TSK-186C54 a wrong password keeps the person on the password step', async ({ page }) => {
+	await signIn(page, DEMO.email, 'not-the-password');
+	await expect(page.getByText("That email and password don't match.")).toBeVisible();
+	await expect(page.getByLabel('Email')).toHaveValue(DEMO.email);
+	await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	await expect(page).toHaveURL(/\/signin/);
+});
+
+test('TSK-186C54 focus follows the person through the steps, and a wrong password only adds its message', async ({
+	page,
+	request,
+	baseURL
+}, info) => {
+	// An account made without the screens, in another cookie jar, so this page stays signed out.
+	const email = emailFor(info);
+	const made = await request.post('/signin?/create', {
+		form: { email, password: PASSWORD, confirm: PASSWORD },
+		headers: { origin: new URL(baseURL!).origin, accept: 'text/html' },
+		maxRedirects: 0
+	});
+	expect(made.status()).toBe(200);
+
+	await page.goto('/signin');
+	const emailBox = page.getByLabel('Email');
+	await expect(emailBox).toBeFocused();
+	await emailBox.fill(email);
+	await emailBox.press('Enter');
+	const password = page.getByLabel('Password', { exact: true });
+	await expect(password).toBeFocused();
+
+	// The form stays the same element: only the message arrives, and the box is emptied for a retry.
+	await page.locator('form[action="?/password"]').evaluate((f) => f.setAttribute('data-kept', ''));
+	await password.fill('not the password');
+	await password.press('Enter');
+	await expect(page.getByRole('alert')).toHaveText("That email and password don't match.");
+	await expect(page.locator('form[data-kept]')).toHaveCount(1);
+	await expect(password).toHaveValue('');
+	await expect(password).toBeFocused();
+
+	await page.getByRole('link', { name: 'Use a different email' }).click();
+	await expect(emailBox).toBeFocused();
+	await expect(emailBox).toHaveValue('');
+});
+
+test('TSK-186C54 the logo leads home: the dashboard when signed in, the landing page otherwise', async ({
+	page,
+	baseURL
+}) => {
+	const logo = page.getByRole('banner').getByRole('link', { name: 'Kairan' });
+	await page.goto('/signin');
+	await logo.click();
+	await expect(page).toHaveURL(/\/$/);
+
+	await page.request.post('/signin?/password', {
+		form: DEMO,
+		headers: { origin: new URL(baseURL!).origin, accept: 'text/html' },
+		maxRedirects: 0
+	});
+	await page.goto('/');
+	await logo.click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('TSK-186C54 the account page, signed out, leads to sign in and back again', async ({
+	page
+}) => {
+	await page.goto('/account');
+	await expect(page).toHaveURL('/signin?to=%2Faccount');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in or create an account');
+
+	await page.getByLabel('Email').fill('demo@kairan.test');
+	await page.getByRole('button', { name: 'Continue', exact: true }).click();
+	await page.getByLabel('Password', { exact: true }).fill('demo-password');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(/\/account$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+});
+
+test('TSK-186C54 a recovery code sets a new password, once', async ({ page }, info) => {
+	const email = emailFor(info);
+	const [code] = await createAccount(page, email);
+	await signOut(page);
+
+	await enterEmail(page, email);
+	await page.getByRole('button', { name: /Forgot your password/ }).click();
+	await expect(page.getByLabel('Recovery code')).toBeVisible();
+	const fresh = 'another long password';
+	await page.getByLabel('Recovery code').fill(code!);
+	await page.getByLabel('New password', { exact: true }).fill(fresh);
+	await page.getByLabel('Retype new password').fill(fresh);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page.getByText('Recovery codes left: 9 of 10')).toBeVisible();
+	await signOut(page);
+
+	// The old password is gone, and the code that replaced it is spent.
+	await signIn(page, email, PASSWORD);
+	await expect(page.getByText("That email and password don't match.")).toBeVisible();
+	await page.getByRole('button', { name: /Forgot your password/ }).click();
+	await page.getByLabel('Recovery code').fill(code!);
+	await page.getByLabel('New password', { exact: true }).fill('a third long password');
+	await page.getByLabel('Retype new password').fill('a third long password');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByText("That email and recovery code don't match.")).toBeVisible();
+	await expect(page).toHaveURL(/\/signin/);
+
+	await signIn(page, email, fresh);
+	await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test.describe('without JavaScript', () => {
+	test.use({ javaScriptEnabled: false });
+	test('TSK-186C54 an account can be created, signed in to, and recovered', async ({
+		page
+	}, info) => {
+		const email = emailFor(info);
+		const [code] = await createAccount(page, email);
+		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+		await signOut(page);
+		await signIn(page, email, PASSWORD);
+		await expect(page).toHaveURL(/\/dashboard$/);
+		await expect(page.getByRole('main')).toContainText(email);
+		await signOut(page);
+
+		await enterEmail(page, email);
+		await page.getByRole('button', { name: /Forgot your password/ }).click();
+		await page.getByLabel('Recovery code').fill(code!);
+		await page.getByLabel('New password', { exact: true }).fill('another long password');
+		await page.getByLabel('Retype new password').fill('another long password');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page).toHaveURL(/\/dashboard$/);
+		await expect(page.getByText('Recovery codes left: 9 of 10')).toBeVisible();
+	});
+});
+
+test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon', async ({
+	page
+}, info) => {
+	const check = async () => {
+		for (const name of ['Google', 'GitHub']) {
+			const button = page.getByRole('button', {
+				name: new RegExp(`Continue with ${name}.*coming soon`, 'i')
+			});
+			await expect(button).toBeVisible();
+			await expect(button).toBeDisabled();
+		}
+	};
+	await page.goto('/signin');
+	await check();
+	await enterEmail(page, DEMO.email);
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	await check();
+	await enterEmail(page, emailFor(info));
+	await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
+	await check();
+});
+
+test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({
+	page
+}, info) => {
+	const problems: string[] = [];
+	page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+	page.on('pageerror', (e) => problems.push(e.message));
+	const overflow = () =>
+		page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+
+	await page.goto('/signin');
+	await page.waitForLoadState('networkidle');
+	expect(await overflow()).toBe(0);
+	await createAccount(page, emailFor(info));
+	await page.waitForLoadState('networkidle');
+	expect(await overflow()).toBe(0);
+	expect(problems).toEqual([]);
+});
+
+test('TSK-186C54 signing out takes a POST, and a plain visit just goes home', async ({
+	page,
+	request
+}) => {
+	const response = await request.get('/signout', { maxRedirects: 0 });
+	expect(response.status()).toBe(303);
+	expect(response.headers().location).toMatch(/^\.?\/$/);
+	await page.goto('/signout');
+	await expect(page).toHaveURL(/\/$/);
+});

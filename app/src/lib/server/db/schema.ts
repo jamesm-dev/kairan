@@ -8,6 +8,7 @@ import {
 	pgSchema,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
 
@@ -77,3 +78,54 @@ export const jobRun = kairan.table(
 	},
 	(t) => [index('job_run_job_started').on(t.job, t.startedAt)]
 );
+
+// The tables below are written directly, not through `record()`: the event log is per document
+// (document_id NOT NULL), like `job_run`. Access to documents is recorded by TSK-C28F1A.
+
+/** A person. The email is stored trimmed and lowercased; it identifies an account and proves nothing. */
+export const account = kairan.table(
+	'account',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		email: text('email').notNull(),
+		passwordHash: text('password_hash').notNull(),
+		createdAt: instant('created_at').notNull()
+	},
+	(t) => [uniqueIndex('account_email').on(t.email)]
+);
+
+/** A signed-in browser. The id is the SHA-256 of the cookie's token: the token itself is never stored. */
+export const session = kairan.table(
+	'session',
+	{
+		id: text('id').primaryKey(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		createdAt: instant('created_at').notNull(),
+		expiresAt: instant('expires_at').notNull()
+	},
+	(t) => [index('session_account').on(t.accountId)]
+);
+
+/** A one-time code for a lost password. Only the SHA-256 of the normalised code is stored. */
+export const recoveryCode = kairan.table(
+	'recovery_code',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		codeHash: text('code_hash').notNull(),
+		usedAt: instant('used_at')
+	},
+	(t) => [index('recovery_code_account').on(t.accountId)]
+);
+
+/** Counts that slow down guessing. Keys are SHA-256 hashes, never an email or an address. */
+export const attemptCounter = kairan.table('attempt_counter', {
+	key: text('key').primaryKey(),
+	count: integer('count').notNull(),
+	windowStart: instant('window_start').notNull(),
+	lastAt: instant('last_at').notNull()
+});

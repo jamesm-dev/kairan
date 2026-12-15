@@ -66,6 +66,38 @@ void describe('the built site', () => {
 			assert.doesNotMatch(text, /node:sqlite|DatabaseSync|task_meta|phase_advance/);
 	});
 
+	void it('serves the sign-in page with the database away, and ships no demo account', async () => {
+		const page = await call('/signin');
+		assert.equal(page.status, 200);
+		assert.match(await page.text(), /Continue/);
+		const files = readdirSync('.netlify/v1', { recursive: true, encoding: 'utf8' })
+			.filter((name) => /\.m?js$/.test(name))
+			.map((name) => readFileSync(join('.netlify/v1', name), 'utf8'));
+		for (const text of files) assert.doesNotMatch(text, /demo-password|demo@kairan\.test/);
+	});
+
+	void it('keeps a session cookie when the database is away, and still signs out', async () => {
+		const cookie = { cookie: 'kairan_session=x', accept: 'text/html' };
+		const page = await handler(new Request('https://kairan.example/signin', { headers: cookie }), {
+			ip: '203.0.113.7'
+		});
+		assert.equal(page.status, 200);
+		assert.doesNotMatch(page.headers.get('set-cookie') ?? '', /kairan_session/);
+
+		const out = await handler(
+			new Request('https://kairan.example/signout', {
+				method: 'POST',
+				headers: { ...cookie, origin: 'https://kairan.example' }
+			}),
+			{ ip: '203.0.113.7' }
+		);
+		assert.equal(out.status, 303);
+		assert.match(out.headers.get('location') ?? '', /^\.?\/$/);
+		assert.match(out.headers.get('set-cookie') ?? '', /kairan_session=;|Max-Age=0|1970/i);
+		// Over https the built site marks its cookie Secure: never sent over plain http.
+		assert.match(out.headers.get('set-cookie') ?? '', /;\s*Secure/i);
+	});
+
 	void it('holds no local database it could fall back to', () => {
 		const files = readdirSync('.netlify/v1', { recursive: true, encoding: 'utf8' })
 			.filter((name) => /\.m?js$/.test(name))

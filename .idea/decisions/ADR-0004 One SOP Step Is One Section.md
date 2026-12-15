@@ -3,11 +3,15 @@ title: ADR-0004 One SOP Step Is One Section
 created: 2026-12-15
 updated: 2026-12-15
 tags: [adr, decision]
-status: accepted
+status: superseded
 decision: A section is one step or one heading
 supersedes:
-superseded_by:
+superseded_by: ADR-0014 Documents Are Markdown Files
 ---
+
+> [!warning] Superseded on 2026-12-15
+> Replaced by [[ADR-0014 Documents Are Markdown Files]]: a section is now one top-level Markdown
+> block, and an SOP step is a list item.
 
 # ADR-0004 One SOP Step Is One Section
 

@@ -46,3 +46,35 @@ export async function firstDocumentId(db: Db): Promise<string | null> {
 		.limit(1);
 	return row?.id ?? null;
 }
+
+export type DocumentListing = {
+	id: string;
+	title: string;
+	steps: number;
+	lastAt: Date | null;
+};
+
+/**
+ * Every document, oldest first, for the signed-in person's lists. Until per-document access exists
+ * (TSK-D158DB) every signed-in person sees every document: today that is only the example.
+ */
+export async function listDocuments(db: Db): Promise<DocumentListing[]> {
+	const documents = await db
+		.select({ id: document.id, title: document.title })
+		.from(document)
+		.orderBy(asc(document.createdAt), asc(document.id));
+	const steps = await db
+		.select({ documentId: section.documentId, steps: count() })
+		.from(section)
+		.where(eq(section.kind, 'step'))
+		.groupBy(section.documentId);
+	const entries = await db
+		.select({ documentId: event.documentId, lastAt: max(event.at) })
+		.from(event)
+		.groupBy(event.documentId);
+	return documents.map((d) => ({
+		...d,
+		steps: steps.find((s) => s.documentId === d.id)?.steps ?? 0,
+		lastAt: entries.find((e) => e.documentId === d.id)?.lastAt ?? null
+	}));
+}

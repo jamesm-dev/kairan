@@ -3,7 +3,7 @@ import { groupSections } from '#lib/documents/groups.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 import { DEMO_DOCUMENT_ID, seedDemo } from './demo.ts';
-import { firstDocumentId, readDocument } from './read.ts';
+import { firstDocumentId, listDocuments, readDocument } from './read.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
 
@@ -28,6 +28,12 @@ describe('TSK-2BBF09 reading a document', () => {
 		]);
 		// One entry for the document and one for each of its nine sections.
 		expect(doc?.record).toEqual({ entries: 10, lastAt: NOW });
+	});
+
+	it('lists the documents, oldest first, with their steps and last entry', async () => {
+		expect(await listDocuments(opened.db)).toEqual([
+			{ id: DEMO_DOCUMENT_ID, title: 'New hire onboarding', steps: 6, lastAt: NOW }
+		]);
 	});
 
 	it('answers null for an id that is unknown or is not an id', async () => {

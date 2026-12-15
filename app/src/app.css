@@ -74,3 +74,183 @@
 		outline-offset: 3px;
 	}
 }
+
+@theme {
+	/* Quick to start, soft to land: the one easing for the sidebar and the menu. */
+	--ease-smooth: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * The sidebar. One element: a panel that slides in from the left on a phone (a popover, so it opens,
+ * light-dismisses and closes on Escape without script), a sticky column from `md` up.
+ */
+@layer components {
+	.side {
+		position: fixed;
+		inset: 0 auto 0 0;
+		margin: 0;
+		height: 100dvh;
+		width: 18rem;
+		max-width: 85vw;
+		flex-direction: column;
+		overflow-y: auto;
+		border-right: 1px solid var(--color-line);
+		background: var(--color-paper);
+		color: var(--color-ink);
+		padding: 0.75rem;
+		translate: -100% 0;
+		opacity: 0;
+		transition:
+			translate 0.25s var(--ease-smooth),
+			opacity 0.25s var(--ease-smooth),
+			display 0.25s allow-discrete,
+			overlay 0.25s allow-discrete;
+	}
+	.side:popover-open {
+		display: flex;
+		translate: 0 0;
+		opacity: 1;
+	}
+	@starting-style {
+		.side:popover-open {
+			translate: -100% 0;
+			opacity: 0;
+		}
+	}
+	.side::backdrop {
+		background: rgb(0 0 0 / 0);
+		transition:
+			background-color 0.25s var(--ease-smooth),
+			display 0.25s allow-discrete,
+			overlay 0.25s allow-discrete;
+	}
+	.side:popover-open::backdrop {
+		background: rgb(0 0 0 / 0.45);
+	}
+	@starting-style {
+		.side:popover-open::backdrop {
+			background: rgb(0 0 0 / 0);
+		}
+	}
+
+	@media (min-width: 48rem) {
+		.side {
+			position: sticky;
+			inset: auto;
+			top: 0;
+			display: flex;
+			flex: none;
+			width: 16rem;
+			max-width: none;
+			overflow: visible;
+			translate: none;
+			opacity: 1;
+			transition: width 0.3s var(--ease-smooth);
+			/* Above the page: the page's view-transition name makes it a stacking context of its own,
+			   which would otherwise paint over the collapsed sidebar's name tips. */
+			z-index: 20;
+		}
+		.side[data-collapsed='true'] {
+			width: 4.5rem;
+		}
+	}
+}
+
+/*
+ * Moving between pages: the sidebar (and the phone's top bar) stay still while the page fades out and
+ * the next one fades in, a little lower than it ends. Each name is used by one element on a page.
+ */
+@layer components {
+	.vt-page {
+		view-transition-name: page;
+	}
+	.vt-bar {
+		view-transition-name: bar;
+	}
+	@media (min-width: 48rem) {
+		.vt-sidebar {
+			view-transition-name: sidebar;
+		}
+	}
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+@keyframes step-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+::view-transition-old(page) {
+	animation: page-out 0.15s ease-in both;
+}
+::view-transition-new(page) {
+	animation: page-in 0.25s ease-out both;
+}
+/* The sidebar is the same picture before and after, bar the highlight: let that cross-fade quickly. */
+::view-transition-group(sidebar),
+::view-transition-group(bar) {
+	animation-duration: 0.15s;
+}
+
+/*
+ * Not here, on purpose: `@view-transition { navigation: auto }`, which would fade full page loads
+ * (the landing page has no script). In WebKit it left pages frozen or loads never finishing, now and
+ * then, on the phone browser tests. Moves made by script still fade, through `onNavigate`.
+ */
+
+/* From one step of signing in to the next. */
+.step-in {
+	animation: step-in 0.25s var(--ease-smooth) both;
+}
+
+/* A message that something needs fixing: it fades in with a small sideways nudge, so a second wrong
+   password, with the same words as the first, still visibly arrives. */
+@keyframes problem-in {
+	0% {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	40% {
+		opacity: 1;
+		transform: translateX(-4px);
+	}
+	70% {
+		transform: translateX(3px);
+	}
+	100% {
+		transform: none;
+	}
+}
+.problem-in {
+	animation: problem-in 0.35s var(--ease-smooth) both;
+}
+
+/* A person who asked for less motion gets none of it. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after,
+	::backdrop {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

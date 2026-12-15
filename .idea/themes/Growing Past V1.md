@@ -20,10 +20,14 @@ What the spec names as later: ways to bring existing documents in, reach people 
 | [[Email Notifications]] | later | 4 / 2 / 4 | parked |
 | [[Custom Approval Rules]] | later | 3 / 4 / 3 | parked |
 | [[Real-Time Co-Editing]] | someday | 2 / 5 / 3 | parked |
-| [[Departments And Org-Wide Access]] | later | 3 / 4 / 3 | parked |
 | [[Compliance Exports And Erasure]] | later | 3 / 3 / 4 | parked |
 | [[More Document Types]] | later | 3 / 3 / 4 | parked |
 | [[Paid Plans]] | later | 4 / 3 / 2 | parked |
+
+> [!note] Moved out on 2026-12-15
+> [[Departments And Org-Wide Access]] left this theme for [[People And Agents]]: the owner brought
+> it into Phase 1 ([[ADR-0012 Team Department And Document Access]], now
+> [[ADR-0013 Roles Are Sets Of Permissions]]).
 
 ## Open questions
 

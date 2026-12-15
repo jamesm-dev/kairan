@@ -46,8 +46,8 @@ The second half of that number is a proposal; the spec gives the signal without 
 ## Scope — v1
 
 - [[Walking Skeleton]] and [[Clash Judgement Spike]]
-- [[Accounts And Document Access]], [[SOP Editor With Drafts]], [[Approval Rounds]],
-  [[Decision Record Beside The Document]]
+- [[Accounts And Document Access]], [[Departments And Document Sharing]], [[SOP Editor With Drafts]],
+  [[Downloads And Obsidian Vaults]], [[Approval Rounds]], [[Decision Record Beside The Document]]
 - [[Clash Check On Submit]], [[Settling A Clash]], [[Wording And Combined Versions]]
 - [[Agent Access]], [[Kairan Tools For Agents]]
 - [[Gated Documents And Overrides]], [[Reopening Approved Lines]], [[Freshness And Draft Warnings]]
@@ -62,9 +62,12 @@ The second half of that number is a proposal; the spec gives the signal without 
 | [[Paid Plans]] | Prices are open, and billing proves nothing about the mediator |
 | [[Real-Time Co-Editing]] | Works against private drafts and explicit submit |
 | [[Custom Approval Rules]] | One set of rules until real teams show where it fails |
-| [[Departments And Org-Wide Access]] | Per-person access is enough for a first team |
 | [[Compliance Exports And Erasure]] | The log is built for it now; the tools come later |
 | [[More Document Types]] | SOPs are enough to prove the mediator |
+
+Departments were on this list until 2026-12-15, when the owner brought them into v1:
+[[ADR-0012 Team Department And Document Access]], since replaced by
+[[ADR-0013 Roles Are Sets Of Permissions]].
 
 ## Stack
 
@@ -129,6 +132,15 @@ erDiagram
   ORGANIZATION ||--o{ MEMBERSHIP : has
   PERSON ||--o{ MEMBERSHIP : holds
   ORGANIZATION ||--o{ DOCUMENT : owns
+  ORGANIZATION ||--o{ ROLE : defines
+  ROLE ||--o{ ROLE_PERMISSION : grants
+  PERMISSION ||--o{ ROLE_PERMISSION : included
+  ROLE ||--o{ MEMBERSHIP : assigned
+  ORGANIZATION ||--o{ DEPARTMENT : groups
+  DEPARTMENT ||--o{ DEPARTMENT_MEMBER : has
+  MEMBERSHIP ||--o{ DEPARTMENT_MEMBER : joins
+  DEPARTMENT ||--o{ PLACEMENT : holds
+  DOCUMENT ||--o{ PLACEMENT : placed
   DOCUMENT ||--o{ ACCESS : grants
   PERSON ||--o{ ACCESS : receives
   DOCUMENT ||--o{ SECTION : contains
@@ -144,7 +156,16 @@ erDiagram
   PERSON ||--o{ AGENT_TOKEN : issues
 ```
 
-- A section is one step or heading, with text, position, last editor and last reviewed.
+- A permission is one row of a fixed list named `<area>:<action>`: for now `doc:read`, `doc:edit`,
+  `doc:approve`, `doc:delete`. A role is a team's named set of permissions; viewer, editor and
+  approver are built in, cannot be deleted, and only gain permissions. A membership, a department
+  (for every document placed in it) and an access row (a direct share of one document) each hold one
+  role. The organization records its owner. How they combine:
+  [[ADR-0013 Roles Are Sets Of Permissions]].
+- A section is one top-level Markdown block (a heading, paragraph, list item, table, code block,
+  quote or callout), with its Markdown, position, last editor and last reviewed. A document's `.md`
+  file is its sections in order; `[[links]]` between documents are tracked by document
+  ([[ADR-0014 Documents Are Markdown Files]]).
 - A submission is one change (edit, add, remove, move) with before, after, reason and via agent.
 - A response is agree, object or silent, with a reason when objecting.
 - A conflict is open, settled or unresolved, and holds any number of positions.
@@ -157,7 +178,7 @@ erDiagram
 | 1 | Hosting and database | Netlify and Supabase, free plans. Chosen by the owner | [[ADR-0001 Same Hosting As Payday]] |
 | 2 | Mediator AI | Claude on the owner's key. Chosen by the owner | [[ADR-0002 Claude As The V1 Mediator]] |
 | 3 | Sign-in | Password and invite links. Chosen by the owner | [[ADR-0003 Password Sign-In And Invite Links]] |
-| 4 | What a line is | One step is one section | [[ADR-0004 One SOP Step Is One Section]] |
+| 4 | What a line is | One step is one section. Superseded by 14 | [[ADR-0004 One SOP Step Is One Section]] |
 | 5 | The record | One log beside state tables | [[ADR-0005 One Event Log With Current-State Tables]] |
 | 6 | Gaps in the twelve rules | Ten answers | [[ADR-0006 Rules The Spec Leaves Open]] |
 | 7 | Deadlines | On schedule and on read | [[ADR-0007 Deadlines Close On Schedule And On Read]] |
@@ -165,6 +186,9 @@ erDiagram
 | 9 | Agent sign-in | Tokens first | [[ADR-0009 Personal Access Tokens For Agents]] |
 | 10 | Background jobs | A shared secret; strangers are refused | [[ADR-0010 Background Jobs Answer Only To Kairan]] |
 | 11 | Styling | Tailwind CSS 4 with the spec page's tokens only. Chosen by the owner | [[ADR-0011 Tailwind CSS For Styling]] |
+| 12 | Team and departments | Team roles, one role per department, direct shares; departments in v1. Chosen by the owner. Superseded by 13 | [[ADR-0012 Team Department And Document Access]] |
+| 13 | Roles and permissions | Roles are a team's named sets of permissions kept in tables; viewer, editor and approver built in, only ever growing; same three levels as 12. Chosen by the owner | [[ADR-0013 Roles Are Sets Of Permissions]] |
+| 14 | What a document is | Markdown, edited as text; a section is one Markdown block; downloads as `.md`, HTML, PDF, Word and Obsidian vaults. Chosen by the owner | [[ADR-0014 Documents Are Markdown Files]] |
 
 ## Open questions
 
@@ -186,8 +210,11 @@ erDiagram
 | [[Append-Only Event Log]] | [[Walking Skeleton]], [[Decision Record Beside The Document]], [[Safe To Rely On]] | 0, 1, 5 |
 | [[Contradiction Detection]] | [[Clash Judgement Spike]], [[Clash Check On Submit]] | 0, 2 |
 | [[Accounts And Invite Links]] | [[Accounts And Document Access]] | 1 |
-| [[Roles Per Document]] | [[Accounts And Document Access]], [[Gated Documents And Overrides]] | 1, 4 |
-| [[Private Drafts And Explicit Submit]] | [[SOP Editor With Drafts]] | 1 |
+| [[Roles Per Document]] | [[Accounts And Document Access]], [[Departments And Document Sharing]], [[Gated Documents And Overrides]] | 1, 4 |
+| [[Departments And Org-Wide Access]] | [[Departments And Document Sharing]] | 1 |
+| [[Private Drafts And Explicit Submit]], [[Markdown As The Backbone]] | [[SOP Editor With Drafts]] | 1 |
+| [[Linked Documents]] | [[SOP Editor With Drafts]], [[Downloads And Obsidian Vaults]] | 1 |
+| [[Downloads In Any Format]] | [[Downloads And Obsidian Vaults]] | 1 |
 | [[Batched Approval With Deadlines]], [[Silence Counts As Yes]], [[Majority Objection Sends It Back]] | [[Approval Rounds]] | 1 |
 | [[Per-Line Decision Record]] | [[Decision Record Beside The Document]] | 1 |
 | [[Relayed Negotiation]], [[Clashes Stay Visible]] | [[Settling A Clash]] | 2 |

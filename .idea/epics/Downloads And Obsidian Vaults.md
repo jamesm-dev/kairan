@@ -1,0 +1,53 @@
+---
+title: Downloads And Obsidian Vaults
+created: 2026-12-15
+updated: 2026-12-15
+tags: [epic, files]
+status: planned
+theme: Owning The Files
+phase: 1
+sources: [Downloads In Any Format, Linked Documents]
+---
+
+# Downloads And Obsidian Vaults
+
+## Outcome
+
+Anyone downloads a document they can read as Markdown, HTML, PDF or Word, and downloads a department
+or the whole team as a zip that opens as an Obsidian vault whose graph shows how the documents link.
+
+## Acceptance criteria
+
+- [ ] Any document downloads as its `.md` file: the official text, Obsidian frontmatter (title, departments, tags, updated, a link back), links written with current titles, and a file name every system accepts (3 pts) ^tsk-2cc8cc
+- [ ] Titles are unique within a team, ignoring case, so links and file names never collide (1 pt) ^tsk-6f5026
+- [ ] Any document downloads as a self-contained, styled HTML page (2 pts) ^tsk-190dee
+- [ ] Any document downloads as a PDF, built on the server without a browser (3 pts) ^tsk-ce66e5
+- [ ] Any document downloads as a Word file (3 pts) ^tsk-cae17b
+- [ ] A person downloads a department, or the whole team, as a zip of folders that opens as an Obsidian vault, holding only the documents they can read (5 pts) ^tsk-873a32
+- [ ] Renaming a document keeps every link to it working: links are tracked by document, and pages and downloads write the current title (3 pts) ^tsk-e13324
+- [ ] A test unpacks a downloaded vault and checks every link resolves to exactly one file, names are unique, and the frontmatter parses (2 pts) ^tsk-f4ed1c
+
+## Approach
+
+One Markdown parser, shared with the page and the editor's preview, feeds every format. HTML reuses
+the page's renderer with the styles inlined; PDF and Word are built in a server function by
+JavaScript libraries, chosen and version-checked when built. The zip is assembled in memory. Rules in
+[[ADR-0014 Documents Are Markdown Files]]; who may read what, in
+[[ADR-0013 Roles Are Sets Of Permissions]].
+
+## Dependencies
+
+- Blocked by: [[SOP Editor With Drafts]] (Markdown sections and links), [[Departments And Document Sharing]] (folders)
+
+> [!warning] Risks
+> - A download that skips the access check leaks documents. Downloads go through the same access
+>   function as pages, and the route-by-route test covers them.
+> - PDF and Word look cheap. Early sign: the demo SOP needs fixing by hand after download.
+> - A large team's zip outgrows a function's time or memory. Early sign: the 100-document test is slow.
+
+## Related
+
+- Theme: [[Owning The Files]]
+- From: [[Downloads In Any Format]] · [[Linked Documents]]
+- Decision: [[ADR-0014 Documents Are Markdown Files]]
+- Phase: 1, in [[ROADMAP]]

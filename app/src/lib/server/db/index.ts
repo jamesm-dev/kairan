@@ -19,6 +19,8 @@ async function open(url: string): Promise<Opened> {
 		const { openLocal } = await import('./local.ts');
 		const opened = await openLocal(url);
 		await seedDemo(opened.db, new Date());
+		const { seedDemoAccount } = await import('#lib/server/accounts/demo.ts');
+		await seedDemoAccount(opened.db, new Date());
 		return opened;
 	}
 	// Never repeat the value: it may hold a password.
