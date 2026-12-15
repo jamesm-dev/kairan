@@ -45,10 +45,11 @@ export const actions = {
 	create: async (event) => {
 		const actor = actorOf(event);
 		const data = await event.request.formData();
-		// "team" ignores any department ticked: the drawer shows them, but they do not apply.
-		const place: 'team' | 'departments' = text(data, 'place') === 'team' ? 'team' : 'departments';
-		const departments = place === 'team' ? [] : all(data, 'department');
-		// One select per person, named share:<their id>; an empty one shares nothing.
+		// No department ticked: open to the whole team (createDocument refuses it to a creator whose team
+		// role cannot edit).
+		const departments = all(data, 'department');
+		// One field per person shared with, named share:<their id>, holding the role; an empty one shares
+		// nothing.
 		const shares = [...data.entries()].flatMap(([name, value]) =>
 			name.startsWith('share:') && typeof value === 'string' && value
 				? [{ accountId: name.slice('share:'.length), roleId: value }]
@@ -63,14 +64,10 @@ export const actions = {
 			text: text(data, 'text'),
 			// The draft being created, so a refused page keeps saving into it.
 			draft: text(data, 'draft'),
-			place,
 			departments,
 			shares,
 			invites
 		};
-		if (place === 'departments' && departments.length === 0)
-			return fail(400, { problem: 'Pick at least one department, or the whole team.', ...typed });
-
 		const result = await createDocument(
 			await getDb(),
 			actor,
@@ -78,7 +75,8 @@ export const actions = {
 				title: typed.title,
 				text: typed.text,
 				departmentIds: departments,
-				shares: place === 'team' ? [] : shares,
+				// Open to the whole team, nobody is shared with: everyone reads it already.
+				shares: departments.length > 0 ? shares : [],
 				invites,
 				draftId: typed.draft || null
 			},
