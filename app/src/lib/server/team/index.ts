@@ -23,6 +23,7 @@ import {
 	invite,
 	inviteUse,
 	membership,
+	newDraft,
 	organization,
 	role,
 	rolePermission,
@@ -1048,6 +1049,15 @@ export async function removeMember(
 					and(
 						eq(departmentMember.accountId, person.accountId),
 						inArray(departmentMember.departmentId, mine)
+					)
+				);
+			// Their drafts of new documents in this team (ADR-0017): nothing of theirs waits for them.
+			await tx
+				.delete(newDraft)
+				.where(
+					and(
+						eq(newDraft.accountId, person.accountId),
+						eq(newDraft.organizationId, owner.organizationId)
 					)
 				);
 			// Their direct shares go in the same change: a share must never outlive the membership.

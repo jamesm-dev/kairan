@@ -367,3 +367,29 @@ export const draft = kairan.table(
 	},
 	(t) => [primaryKey({ columns: [t.documentId, t.accountId] })]
 );
+
+/**
+ * A private draft of a document not yet created (ADR-0017): what its author typed or imported, saved
+ * as they write, so they can leave and come back. Only its author ever sees it, and only while they are
+ * in its team; saving or discarding it writes no event. Creating the document deletes it in the same
+ * change.
+ */
+export const newDraft = kairan.table(
+	'new_draft',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		title: text('title').notNull(),
+		text: text('text').notNull(),
+		// What an import could not keep, in words, one per line. Null when it was typed.
+		notes: text('notes'),
+		createdAt: instant('created_at').notNull(),
+		savedAt: instant('saved_at').notNull()
+	},
+	(t) => [index('new_draft_author').on(t.accountId, t.organizationId, t.savedAt)]
+);

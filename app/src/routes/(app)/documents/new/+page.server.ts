@@ -2,13 +2,19 @@ import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
 import { createDocument, createPlaces, readableLinks } from '#lib/server/editor/index.ts';
+import { openNewDraft, saveNewDraft } from '#lib/server/editor/new-drafts.ts';
 import { actorOf, text } from '../../team/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.account) redirect(303, resolve('/signin'));
 	const db = await getDb();
+	// A draft to continue (ADR-0017): only the author's own. Anything else opens an empty page.
+	const asked = url.searchParams.get('draft');
+	const draft = asked ? await openNewDraft(db, locals.account.id, asked) : null;
 	return {
+		draft: draft && { ...draft, savedAt: draft.savedAt.toISOString() },
+		missing: asked !== null && draft === null,
 		places: await createPlaces(db, locals.account.id),
 		// What `[[links]]` in the preview resolve to: the same documents the saved page links to.
 		links: await readableLinks(db, locals.account.id)
@@ -20,6 +26,22 @@ const all = (data: FormData, name: string) =>
 	data.getAll(name).filter((value): value is string => typeof value === 'string');
 
 export const actions = {
+	/**
+	 * Saves what is typed so far as the author's draft (ADR-0017). Called by the page's script a moment
+	 * after each change and when the page is left; it never renders the page.
+	 */
+	save: async (event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const saved = await saveNewDraft(
+			await getDb(),
+			actor,
+			{ id: text(data, 'draft') || null, title: text(data, 'title'), text: text(data, 'text') },
+			new Date()
+		);
+		if (!saved.ok) return fail(400, { saveProblem: saved.problem });
+		return { saved: { id: saved.id, at: saved.savedAt.toISOString() } };
+	},
 	create: async (event) => {
 		const actor = actorOf(event);
 		const data = await event.request.formData();
@@ -39,6 +61,8 @@ export const actions = {
 		const typed = {
 			title: text(data, 'title'),
 			text: text(data, 'text'),
+			// The draft being created, so a refused page keeps saving into it.
+			draft: text(data, 'draft'),
 			place,
 			departments,
 			shares,
@@ -55,7 +79,8 @@ export const actions = {
 				text: typed.text,
 				departmentIds: departments,
 				shares: place === 'team' ? [] : shares,
-				invites
+				invites,
+				draftId: typed.draft || null
 			},
 			new Date()
 		);

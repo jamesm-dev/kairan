@@ -50,6 +50,13 @@
       "when": 1797350072533,
       "tag": "0006_personal_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797355662310,
+      "tag": "0007_new_drafts",
+      "breakpoints": true
     }
   ]
 }

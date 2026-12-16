@@ -45,6 +45,7 @@ import {
 	draft,
 	invite,
 	membership,
+	newDraft,
 	role,
 	rolePermission,
 	section
@@ -91,6 +92,8 @@ export type CreateInput = {
 	departmentIds: string[];
 	shares?: { accountId: string; roleId: string }[];
 	invites?: { email: string; roleId: string }[];
+	/** The author's draft of this new document (ADR-0017): removed in the same change. */
+	draftId?: string | null;
 };
 
 /** A personal invite link made with a document: its token is shown once, then only its hash is kept. */
@@ -157,7 +160,7 @@ class Stop extends Error {
 }
 
 /** Text a person typed, normalised, or the words that refuse it (too big, too many blocks). */
-function checkText(raw: unknown): { text: string } | Problem {
+export function checkText(raw: unknown): { text: string } | Problem {
 	if (typeof raw !== 'string') return problem('There is no text to save.');
 	const text = normalizeNewlines(raw);
 	if (encoder.encode(text).length > MAX_DOCUMENT_BYTES) return problem(TOO_BIG);
@@ -205,6 +208,17 @@ const draftOf = async (db: Db, documentId: string, accountId: string) =>
  * Where the actor may make a document, and whom they may give it to (ADR-0016). All empty when they are
  * in no team or hold doc:edit nowhere: then they see nobody.
  */
+/**
+ * The actor's membership when they may create documents somewhere in their team (the whole team, or
+ * a department they may place documents in), else null. Asked on every save of a new draft.
+ */
+export async function mayCreate(db: Db, actorId: string) {
+	const member = await memberOf(db, actorId);
+	if (!member) return null;
+	const places = await createPlaces(db, actorId);
+	return places.team || places.departments.length > 0 ? member : null;
+}
+
 export async function createPlaces(db: Db, actorId: string): Promise<CreatePlaces> {
 	const none: CreatePlaces = {
 		team: false,
@@ -492,6 +506,17 @@ export async function createDocument(
 					if (made.length === 0)
 						throw new Stop(problem(`${s.person.name} is no longer in your team.`));
 				}
+				// The draft it was written in, if any: only the author's own, in this team.
+				if (isId(input?.draftId))
+					await tx
+						.delete(newDraft)
+						.where(
+							and(
+								eq(newDraft.id, input.draftId),
+								eq(newDraft.accountId, actorId),
+								eq(newDraft.organizationId, member.organizationId)
+							)
+						);
 				if (invites.length > 0)
 					await tx.insert(invite).values(
 						invites.map((i) => ({

@@ -30,7 +30,7 @@ status: active
 | 0 | [[Clash Judgement Spike]] | 4 | 11 |
 | 1 | [[Accounts And Document Access]] | 11 | 33 |
 | 1 | [[Departments And Document Sharing]] | 15 | 36 |
-| 1 | [[SOP Editor With Drafts]] | 11 | 33 |
+| 1 | [[SOP Editor With Drafts]] | 14 | 43 |
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
 | 1 | [[Approval Rounds]] | 7 | 23 |
 | 1 | [[Decision Record Beside The Document]] | 4 | 13 |
@@ -102,6 +102,7 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0014 Documents Are Markdown Files]]
 - [[ADR-0015 One House Style For Documents]]
 - [[ADR-0016 Choosing Who Sees A New Document]]
+- [[ADR-0017 Importing Files Into New Drafts]]
 
 ## Sessions
 

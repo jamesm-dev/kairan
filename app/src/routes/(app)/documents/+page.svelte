@@ -1,18 +1,26 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import Day from '#lib/ui/Day.svelte';
 	import DocumentList from '#lib/ui/DocumentList.svelte';
 	import DownloadSheet from '#lib/ui/DownloadSheet.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { solidLg } from '#lib/ui/styles.ts';
+	import ImportSheet from '#lib/ui/ImportSheet.svelte';
+	import { problemBox, solidLg } from '#lib/ui/styles.ts';
 	import type { DocumentListing } from '#lib/server/documents/read.ts';
 	import type { PageProps } from './$types';
 
 	/**
 	 * Every document the person can read. The search narrows the list as it is typed; without script it
-	 * is a form whose answer comes back already narrowed. Each row can be downloaded.
+	 * is a form whose answer comes back already narrowed. Each row can be downloaded. Beside "New
+	 * document", a file can be imported as a draft (ADR-0017); the person's own drafts wait above the
+	 * list, to continue or discard.
 	 */
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+	const canCreate = $derived(data.canCreate);
+	const importProblem = $derived(form && 'importProblem' in form ? form.importProblem : null);
+	const draftProblem = $derived(form && 'draftProblem' in form ? form.draftProblem : null);
 	let query = $derived(data.query);
 	const words = $derived(query.trim().toLowerCase());
 	const shown = $derived(
@@ -25,6 +33,11 @@
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
 	const SHEET = 'download-sheet';
+	const IMPORT = 'import-sheet';
+	// Discarding deletes words someone typed: it asks first, once there is script to ask with.
+	const confirmDiscard = (title: string) => (e: SubmitEvent) => {
+		if (!confirm(`Discard “${title || 'Untitled'}”? Its text is deleted.`)) e.preventDefault();
+	};
 </script>
 
 <svelte:head>
@@ -35,12 +48,90 @@
 <div class="space-y-8">
 	<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
 		<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Documents</h1>
-		{#if data.places.team || data.places.departments.length > 0}
-			<a class={solidLg} href={resolve('/(app)/documents/new')}>
-				<Icon name="plus" />New document
-			</a>
+		{#if canCreate}
+			<div class="flex items-center gap-2">
+				<a class={solidLg} href={resolve('/(app)/documents/new')}>
+					<Icon name="plus" />New document
+				</a>
+				<span class="group relative inline-flex">
+					<button
+						type="button"
+						popovertarget={IMPORT}
+						class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-soft px-4 text-base font-semibold transition-colors duration-150 hover:bg-hi md:size-11 md:px-0 [&_svg]:size-5"
+					>
+						<Icon name="upload" /><span class="md:sr-only">Import</span>
+					</button>
+					<!-- What it does, from a laptop up; on a phone the button says it. -->
+					<span
+						aria-hidden="true"
+						class="pointer-events-none absolute top-full right-0 z-40 mt-2 w-max max-w-64 translate-y-1 rounded-lg bg-ink px-3 py-2 text-xs leading-relaxed text-paper opacity-0 shadow-pop transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 motion-reduce:transition-none max-md:hidden"
+					>
+						Import a file as a new draft
+					</span>
+				</span>
+			</div>
 		{/if}
 	</div>
+
+	{#if importProblem && !mounted}
+		<p role="alert" class={problemBox}>{importProblem}</p>
+	{/if}
+
+	{#if data.drafts.length > 0}
+		<section class="space-y-3" aria-labelledby="drafts-heading">
+			<h2 id="drafts-heading" class="font-sans text-base font-semibold">Your drafts</h2>
+			<p class="text-sm text-mute">Only you can see these until you create them.</p>
+			{#if draftProblem}
+				<p role="alert" class={problemBox}>{draftProblem}</p>
+			{/if}
+			<ul role="list" class="-mx-3 space-y-1 sm:-mx-4">
+				{#each data.drafts as draft (draft.id)}
+					<li
+						class="group flex items-center gap-1 rounded-2xl transition-colors duration-150 hover:bg-soft"
+					>
+						<!-- resolve() plus the draft's id -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a
+							class="flex min-w-0 flex-1 items-center gap-4 rounded-2xl py-3.5 pl-3 sm:pl-4"
+							href={`${resolve('/(app)/documents/new')}?draft=${draft.id}`}
+						>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<span
+								aria-hidden="true"
+								class="inline-flex size-11 flex-none items-center justify-center rounded-xl border-[1.5px] border-dashed border-line text-mute transition-colors duration-150 group-hover:border-mute [&_svg]:size-5"
+							>
+								<Icon name={draft.imported ? 'upload' : 'document'} />
+							</span>
+							<span class="min-w-0">
+								<span class="block truncate text-[1.0625rem] font-semibold">
+									{draft.title || 'Untitled'}
+								</span>
+								<span class="mt-0.5 block truncate text-sm text-mute">
+									{draft.imported ? 'Imported draft' : 'Draft'} · saved <Day at={draft.savedAt} />
+								</span>
+							</span>
+						</a>
+						<form
+							method="POST"
+							action="?/discard"
+							use:enhance
+							onsubmit={confirmDiscard(draft.title)}
+							class="mr-2 flex sm:mr-3"
+						>
+							<input type="hidden" name="draft" value={draft.id} />
+							<button
+								type="submit"
+								aria-label="Discard {draft.title || 'Untitled'}"
+								class="relative inline-flex size-10 flex-none items-center justify-center rounded-full text-mute transition-colors duration-150 before:absolute before:-inset-0.5 before:content-[''] hover:bg-panel hover:text-red [&_svg]:size-5"
+							>
+								<Icon name="close" />
+							</button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if data.documents.length > 0}
 		<form method="GET" role="search" class="relative" onsubmit={(e) => e.preventDefault()}>
@@ -73,3 +164,6 @@
 </div>
 
 <DownloadSheet id={SHEET} doc={chosen} />
+{#if canCreate}
+	<ImportSheet id={IMPORT} importing={data.importing} problem={importProblem ?? null} />
+{/if}

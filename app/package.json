@@ -40,6 +40,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "4.3.5",
 		"@types/node": "^24",
+		"@types/turndown": "5.0.6",
 		"drizzle-kit": "^0.31.11",
 		"drizzle-orm": "^0.45.4",
 		"eslint": "^10.15.0",
@@ -62,7 +63,12 @@
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.20.0",
 		"docx": "^9.16.2",
+		"jszip": "3.10.2",
+		"mammoth": "1.13.1",
 		"pdfmake": "^0.3.16",
+		"turndown": "7.2.5",
+		"turndown-plugin-gfm": "1.0.2",
+		"unpdf": "3.1.0",
 		"zod": "^4.6.7"
 	}
 }

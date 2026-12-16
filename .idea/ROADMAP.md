@@ -90,8 +90,10 @@ deadlines close, and any line can say why it says that.
 > - choosing who sees a new document while creating it (the team, several departments, people, and
 >   invites to outsiders): 5 more tasks in Departments And Document Sharing, 11 points. See
 >   [[ADR-0016 Choosing Who Sees A New Document]].
+> - importing files, and new documents that save themselves as drafts (2026-12-16): 3 more tasks in
+>   SOP Editor With Drafts, 10 points. See [[ADR-0017 Importing Files Into New Drafts]].
 >
-> Phase 1 went from 73 points to 162. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 172. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

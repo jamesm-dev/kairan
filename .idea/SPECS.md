@@ -191,6 +191,7 @@ erDiagram
 | 14 | What a document is | Markdown, edited as text; a section is one Markdown block; downloads as `.md`, HTML, PDF, Word and Obsidian vaults. Chosen by the owner | [[ADR-0014 Documents Are Markdown Files]] |
 | 15 | How a document looks | One house style matching the app; a reader's "Kairan style" switch shows plain Markdown; HTML and PDF downloads ask which; no author styling is ever applied; titles unique per team, accepting that a taken title is revealed. Chosen by the owner | [[ADR-0015 One House Style For Documents]] |
 | 16 | Who sees a new document | The creator picks the whole team or several of their departments, and shares with members as viewer or editor; the team owner also invites outsiders by a personal link to copy, shown once. Chosen by the owner | [[ADR-0016 Choosing Who Sees A New Document]] |
+| 17 | Importing files | Word, PDF, web pages, Markdown and text up to 5 MB, read into Markdown in the person's browser (Markdown and text on the server) as a private draft of a new document; new documents save themselves as drafts while written | [[ADR-0017 Importing Files Into New Drafts]] |
 
 ## Open questions
 

@@ -37,4 +37,5 @@ Bring documents in from Notion, Google Docs and Confluence, and write changes ba
 
 - Theme: [[Growing Past V1]]
 - See also: [[More Document Types]]
+- Partly answered: [[ADR-0017 Importing Files Into New Drafts]] imports a file once, one way
 - Session: [[2026-12-15 Brainstorm - Kairan From The Spec]]
