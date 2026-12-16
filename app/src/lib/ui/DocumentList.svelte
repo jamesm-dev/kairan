@@ -45,8 +45,8 @@
 					<span class="min-w-0">
 						<span class="block truncate text-[1.0625rem] font-semibold">{doc.title}</span>
 						<span class="mt-0.5 block truncate text-sm text-mute">
-							{plural(doc.steps, 'step', 'steps')}{#if doc.lastAt}
-								· updated <Day at={doc.lastAt} />{/if}
+							{plural(doc.steps, 'step', 'steps') +
+								(doc.lastAt ? ' · updated ' : '')}{#if doc.lastAt}<Day at={doc.lastAt} />{/if}
 						</span>
 					</span>
 				</a>

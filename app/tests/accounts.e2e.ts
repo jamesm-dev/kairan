@@ -91,7 +91,7 @@ test('TSK-186C54 a new email creates an account, shows the codes once, and signs
 	await page.getByRole('link', { name: 'Continue' }).click();
 
 	await expect(page).toHaveURL(/\/dashboard$/);
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expect(page.getByText(`Welcome back, ${email}`)).toBeVisible();
 	await expect(page.getByText('Recovery codes left: 10 of 10')).toBeVisible();
 	await signOut(page);
 
@@ -100,7 +100,7 @@ test('TSK-186C54 a new email creates an account, shows the codes once, and signs
 	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expect(page.getByText(`Welcome back, ${email}`)).toBeVisible();
 });
 
 test('TSK-186C54 the demo note shows, and the demo account signs in', async ({ page }) => {
@@ -114,7 +114,7 @@ test('TSK-186C54 the demo note shows, and the demo account signs in', async ({ p
 		await page.getByRole('button', { name: 'Sign in' }).click();
 	});
 	await expect(page).toHaveURL(/\/dashboard$/);
-	await expect(page.getByText(`Signed in as ${DEMO.email}`)).toBeVisible();
+	await expect(page.getByText(`Welcome back, ${DEMO.email}`)).toBeVisible();
 });
 
 test('TSK-186C54 a wrong password keeps the person on the password step', async ({ page }) => {
@@ -272,7 +272,7 @@ test.describe('without JavaScript', () => {
 	}, info) => {
 		const email = emailFor(info);
 		const [code] = await createAccount(page, email);
-		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+		await expect(page.getByText(`Welcome back, ${email}`)).toBeVisible();
 		await signOut(page);
 		await signIn(page, email, PASSWORD);
 		await expect(page).toHaveURL(/\/dashboard$/);

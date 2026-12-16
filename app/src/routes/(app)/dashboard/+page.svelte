@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import DocumentList from '#lib/ui/DocumentList.svelte';
-	import { button, panel, panelTitle, problemBox } from '#lib/ui/styles.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { ghostSm, panelTitle, solid } from '#lib/ui/styles.ts';
+	import TileRow from '#lib/ui/TileRow.svelte';
 	import type { PageProps } from './$types';
 
+	/** Home: the documents to open, then the account. Open space and soft tiles, like a document's page. */
 	let { data }: PageProps = $props();
-	const card = `${panel} p-5 sm:p-6`;
 </script>
 
 <svelte:head>
@@ -13,47 +16,39 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="space-y-6">
-	<div class="space-y-2">
+<div class="space-y-12">
+	<div>
 		<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Dashboard</h1>
-		<p class="text-mute">
-			Welcome back. Signed in as <b class="font-semibold text-ink">{data.account?.email}</b>
-		</p>
+		<p class="mt-3 text-mute">Welcome back, {data.account?.email}.</p>
 	</div>
 
 	{#if !data.member}
-		<section class="{card} space-y-3" aria-labelledby="start-heading">
-			<h2 id="start-heading" class={panelTitle}>You are not in a team yet</h2>
-			<p>Start your own team, or open the invite link someone sent you to join theirs.</p>
-			<p>
-				<a class={button} href={resolve('/(app)/start')}> Start your team </a>
-			</p>
+		<section class="space-y-4 rounded-2xl bg-soft p-6 sm:p-8" aria-labelledby="start-heading">
+			<div class="space-y-1.5">
+				<h2 id="start-heading" class={panelTitle}>You are not in a team yet</h2>
+				<p class="leading-relaxed text-mute">
+					Start your own team, or open the invite link someone sent you to join theirs.
+				</p>
+			</div>
+			<a class={solid} href={resolve('/(app)/start')}>Start your team</a>
 		</section>
 	{/if}
 
-	<div class="grid gap-6 lg:grid-cols-[3fr_2fr] lg:items-start">
-		<section class="{card} space-y-3" aria-labelledby="documents-heading">
+	<section class="space-y-3" aria-labelledby="documents-heading">
+		<div class="flex items-center justify-between gap-4">
 			<h2 id="documents-heading" class={panelTitle}>Documents</h2>
-			<DocumentList documents={data.documents} />
-			<p class="text-sm">
-				<a class="underline underline-offset-2" href={resolve('/(app)/documents')}>All documents</a>
-			</p>
-		</section>
+			<a class="{ghostSm} -mr-3 [&_svg]:size-4" href={resolve('/(app)/documents')}>
+				All documents <Icon name="chevron-right" />
+			</a>
+		</div>
+		<DocumentList documents={data.documents} />
+	</section>
 
-		<section class="{card} space-y-3" aria-labelledby="account-heading">
-			<h2 id="account-heading" class={panelTitle}>Account</h2>
-			<p>Recovery codes left: {data.codesLeft} of 10</p>
-			{#if data.codesLeft <= 2}
-				<p class={problemBox}>
-					You are running low on recovery codes. If you forget your password and have none left, you
-					will not be able to get back in.
-				</p>
-			{/if}
-			<p class="text-sm">
-				<a class="underline underline-offset-2" href={resolve('/(app)/account')}>
-					Open your account
-				</a>
-			</p>
-		</section>
-	</div>
+	<section class="space-y-3" aria-labelledby="account-heading">
+		<h2 id="account-heading" class={panelTitle}>Account</h2>
+		<CodesLeft left={data.codesLeft} />
+		<TileRow icon="person" title="Your account" href={resolve('/(app)/account')}>
+			Recovery codes left: {data.codesLeft} of 10
+		</TileRow>
+	</section>
 </div>
