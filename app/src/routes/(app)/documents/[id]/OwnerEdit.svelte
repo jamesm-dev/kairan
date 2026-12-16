@@ -1,30 +1,24 @@
-<script lang="ts" module>
-	export const OWNER_FORM = 'owner-edit';
-</script>
-
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { OwnerEditor } from '#lib/server/editor/owner.ts';
 	import EditorPane from '#lib/ui/EditorPane.svelte';
-	import { input, label, problemBox } from '#lib/ui/styles.ts';
+	import FloatingBar from '#lib/ui/FloatingBar.svelte';
+	import { buttonLg, ghostLg, input, label, problemBox, solidLg } from '#lib/ui/styles.ts';
 
 	/**
 	 * The team owner's editing in place (ADR-0018): the document's text as a box, where the text was.
-	 * Saving makes it official at once; the buttons are in the page's bar. `preview` and `saving` are
-	 * shared with it.
+	 * Saving makes it official at once. The buttons float at the bottom, as where a document is made.
 	 */
 	let {
 		id,
 		title,
 		editor,
 		refused,
-		draft,
-		preview = $bindable(false),
-		saving = $bindable(false)
+		draft
 	}: {
 		id: string;
 		title: string;
@@ -35,9 +29,12 @@
 			| undefined;
 		/** Whether they may also write a private draft here, and whether they have one. */
 		draft: 'none' | 'may' | 'has';
-		preview?: boolean;
-		saving?: boolean;
 	} = $props();
+
+	let preview = $state(false);
+	let saving = $state(false);
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
 
 	// Taken once, when editing starts. The page's data can load again while someone types (another form
 	// on it, a change by someone else): that must never replace their words, nor move the version they
@@ -97,30 +94,12 @@
 </p>
 
 <form
-	id={OWNER_FORM}
 	method="POST"
 	action="?edit&/edit"
 	use:enhance={submit}
 	bind:this={formEl}
 	class="mt-6 space-y-5"
 >
-	{#if refused}
-		<div role="alert" class="{problemBox} space-y-2">
-			<p>{refused.problem}</p>
-			{#if refused.movedOn}
-				<p>
-					<a
-						class="underline"
-						href={resolve('/(app)/documents/[id]', { id })}
-						target="_blank"
-						rel="noopener"
-					>
-						Read the current version first
-					</a>, then decide.
-				</p>
-			{/if}
-		</div>
-	{/if}
 	<input type="hidden" name="baseVersion" value={version} />
 	<div>
 		<label class={label} for="owner-reason">
@@ -137,4 +116,40 @@
 		/>
 	</div>
 	<EditorPane bind:value={text} bind:preview links={editor.links} self={id} single />
+	<FloatingBar>
+		{#snippet above()}
+			{#if refused}
+				<div role="alert" class="{problemBox} space-y-1">
+					<p>{refused.problem}</p>
+					{#if refused.movedOn}
+						<p>
+							<a
+								class="underline"
+								href={resolve('/(app)/documents/[id]', { id })}
+								target="_blank"
+								rel="noopener"
+							>
+								Read the current version first
+							</a>, then decide.
+						</p>
+					{/if}
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet left()}
+			{#if mounted}
+				<button type="button" class={buttonLg} onclick={() => (preview = !preview)}>
+					{preview ? 'Write' : 'Preview'}
+				</button>
+			{/if}
+			<!-- Only Save keeps the words, so it says when there are some to keep. -->
+			<span role="status" class="truncate text-sm text-mute">
+				{#if mounted && text !== opened}{saving ? 'Saving…' : 'Not saved yet'}{/if}
+			</span>
+		{/snippet}
+		{#snippet right()}
+			<a class={ghostLg} href={resolve('/(app)/documents/[id]', { id })}>Close</a>
+			<button type="submit" disabled={saving} class={solidLg}>Save</button>
+		{/snippet}
+	</FloatingBar>
 </form>

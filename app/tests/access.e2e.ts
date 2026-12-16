@@ -101,7 +101,12 @@ const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 	'/invite/[token]': 'a one-use invite link, not a document: its own tests (team.e2e.ts) cover it',
 	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
 };
-const DOCUMENT_ROUTES = ['/documents/[id]', '/documents/[id]/edit', '/documents/[id]/edit/review'];
+const DOCUMENT_ROUTES = [
+	'/documents/[id]',
+	'/documents/[id]/activity',
+	'/documents/[id]/edit',
+	'/documents/[id]/edit/review'
+];
 /** A file, not a page: walked on its own below, with the format it needs. */
 const DOWNLOAD_ROUTE = '/documents/[id]/download';
 const FORMATS = ['md', 'html', 'pdf', 'docx'];
@@ -126,6 +131,7 @@ async function sees(page: Page, path: string) {
 test('every route with a dynamic part is either a document route or has a reason to be left out', () => {
 	const routes = dynamicRoutes();
 	expect(routes).toContain('/documents/[id]');
+	expect(routes).toContain('/documents/[id]/activity');
 	expect(routes).toContain('/documents/[id]/edit');
 	expect(routes).toContain('/documents/[id]/edit/review');
 	expect(routes).toContain(DOWNLOAD_ROUTE);

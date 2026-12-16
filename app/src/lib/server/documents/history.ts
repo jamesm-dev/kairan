@@ -49,10 +49,11 @@ export type HistoryEntry = {
 };
 
 /**
+ * `title`: the document's, for a page that shows only its History.
  * `older`: where the next page starts, as a place in this document's own log (how many of its entries
  * come before), so the address says nothing about anything else in Kairan. Null on the last page.
  */
-export type DocumentHistory = { entries: HistoryEntry[]; older: number | null };
+export type DocumentHistory = { title: string; entries: HistoryEntry[]; older: number | null };
 
 /** Entries a page shows, steps and notes an entry shows. */
 export const HISTORY_PAGE = 20;
@@ -205,6 +206,13 @@ async function sourcesOfMoves(
 	return out;
 }
 
+/** The older page an "Older changes" link asks for: a place in the document's own log. Null for the newest. */
+export function olderFrom(url: URL): number | null {
+	const asked = url.searchParams.get('older');
+	const older = asked === null || asked === '' ? Number.NaN : Number(asked);
+	return Number.isSafeInteger(older) && older >= 0 ? older : null;
+}
+
 /**
  * The document's History, newest first, a page at a time: `older` is the `older` of the page before.
  * Null when the person cannot read the document, for every reason alike.
@@ -217,7 +225,11 @@ export async function documentHistory(
 ): Promise<DocumentHistory | null> {
 	if (!(await permissionsOn(db, viewerId, documentId)).has('doc:read')) return null;
 	const [doc] = await db
-		.select({ organizationId: document.organizationId, ownerId: organization.ownerAccountId })
+		.select({
+			title: document.title,
+			organizationId: document.organizationId,
+			ownerId: organization.ownerAccountId
+		})
 		.from(document)
 		.innerJoin(organization, eq(organization.id, document.organizationId))
 		.where(eq(document.id, documentId));
@@ -293,6 +305,29 @@ export async function documentHistory(
 		found.flatMap((g) => g.filter((r) => r.type === 'section.edited').map((r) => r.id))
 	);
 	for (const group of found) for (const row of group) row.quiet = quiet.has(row.id);
+
+	// Which of them the team owner made directly. Asked for, not looked for among the rows read: the mark
+	// is the first entry such an edit writes, so one that fills the page leaves it on an older page.
+	const marks = await db
+		.select({ at: event.at, actorLabel: event.actorLabel, reason: event.reason })
+		.from(event)
+		.where(
+			and(
+				ofDocument,
+				eq(event.type, OWNER_EDITED),
+				inArray(
+					event.at,
+					found.map((g) => g[0]!.at)
+				)
+			)
+		);
+	const asOwner = (row: Row) =>
+		marks.some(
+			(m) =>
+				m.at.getTime() === row.at.getTime() &&
+				m.actorLabel === row.actorLabel &&
+				m.reason === row.reason
+		);
 
 	// What each shown entry needs read: its first steps, its notes, its title, its moves' words.
 	const plan = found.map((newestFirst) => {
@@ -375,7 +410,7 @@ export async function documentHistory(
 			who: nameOf(first.actorLabel),
 			you: first.actorLabel === myLabel,
 			viaAgent: first.viaAgent,
-			asOwner: p.inOrder.some((r) => r.type === OWNER_EDITED),
+			asOwner: asOwner(first),
 			reason: first.reason,
 			title: titleOf(p.inOrder),
 			notes,
@@ -383,5 +418,5 @@ export async function documentHistory(
 			more: Math.max(0, p.changed - p.shownSteps.length)
 		};
 	});
-	return { entries, older: next };
+	return { title: doc.title, entries, older: next };
 }

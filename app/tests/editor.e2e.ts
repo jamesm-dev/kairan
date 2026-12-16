@@ -138,6 +138,8 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await page.getByLabel('Markdown', { exact: true }).fill('Kept text');
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page.getByRole('alert')).toContainText('There is already a document called');
+		// In the bar with the button just pressed, not under a long text where nobody looks.
+		await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
 		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue('Kept text');
 		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
 	});

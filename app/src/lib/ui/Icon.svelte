@@ -21,7 +21,8 @@
 		| 'download'
 		| 'upload'
 		| 'search'
-		| 'activity';
+		| 'activity'
+		| 'expand';
 </script>
 
 <script lang="ts">
@@ -96,6 +97,8 @@
 	{:else if name === 'activity'}
 		<rect x="3.5" y="4.5" width="17" height="15" rx="2" />
 		<path d="M14.5 4.5v15M17 8.5h1M17 11.5h1" />
+	{:else if name === 'expand'}
+		<path d="M14 4.5h5.5V10M19.5 4.5L13.5 10.5M10 19.5H4.5V14M4.5 19.5L10.5 13.5" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}

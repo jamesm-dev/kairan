@@ -66,7 +66,7 @@ const post = (page: Page, path: string, info = test.info()) =>
 	});
 
 test.describe('TSK-A65361 the team owner edits in place', () => {
-	test('Edit opens the text where it was, fits the screen, and Cancel goes back', async ({
+	test('Edit opens the text where it was, fits the screen, and Close goes back', async ({
 		page
 	}) => {
 		const problems: string[] = [];
@@ -85,6 +85,24 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await expect(box(page)).toHaveValue(/Give a tour of the office, and show where/);
 		await expect(save(page)).toBeVisible();
 
+		// The buttons float at the bottom of the screen, over the text, clear of the round one.
+		const screen = page.viewportSize()!.height;
+		const saving = (await save(page).boundingBox())!;
+		expect(saving.y).toBeGreaterThan(screen - 120);
+		expect(saving.y + saving.height).toBeLessThanOrEqual(screen);
+		const round = page.getByRole('button', { name: 'Activity', exact: true });
+		if (await round.isVisible()) {
+			const at = (await round.boundingBox())!;
+			expect(at.y + at.height).toBeLessThan(saving.y);
+		}
+		// Who can see it stays at the top, with the circle that opens the list, as on a new document.
+		await page.getByRole('button', { name: /^Who can see this: / }).click();
+		const drawer = page.locator('#reach-drawer');
+		await expect(drawer.getByRole('heading', { name: 'Who can see this' })).toBeVisible();
+		await drawer.getByRole('button', { name: 'Close' }).click();
+		await expect(drawer).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+
 		await page.getByRole('button', { name: 'Preview' }).click();
 		await expect(box(page)).toBeHidden();
 		await expect(
@@ -99,7 +117,7 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		expect(overflow).toBe(0);
 
 		// Nothing typed: nothing to ask about.
-		await page.getByRole('link', { name: 'Cancel' }).click();
+		await page.getByRole('link', { name: 'Close' }).click();
 		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}$`));
 		await expect(box(page)).toHaveCount(0);
 		expect(problems).toEqual([]);
@@ -115,11 +133,25 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await edit(page).click();
 		await expect(box(page)).toHaveValue(OFFICIAL);
 		await page.waitForLoadState('networkidle');
+		await expect(page.getByText('Not saved yet')).toHaveCount(0);
 		await box(page).fill(OFFICIAL.replace('Second step', 'Second step, checked twice'));
+		await expect(page.getByText('Not saved yet')).toBeVisible();
+
+		// Changing who can see it meanwhile leaves what is typed alone.
+		await page.getByRole('button', { name: /^Who can see this: / }).click();
+		const drawer = page.locator('#reach-drawer');
+		await drawer.getByRole('button', { name: 'Save departments' }).click();
+		await expect(drawer.getByText('Saved.')).toBeVisible();
+		await drawer.getByRole('button', { name: 'Close' }).click();
+		await page.getByRole('button', { name: 'Share', exact: true }).click();
+		await expect(page.locator('#share-sheet')).toBeVisible();
+		await page.keyboard.press('Escape');
+		expect(new URL(page.url()).search).toBe('?edit');
+		await expect(box(page)).toHaveValue(/checked twice/);
 
 		// Leaving with words typed asks first, and staying keeps them.
 		page.once('dialog', (dialog) => dialog.dismiss());
-		await page.getByRole('link', { name: 'Cancel' }).click();
+		await page.getByRole('link', { name: 'Close' }).click();
 		await expect(page).toHaveURL(new RegExp(`${path}\\?edit$`));
 		await expect(box(page)).toHaveValue(/checked twice/);
 
@@ -171,6 +203,7 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await box(page).fill(mine);
 		await save(page).click();
 		await expect(page.getByRole('alert')).toContainText('changed while you were editing');
+		await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
 		await expect(page.getByRole('link', { name: 'Read the current version first' })).toBeVisible();
 		await expect(box(page)).toHaveValue(mine);
 

@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* A class for every width the activity panel can be given: whole percent, half the page at most
+   (src/lib/activity.ts). */
+@source inline('[--activity-share:{1..50}]');
+
 /*
  * Kairan's look, from the product spec's page: black, white and one mint, in light and dark.
  * Tailwind's own palette is switched off, so these are the only colours a class can name.
@@ -164,6 +168,13 @@
 	}
 }
 
+/* The sidebar's width, as a length, so the activity panel moves along while the sidebar folds. */
+@property --side {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+
 /*
  * Panels over the page, opened by a button's `popovertarget`, so they open, close on Escape and on a
  * click outside, without script. Both slide in and out: `.drawer` from the right edge, `.sheet` up from
@@ -211,13 +222,27 @@
 	}
 
 	/* The activity panel beside a document (ADR-0018): a drawer on smaller screens; from xl up, while it
-	   is open, docked beside the text instead of over it. */
+	   is open, docked beside the text instead of over it. Its width is a share of the page beside the
+	   sidebar, 22rem at least and half that page at most. The page sets it aside as padding, so the two
+	   always agree: `100%` is the window's width, less any scrollbar, for both. */
+	.beside-activity {
+		--side: 16rem;
+		--activity-width: clamp(
+			22rem,
+			(100% - var(--side)) * var(--activity-share, 0) / 100,
+			(100% - var(--side)) / 2
+		);
+		transition: --side 0.3s var(--ease-smooth);
+	}
+	.side[data-collapsed='true'] ~ .beside-activity {
+		--side: 4.5rem;
+	}
 	@media (width >= 80rem) {
 		.activity[data-docked='true']:not(:popover-open) {
 			display: flex;
 			position: fixed;
 			z-index: 5;
-			width: 22rem;
+			width: var(--activity-width);
 			translate: 0 0;
 		}
 	}
@@ -285,7 +310,8 @@
 		.drawer,
 		.sheet,
 		.drawer::backdrop,
-		.sheet::backdrop {
+		.sheet::backdrop,
+		.beside-activity {
 			transition: none;
 		}
 	}

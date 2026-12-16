@@ -8,6 +8,7 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import EditorPane from '#lib/ui/EditorPane.svelte';
+	import FloatingBar from '#lib/ui/FloatingBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import ReachBadges from '#lib/ui/ReachBadges.svelte';
 	import { reachBadges } from '#lib/ui/reach-badges.ts';
@@ -444,19 +445,16 @@
 			<EditorPane bind:value={text} links={data.links} single bind:preview />
 		</div>
 
-		{#if refused?.problem}
-			<p role="alert" class="{problemBox} mt-6">{refused.problem}</p>
-		{/if}
-		{#if saveState === 'failed' && saveProblem}
-			<p role="alert" class="{problemBox} mt-6">{saveProblem}</p>
-		{/if}
-
-		<!-- Floats above the text while it scrolls; at the end it settles under the editor. It reaches past
-		     the editor by exactly its padding, so the buttons line up with the editor's edges. -->
-		<div
-			class="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 -mx-3 mt-8 flex items-center justify-between gap-3 rounded-2xl bg-panel/90 px-3 py-3 shadow-pop ring-1 ring-line backdrop-blur-md sm:-mx-5 sm:px-5 sm:py-4"
-		>
-			<div class="flex min-w-0 items-center gap-3">
+		<FloatingBar>
+			{#snippet above()}
+				{#if refused?.problem}
+					<p role="alert" class={problemBox}>{refused.problem}</p>
+				{/if}
+				{#if saveState === 'failed' && saveProblem}
+					<p role="alert" class={problemBox}>{saveProblem}</p>
+				{/if}
+			{/snippet}
+			{#snippet left()}
 				{#if mounted}
 					<button type="button" class={buttonLg} onclick={() => (preview = !preview)}>
 						{preview ? 'Write' : 'Preview'}
@@ -466,8 +464,8 @@
 				<span role="status" class="truncate text-sm text-mute">
 					{#if mounted}{saveStatus}{/if}
 				</span>
-			</div>
-			<div class="flex items-center gap-1.5">
+			{/snippet}
+			{#snippet right()}
 				<!-- Leaving keeps the draft: it waits under "Your drafts" on the documents page. -->
 				<a class={ghostLg} href={resolve('/(app)/documents')}>Close</a>
 				<!-- On a phone it reads "Create"; the full name stays for screen readers. One span, so the
@@ -476,8 +474,8 @@
 				<button type="submit" disabled={busy.pending} class={solidLg}>
 					<span>Create <span class="max-sm:sr-only">document</span></span>
 				</button>
-			</div>
-		</div>
+			{/snippet}
+		</FloatingBar>
 
 		<div popover id={DRAWER} class="drawer" aria-labelledby="place-heading">
 			<div class="flex flex-none items-center justify-between gap-4 border-b border-line px-6 py-4">

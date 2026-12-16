@@ -25,6 +25,7 @@ Beside every document a panel shows what is waiting, what clashes and what chang
 - [ ] The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, "Edited directly by the owner" when empty (5 pts) ^tsk-a65361
 - [ ] Waiting changes to a step the owner changed stay exactly as they were, marked "changed by the owner since" in Pending, and are never applied over the newer text: when their round closes they go back to their author (2 pts) ^tsk-f9c04f
 - [ ] Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route (2 pts) ^tsk-707a42
+- [ ] On a wide screen the panel's edge is dragged to widen it, from its usual width to half the page beside the sidebar, and the width is kept in that browser; while it is folded away, a round button at the bottom right brings it back; the same three lists also open as a page of their own, for the same people (2 pts) ^tsk-5e9d17
 - [ ] A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests (2 pts) ^tsk-d695cf
 
 ## Approach

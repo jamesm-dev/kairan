@@ -9,6 +9,7 @@ import { account, document } from '#lib/server/db/schema.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { seedDemo } from './demo.ts';
+import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { removeMember } from '#lib/server/team/index.ts';
 import { documentHistory, HISTORY_PAGE, STEP_CHARACTERS, STEPS_SHOWN } from './history.ts';
 
@@ -41,6 +42,7 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const owner = await idOf(DEMO_ACCOUNT.email);
 		const history = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!;
 		expect(history.older).toBeNull();
+		expect(history.title).toBe(ACTIVITY_DOCUMENT.title);
 		const told = history.entries.map((e) => [e.who, e.title]);
 		// The team owner sees emails, as on every page.
 		expect(told).toEqual([
@@ -280,6 +282,54 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 			// Without the caps this page took about 30 seconds on a laptop; with them about 0.2. The limit
 			// leaves room for GitHub's two-core machine, which has run such work up to 14 times slower.
 			expect(took).toBeLessThan(10_000);
+		} finally {
+			await own.close();
+		}
+	});
+
+	it('TSK-A65361 marks an owner edit as that on every page it fills', async () => {
+		const own = await openLocal('memory://');
+		try {
+			await seedDemo(own.db, NOW);
+			await seedDemoAccount(own.db, NOW);
+			const [owner] = await own.db
+				.select({ id: account.id })
+				.from(account)
+				.where(eq(account.email, DEMO_ACCOUNT.email));
+			const [holiday] = await own.db
+				.select({ organizationId: document.organizationId })
+				.from(document)
+				.where(eq(document.id, HOLIDAY));
+			// More entries than one page reads, after the mark an owner edit writes first.
+			const by = {
+				documentId: HOLIDAY,
+				organizationId: holiday!.organizationId!,
+				actorLabel: 'Member 1',
+				viaAgent: false,
+				at: new Date(NOW.getTime() + HOUR),
+				reason: 'Rewritten'
+			};
+			await record(
+				own.db,
+				[
+					{ ...by, type: OWNER_EDITED },
+					...Array.from({ length: 3_000 }, (_, k) => ({
+						...by,
+						sectionId: randomUUID(),
+						type: 'section.edited',
+						before: `${k}. Old`,
+						after: `${k}. New`
+					}))
+				],
+				() => Promise.resolve()
+			);
+			const first = (await documentHistory(own.db, owner!.id, HOLIDAY))!;
+			expect(first.entries[0]).toMatchObject({ reason: 'Rewritten', asOwner: true });
+			const second = (await documentHistory(own.db, owner!.id, HOLIDAY, { older: first.older }))!;
+			expect(second.entries.map((e) => [e.reason, e.asOwner])).toEqual([
+				['Rewritten', true],
+				[null, false]
+			]);
 		} finally {
 			await own.close();
 		}
