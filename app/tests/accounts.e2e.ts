@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
@@ -60,6 +60,31 @@ async function signOut(page: Page) {
 	await panel.getByRole('button', { name: 'Sign out' }).click();
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
+
+/**
+ * Posts straight to the sign-in page's `create` or `password` action, in that cookie jar, and answers
+ * the status: 200 for a new account, 303 for a sign-in, 400 for a refusal. Every email typed into the
+ * screens counts against one limit the whole run shares (LOOKUPS_PER_WINDOW), so tests whose subject
+ * is not the screens come in this way. A burst can still be told to wait a second: wait, then again.
+ */
+async function postSignin(
+	request: APIRequestContext,
+	action: 'create' | 'password',
+	form: Record<string, string>
+): Promise<number> {
+	const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:4173').origin;
+	for (let tries = 0; ; tries++) {
+		const response = await request.post(`/signin?/${action}`, {
+			form,
+			headers: { origin, accept: 'text/html' },
+			maxRedirects: 0
+		});
+		if (response.status() !== 429 || tries === 4) return response.status();
+		await new Promise((done) => setTimeout(done, 2000));
+	}
+}
+const newAccount = (request: APIRequestContext, email: string) =>
+	postSignin(request, 'create', { email, password: PASSWORD, confirm: PASSWORD });
 
 async function signIn(page: Page, email: string, password: string) {
 	await enterEmail(page, email);
@@ -320,12 +345,13 @@ test('TSK-E14BC4 the account page changes the password, and signs out every othe
 	browser
 }, info) => {
 	const email = emailFor(info);
-	await createAccount(page, email);
+	expect(await newAccount(page.request, email)).toBe(200);
 	const elsewhere = await browser.newContext({ ...info.project.use });
 	try {
 		const other = await elsewhere.newPage();
-		await untilNotSlowed(other, () => signIn(other, email, PASSWORD));
-		await expect(other).toHaveURL(/\/dashboard$/);
+		expect(await postSignin(other.request, 'password', { email, password: PASSWORD })).toBe(303);
+		await other.goto('/account');
+		await expect(other.getByRole('heading', { level: 1 })).toHaveText('Your account');
 
 		await page.goto('/account');
 		// A row like the others, whose button opens a sheet with the three fields.
@@ -365,21 +391,19 @@ test('TSK-E14BC4 the account page changes the password, and signs out every othe
 		await page.goto('/account');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 
-		await signOut(page);
-		await signIn(page, email, PASSWORD);
-		await expect(page.getByText("That email and password don't match.")).toBeVisible();
-		await untilNotSlowed(page, () => signIn(page, email, fresh));
-		await expect(page).toHaveURL(/\/dashboard$/);
+		// The old password opens nothing now; the new one does.
+		expect(await postSignin(other.request, 'password', { email, password: PASSWORD })).toBe(400);
+		expect(await postSignin(other.request, 'password', { email, password: fresh })).toBe(303);
 	} finally {
 		await elsewhere.close();
 	}
 });
 
-test('TSK-0055CE the danger zone deletes the account once the password is given, and frees the email', async ({
+test('TSK-0055CE the danger zone deletes the account once the password is given', async ({
 	page
 }, info) => {
 	const email = emailFor(info);
-	await createAccount(page, email);
+	expect(await newAccount(page.request, email)).toBe(200);
 	await page.goto('/account');
 	const danger = page.getByRole('region', { name: 'Danger zone' });
 	await expect(danger).toContainText('This cannot be undone.');
@@ -408,25 +432,23 @@ test('TSK-0055CE the danger zone deletes the account once the password is given,
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 	await page.goto('/account');
 	await expect(page).toHaveURL(/\/signin/);
-	// The email belongs to nobody now: it can start again, as a new person.
-	await enterEmail(page, email);
-	await expect(page.getByText(`No account for ${email} yet.`)).toBeVisible();
+	// Its email and password open nothing now. That the email can start again is in delete.test.ts.
+	expect(await postSignin(page.request, 'password', { email, password: PASSWORD })).toBe(400);
 });
 
 test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only an owner sees the key', async ({
 	page
 }) => {
-	await untilNotSlowed(page, () => signIn(page, DEMO.email, DEMO.password));
-	await expect(page).toHaveURL(/\/dashboard$/);
+	expect(await postSignin(page.request, 'password', DEMO)).toBe(303);
 	await page.goto('/account');
 	const danger = page.getByRole('region', { name: 'Danger zone' });
 	await expect(danger).toContainText('others are in it. Remove them on the Team page first');
 	await expect(danger.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toBeVisible();
 
-	await signOut(page);
-	await untilNotSlowed(page, () => signIn(page, 'viewer@kairan.test', DEMO.password));
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await page.context().clearCookies();
+	const viewer = { email: 'viewer@kairan.test', password: DEMO.password };
+	expect(await postSignin(page.request, 'password', viewer)).toBe(303);
 	await page.goto('/account');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toHaveCount(0);
@@ -443,7 +465,7 @@ test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude ke
 }, info) => {
 	// Made up, and built in parts so that no line looks like a real key.
 	const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
-	await createAccount(page, emailFor(info));
+	expect(await newAccount(page.request, emailFor(info))).toBe(200);
 	await page.goto('/account');
 	const section = page.getByRole('region', { name: 'Your team’s Claude key' });
 	await expect(section).toContainText('Nothing uses it yet.');
