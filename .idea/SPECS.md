@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [specs, project]
 status: active
 ---
@@ -192,6 +192,7 @@ erDiagram
 | 15 | How a document looks | One house style matching the app; a reader's "Kairan style" switch shows plain Markdown; HTML and PDF downloads ask which; no author styling is ever applied; titles unique per team, accepting that a taken title is revealed. Chosen by the owner | [[ADR-0015 One House Style For Documents]] |
 | 16 | Who sees a new document | The creator picks the whole team or several of their departments, and shares with members as viewer or editor; the team owner also invites outsiders by a personal link to copy, shown once. Chosen by the owner | [[ADR-0016 Choosing Who Sees A New Document]] |
 | 17 | Importing files | Word, PDF, web pages, Markdown and text up to 5 MB, read into Markdown in the person's browser (Markdown and text on the server) as a private draft of a new document; new documents save themselves as drafts while written | [[ADR-0017 Importing Files Into New Drafts]] |
+| 18 | Agreeing and history on a document | A panel beside each document: Pending, Conflicts, History, each change shown old against new down to the word; rounds (48 hours, silence agrees, more than half objecting sends it back) only where the team owner switches the gate on for a department or the whole team; the team owner edits directly, recorded, leaving waiting changes as they are; same-step clashes without AI until Phase 2. Chosen by the owner | [[ADR-0018 Activity Panel Approval Gate And Owner Edits]] |
 
 ## Open questions
 

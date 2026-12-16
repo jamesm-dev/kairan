@@ -126,7 +126,8 @@ test.describe('TSK-74B8E4 what is typed on a new document saves itself as a draf
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-		await expect(page.getByText('Lock up')).toBeVisible();
+		// Exactly: History beside the text also shows the step, as "3. Lock up".
+		await expect(page.getByText('Lock up', { exact: true })).toBeVisible();
 
 		await page.goto('/documents');
 		await expect(page.getByRole('main').getByRole('link', { name: title })).toBeVisible();

@@ -751,7 +751,10 @@ describe('teams', () => {
 				'approver@kairan.test',
 				'demo@kairan.test',
 				'editor@kairan.test',
-				'viewer@kairan.test'
+				'lead@kairan.test',
+				'trainer@kairan.test',
+				'viewer@kairan.test',
+				'writer@kairan.test'
 			]);
 			const roleName = (id: string) => overview.roles.find((r) => r.id === id)?.name;
 			const byEmail = (email: string) => overview.members.find((m) => m.email === email)!;
@@ -767,7 +770,7 @@ describe('teams', () => {
 			]);
 			expect(overview.departments.map((x) => [x.name, x.documents.map((y) => y.title)])).toEqual(
 				expect.arrayContaining([
-					['HR', ['Holiday requests', 'Expense claims']],
+					['HR', ['New starter checklist', 'Holiday requests', 'Expense claims']],
 					['Sales', ['Price list', 'Expense claims', 'Discount approvals']],
 					['Leadership', ['Board meeting notes']]
 				])
@@ -776,18 +779,23 @@ describe('teams', () => {
 			const otherTeam = (await teamOverview(d, other!.id, T0))!;
 			expect(otherTeam.name).toBe('Other team');
 			expect(otherTeam.id).not.toBe(overview.id);
-			expect(await d.$count(document)).toBe(7);
+			expect(await d.$count(document)).toBe(8);
 			expect(await d.$count(documentShare)).toBe(1);
 			const entriesNow = await d.$count(event);
 			expect(await seedDemoAccount(d, later(2000))).toBe(false);
 			expect(await d.$count(event)).toBe(entriesNow);
-			expect(await d.$count(document)).toBe(7);
+			expect(await d.$count(document)).toBe(8);
 			expect(dept('Leadership').memberIds).toEqual([]);
 			expect(dept('HR').memberIds).toContain(byEmail('editor@kairan.test').accountId);
 			expect(dept('HR').memberIds).not.toContain(byEmail('viewer@kairan.test').accountId);
 			expect(dept('Sales').memberIds).toContain(byEmail('viewer@kairan.test').accountId);
 			expect(dept('Sales').memberIds).not.toContain(byEmail('editor@kairan.test').accountId);
-			expect(await d.$count(membership)).toBe(5);
+			// The activity document's three people are in HR, as Editors, like the editor.
+			for (const email of ['writer@kairan.test', 'trainer@kairan.test', 'lead@kairan.test']) {
+				expect(roleName(byEmail(email).roleId)).toBe('Editor');
+				expect(dept('HR').memberIds).toContain(byEmail(email).accountId);
+			}
+			expect(await d.$count(membership)).toBe(8);
 			expect(await d.$count(event, isNotNull(event.organizationId))).toBeGreaterThan(4);
 			// No sessions are left behind by seeding.
 			expect(await readSession(d, 'x', T0)).toBeNull();

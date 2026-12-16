@@ -1,7 +1,7 @@
 ---
 title: Settling A Clash
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, clashes]
 status: planned
 theme: Catching Clashes
@@ -39,4 +39,5 @@ A clash is a small state machine over its sides' positions. The mediator's messa
 
 - Theme: [[Catching Clashes]]
 - From: [[Relayed Negotiation]] · [[Clashes Stay Visible]]
+- Comes first, without AI: same-step clashes in [[Document Activity Panel]], Phase 1 ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]])
 - Phase: 2, in [[ROADMAP]]

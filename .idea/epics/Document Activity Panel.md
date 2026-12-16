@@ -1,0 +1,52 @@
+---
+title: Document Activity Panel
+created: 2026-12-16
+updated: 2026-12-16
+tags: [epic, agreeing]
+status: planned
+theme: Agreeing On Changes
+phase: 1
+sources: [Activity Panel Beside The Document]
+---
+
+# Document Activity Panel
+
+## Outcome
+
+Beside every document a panel shows what is waiting, what clashes and what changed, each change as old lines against new with the changed words marked, and the team owner can fix the text in place without anyone's waiting change being lost.
+
+## Acceptance criteria
+
+- [ ] One comparison of two versions of a step, shared by Pending, Conflicts and History: old lines red, new lines green, the changed words highlighted inside them, capped for very long steps, proven by unit tests on Markdown steps (3 pts) ^tsk-02d8c1
+- [ ] A panel on the right of a document's page with Pending, Conflicts and History in that order; it folds away and stays folded in that browser; on a phone it opens as a sheet; nothing overflows the page (3 pts) ^tsk-28dc9b
+- [ ] History lists every change to the document, newest first, with who (by label), when, the reason and the comparison, including changes made before the panel existed; a long history loads in pages (3 pts) ^tsk-ba34f3
+- [ ] Pending lists each waiting change with its author, reason, deadline in the reader's time zone, the answers so far and the comparison; a revised change shows the reason for the revision (3 pts) ^tsk-463f8b
+- [ ] Conflicts lists same-step clashes, two waiting changes to the same step, and each author keeps theirs, accepts the other's or writes a combined version; every answer is in the record; no AI is called (5 pts) ^tsk-496b7b
+- [ ] The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, "Edited directly by the owner" when empty (5 pts) ^tsk-a65361
+- [ ] Waiting changes to a step the owner changed stay exactly as they were, marked "changed by the owner since" in Pending, and are never applied over the newer text: when their round closes they go back to their author (2 pts) ^tsk-f9c04f
+- [ ] Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route (2 pts) ^tsk-707a42
+- [ ] A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests (2 pts) ^tsk-d695cf
+
+## Approach
+
+The panel reads; it never becomes a second store. History is a reading of the event log, whose entries already keep each step's text before and after ([[ADR-0005 One Event Log With Current-State Tables]]). Pending and Conflicts read the waiting changes of [[Approval Rounds]]. The comparison is one pure function, line by line and then word by word inside changed lines, used by all three sections and tested apart from the page; the server caps its size, and the page shows its pieces as plain text with classes, never as HTML. Owner edits go through `record()` like every change, with a type of their own, and skip the round only. Decided in [[ADR-0018 Activity Panel Approval Gate And Owner Edits]].
+
+Order of work: the comparison, the panel and History first (they need nothing new), then owner edits, then Pending and Conflicts once Approval Rounds has waiting changes.
+
+## Dependencies
+
+- Blocked by: [[SOP Editor With Drafts]] (submitted changes); Pending, Conflicts and the "changed by the owner since" mark also by [[Approval Rounds]]
+- Related: [[Decision Record Beside The Document]] shows one line's history when it is selected; this panel shows the whole document's
+
+> [!warning] Risks
+> - A word comparison on a very long step is slow or unreadable. Early sign: a step over a few thousand characters in a trial team's documents.
+> - Owner edits used so often that rounds stop meaning anything. Early sign: more owner edits than submissions on a gated document.
+> - The panel crowds the document on a phone. Early sign: the reading width drops below the budget in SPECS.
+
+## Related
+
+- Theme: [[Agreeing On Changes]]
+- From: [[Activity Panel Beside The Document]]
+- Decision: [[ADR-0018 Activity Panel Approval Gate And Owner Edits]]
+- Later, with the mediator: [[Settling A Clash]] · [[Wording And Combined Versions]]
+- Phase: 1, in [[ROADMAP]]
