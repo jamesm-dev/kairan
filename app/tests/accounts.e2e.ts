@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { SEVERAL_PEOPLE } from './agreeing.ts';
 
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
@@ -340,100 +341,171 @@ test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon'
 	await check();
 });
 
-test('TSK-E14BC4 the account page changes the password, and signs out every other browser', async ({
-	page,
-	browser
-}, info) => {
-	const email = emailFor(info);
-	expect(await newAccount(page.request, email)).toBe(200);
-	const elsewhere = await browser.newContext({ ...info.project.use });
-	try {
-		const other = await elsewhere.newPage();
-		expect(await postSignin(other.request, 'password', { email, password: PASSWORD })).toBe(303);
-		await other.goto('/account');
-		await expect(other.getByRole('heading', { level: 1 })).toHaveText('Your account');
+/**
+ * One new account per browser, used by the next three tests in turn: its team's key, then its
+ * password, then its deletion. Every account made counts against the lookup limit the whole run
+ * shares (LOOKUPS_PER_WINDOW), and the rest of the run already uses most of it.
+ */
+test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', () => {
+	test.describe.configure({ mode: 'serial', ...SEVERAL_PEOPLE });
+	const person = { email: '', password: PASSWORD };
 
+	test.beforeAll(async ({ playwright }, info) => {
+		person.email = emailFor(info);
+		person.password = PASSWORD;
+		const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+		try {
+			expect(await newAccount(request, person.email)).toBe(200);
+		} finally {
+			await request.dispose();
+		}
+	});
+
+	/** Signs this cookie jar in as the account, with its password of the moment. */
+	const signInByPost = async (request: APIRequestContext) =>
+		expect(await postSignin(request, 'password', person)).toBe(303);
+
+	test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude key, shown by its last four', async ({
+		page
+	}) => {
+		// Made up, and built in parts so that no line looks like a real key.
+		const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
+		await signInByPost(page.request);
 		await page.goto('/account');
-		// A row like the others, whose button opens a sheet with the three fields.
-		const row = page.getByRole('region', { name: 'Password' });
-		const sheet = page.getByRole('dialog', { name: 'Change your password' });
-		await expect(sheet).toBeHidden();
 		await page.waitForLoadState('networkidle');
-		await row.getByRole('button', { name: 'Change password' }).click();
-		await expect(sheet).toBeVisible();
-		const fill = async (current: string, next: string, again = next) => {
-			if (!(await sheet.isVisible()))
-				await row.getByRole('button', { name: 'Change password' }).click();
-			await sheet.getByLabel('Current password').fill(current);
-			await sheet.getByLabel('New password', { exact: true }).fill(next);
-			await sheet.getByLabel('Retype new password').fill(again);
-			await sheet.getByRole('button', { name: 'Change password' }).click();
+		// A row like the others: its buttons open a sheet with the one field.
+		const section = page.getByRole('region', { name: 'Your team’s Claude key' });
+		await expect(section).toContainText('Nothing uses it yet.');
+		await expect(section.getByText('No key saved')).toBeVisible();
+		const sheet = page.locator('#team-key');
+		const save = async (key: string, opener: string, title: string) => {
+			const open = page.getByRole('dialog', { name: title });
+			if (!(await open.isVisible())) await section.getByRole('button', { name: opener }).click();
+			await open.getByLabel('Claude API key').fill(key);
+			await open.getByRole('button', { name: 'Save key' }).click();
+			return open;
 		};
-		const fresh = 'a changed long password';
-		await fill('not my password at all', fresh);
-		// A refusal keeps the sheet open, with the answer beside its field.
-		await expect(sheet.getByText('That is not your current password.')).toBeVisible();
-		await expect(sheet.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
-		await fill(PASSWORD, fresh, 'something else entirely');
-		await expect(sheet.getByText('The two passwords are different.')).toBeVisible();
 
-		await untilNotSlowed(page, () => fill(PASSWORD, fresh));
-		// Done: the sheet closes and the answer is on the page, under the row.
+		const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s Claude key');
+		// A refusal keeps the sheet open, with the answer in it.
+		await expect(adding.getByRole('alert')).toContainText('does not look like a Claude API key');
+		await save(fakeKey('AbC1'), 'Add key', 'Add your team’s Claude key');
 		await expect(sheet).toBeHidden();
-		await expect(row.getByRole('status')).toContainText('Your password is changed.');
-		// No password stays in the closed sheet once it is done.
-		for (const field of ['#current', '#password', '#confirm'])
-			await expect(page.locator(field)).toHaveValue('');
+		await expect(section.getByRole('status')).toHaveText('Key saved.');
+		await expect(section.getByText('A key ending in AbC1')).toBeVisible();
+		await expect(page.locator('#key')).toHaveValue('');
 
-		// The other browser is out; this one is still in.
-		await other.goto('/account');
-		await expect(other).toHaveURL(/\/signin/);
+		await save(fakeKey('dEf2'), 'Replace key', 'Replace your team’s Claude key');
+		await expect(sheet).toBeHidden();
+		await expect(section.getByText('A key ending in dEf2')).toBeVisible();
+		// The page holds the last four only, never the key.
+		await page.reload();
+		await expect(section.getByText('A key ending in dEf2')).toBeVisible();
+		expect(await page.content()).not.toContain(fakeKey('dEf2'));
+
+		await section.getByRole('button', { name: 'Remove key' }).click();
+		await expect(section.getByRole('status')).toHaveText('Key removed.');
+		await expect(section.getByText(/A key ending in/)).toHaveCount(0);
+		await expect(section.getByRole('button', { name: 'Add key' })).toBeVisible();
+	});
+
+	test('TSK-E14BC4 the account page changes the password, and signs out every other browser', async ({
+		page,
+		browser
+	}, info) => {
+		await signInByPost(page.request);
+		const old = person.password;
+		const elsewhere = await browser.newContext({ ...info.project.use });
+		try {
+			const other = await elsewhere.newPage();
+			await signInByPost(other.request);
+			await other.goto('/account');
+			await expect(other.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+			await page.goto('/account');
+			// A row like the others, whose button opens a sheet with the three fields.
+			const row = page.getByRole('region', { name: 'Password' });
+			const sheet = page.getByRole('dialog', { name: 'Change your password' });
+			await expect(sheet).toBeHidden();
+			await page.waitForLoadState('networkidle');
+			await row.getByRole('button', { name: 'Change password' }).click();
+			await expect(sheet).toBeVisible();
+			const fill = async (current: string, next: string, again = next) => {
+				if (!(await sheet.isVisible()))
+					await row.getByRole('button', { name: 'Change password' }).click();
+				await sheet.getByLabel('Current password').fill(current);
+				await sheet.getByLabel('New password', { exact: true }).fill(next);
+				await sheet.getByLabel('Retype new password').fill(again);
+				await sheet.getByRole('button', { name: 'Change password' }).click();
+			};
+			const fresh = 'a changed long password';
+			await fill('not my password at all', fresh);
+			// A refusal keeps the sheet open, with the answer beside its field.
+			await expect(sheet.getByText('That is not your current password.')).toBeVisible();
+			await expect(sheet.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
+			await fill(old, fresh, 'something else entirely');
+			await expect(sheet.getByText('The two passwords are different.')).toBeVisible();
+
+			await untilNotSlowed(page, () => fill(old, fresh));
+			// Done: the sheet closes and the answer is on the page, under the row.
+			await expect(sheet).toBeHidden();
+			person.password = fresh;
+			await expect(row.getByRole('status')).toContainText('Your password is changed.');
+			// No password stays in the closed sheet once it is done.
+			for (const field of ['#current', '#password', '#confirm'])
+				await expect(page.locator(field)).toHaveValue('');
+
+			// The other browser is out; this one is still in.
+			await other.goto('/account');
+			await expect(other).toHaveURL(/\/signin/);
+			await page.goto('/account');
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+			// The old password opens nothing now; the new one does.
+			expect(
+				await postSignin(other.request, 'password', { email: person.email, password: old })
+			).toBe(400);
+			await signInByPost(other.request);
+		} finally {
+			await elsewhere.close();
+		}
+	});
+
+	test('TSK-0055CE the danger zone deletes the account once the password is given', async ({
+		page
+	}) => {
+		await signInByPost(page.request);
 		await page.goto('/account');
+		const danger = page.getByRole('region', { name: 'Danger zone' });
+		await expect(danger).toContainText('This cannot be undone.');
+		const sheet = page.getByRole('dialog', { name: 'Delete your account' });
+		await page.waitForLoadState('networkidle');
+		const remove = async (password: string) => {
+			if (!(await sheet.isVisible()))
+				await danger.getByRole('button', { name: 'Delete account' }).click();
+			await sheet.getByLabel('Your password, to confirm').fill(password);
+			await sheet.getByRole('button', { name: 'Delete my account' }).click();
+		};
+		await remove('not my password at all');
+		await expect(sheet.getByText('That is not your password.')).toBeVisible();
+		await expect(sheet.getByLabel('Your password, to confirm')).toHaveAttribute(
+			'aria-invalid',
+			'true'
+		);
+		// Closing the sheet deletes nothing.
+		await sheet.getByRole('button', { name: 'Close' }).click();
+		await expect(sheet).toBeHidden();
+		await page.reload();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 
-		// The old password opens nothing now; the new one does.
-		expect(await postSignin(other.request, 'password', { email, password: PASSWORD })).toBe(400);
-		expect(await postSignin(other.request, 'password', { email, password: fresh })).toBe(303);
-	} finally {
-		await elsewhere.close();
-	}
-});
-
-test('TSK-0055CE the danger zone deletes the account once the password is given', async ({
-	page
-}, info) => {
-	const email = emailFor(info);
-	expect(await newAccount(page.request, email)).toBe(200);
-	await page.goto('/account');
-	const danger = page.getByRole('region', { name: 'Danger zone' });
-	await expect(danger).toContainText('This cannot be undone.');
-	const sheet = page.getByRole('dialog', { name: 'Delete your account' });
-	await page.waitForLoadState('networkidle');
-	const remove = async (password: string) => {
-		if (!(await sheet.isVisible()))
-			await danger.getByRole('button', { name: 'Delete account' }).click();
-		await sheet.getByLabel('Your password, to confirm').fill(password);
-		await sheet.getByRole('button', { name: 'Delete my account' }).click();
-	};
-	await remove('not my password at all');
-	await expect(sheet.getByText('That is not your password.')).toBeVisible();
-	await expect(sheet.getByLabel('Your password, to confirm')).toHaveAttribute(
-		'aria-invalid',
-		'true'
-	);
-	// Closing the sheet deletes nothing.
-	await sheet.getByRole('button', { name: 'Close' }).click();
-	await expect(sheet).toBeHidden();
-	await page.reload();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
-
-	await untilNotSlowed(page, () => remove(PASSWORD));
-	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
-	await page.goto('/account');
-	await expect(page).toHaveURL(/\/signin/);
-	// Its email and password open nothing now. That the email can start again is in delete.test.ts.
-	expect(await postSignin(page.request, 'password', { email, password: PASSWORD })).toBe(400);
+		await untilNotSlowed(page, () => remove(person.password));
+		await expect(page).toHaveURL(/\/$/);
+		await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+		await page.goto('/account');
+		await expect(page).toHaveURL(/\/signin/);
+		// Its email and password open nothing now. That the email can start again is in delete.test.ts.
+		expect(await postSignin(page.request, 'password', person)).toBe(400);
+	});
 });
 
 test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only an owner sees the key', async ({
@@ -458,50 +530,6 @@ test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only
 			.getByRole('region', { name: 'Danger zone' })
 			.getByRole('button', { name: 'Delete account' })
 	).toBeVisible();
-});
-
-test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude key, shown by its last four', async ({
-	page
-}, info) => {
-	// Made up, and built in parts so that no line looks like a real key.
-	const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
-	expect(await newAccount(page.request, emailFor(info))).toBe(200);
-	await page.goto('/account');
-	await page.waitForLoadState('networkidle');
-	// A row like the others: its buttons open a sheet with the one field.
-	const section = page.getByRole('region', { name: 'Your team’s Claude key' });
-	await expect(section).toContainText('Nothing uses it yet.');
-	await expect(section.getByText('No key saved')).toBeVisible();
-	const sheet = page.locator('#team-key');
-	const save = async (key: string, opener: string, title: string) => {
-		const open = page.getByRole('dialog', { name: title });
-		if (!(await open.isVisible())) await section.getByRole('button', { name: opener }).click();
-		await open.getByLabel('Claude API key').fill(key);
-		await open.getByRole('button', { name: 'Save key' }).click();
-		return open;
-	};
-
-	const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s Claude key');
-	// A refusal keeps the sheet open, with the answer in it.
-	await expect(adding.getByRole('alert')).toContainText('does not look like a Claude API key');
-	await save(fakeKey('AbC1'), 'Add key', 'Add your team’s Claude key');
-	await expect(sheet).toBeHidden();
-	await expect(section.getByRole('status')).toHaveText('Key saved.');
-	await expect(section.getByText('A key ending in AbC1')).toBeVisible();
-	await expect(page.locator('#key')).toHaveValue('');
-
-	await save(fakeKey('dEf2'), 'Replace key', 'Replace your team’s Claude key');
-	await expect(sheet).toBeHidden();
-	await expect(section.getByText('A key ending in dEf2')).toBeVisible();
-	// The page holds the last four only, never the key.
-	await page.reload();
-	await expect(section.getByText('A key ending in dEf2')).toBeVisible();
-	expect(await page.content()).not.toContain(fakeKey('dEf2'));
-
-	await section.getByRole('button', { name: 'Remove key' }).click();
-	await expect(section.getByRole('status')).toHaveText('Key removed.');
-	await expect(section.getByText(/A key ending in/)).toHaveCount(0);
-	await expect(section.getByRole('button', { name: 'Add key' })).toBeVisible();
 });
 
 test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({
