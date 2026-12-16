@@ -10,8 +10,8 @@ export {
 export type { Change } from './diff.ts';
 export { render, parseMarkdown, isSafeUrl, CALLOUT_TYPES } from './render.ts';
 export type { RenderOptions, ResolvedLink, SafeHtml } from './render.ts';
-export { extractLinks, rewriteLinks } from './links.ts';
-export type { WikiLink } from './links.ts';
+export { extractLinks, linkFinder, rewriteLinks } from './links.ts';
+export type { LinkTarget, WikiLink } from './links.ts';
 export { validateTitle } from './titles.ts';
 export { fromSections } from './convert.ts';
 

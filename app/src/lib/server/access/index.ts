@@ -5,9 +5,15 @@
  * applies at the person's next request (rule 12). One combine() (lib/access/reach.ts) adds grants up for permissionsOn, the reach
  * list and the new-document preview: no second copy of the rules.
  */
-import { and, asc, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
-import { render, type SafeHtml } from '#lib/documents/markdown/index.ts';
+import {
+	extractLinks,
+	linkFinder,
+	render,
+	type LinkTarget,
+	type SafeHtml
+} from '#lib/documents/markdown/index.ts';
 import {
 	combine,
 	inOrder,
@@ -24,6 +30,7 @@ import {
 	draft,
 	documentDepartment,
 	documentShare,
+	event,
 	membership,
 	organization,
 	role,
@@ -38,6 +45,9 @@ import {
 	type DocumentListing,
 	type DocumentView
 } from '#lib/server/documents/read.ts';
+
+/** Old titles looked up for one text: far more than a document that people wrote links by. */
+const MOST_OLD_NAMES = 500;
 
 const isId = (value: unknown): value is string =>
 	typeof value === 'string' &&
@@ -402,21 +412,65 @@ async function reachOf(
 /**
  * The documents of this team the person can read, by title (ids are trusted only as far as the access
  * check: the list is `readableDocumentIds` narrowed to the team). Used for `[[` suggestions and link
- * resolving; `exceptId` leaves one out.
+ * resolving.
+ *
+ * `text`: a text whose links are about to be resolved. A document it names by a title that has changed
+ * since comes with that title in `was` (ADR-0014 rule 7). The record is asked only for the names no
+ * document has now, so a text whose links are all current costs nothing more.
  */
 export async function linkTargets(
 	db: Db,
 	accountId: string,
 	organizationId: string,
-	exceptId?: string
-): Promise<{ id: string; title: string }[]> {
-	const ids = (await readableDocumentIds(db, accountId)).filter((id) => id !== exceptId);
+	text = ''
+): Promise<LinkTarget[]> {
+	const ids = await readableDocumentIds(db, accountId);
 	if (ids.length === 0) return [];
-	return db
+	const targets: LinkTarget[] = await db
 		.select({ id: document.id, title: document.title })
 		.from(document)
 		.where(and(inArray(document.id, ids), eq(document.organizationId, organizationId)))
 		.orderBy(asc(document.title), asc(document.id));
+	if (!text.includes('[[')) return targets;
+
+	const find = linkFinder(targets);
+	const unknown = new Map<string, string>();
+	for (const { title } of extractLinks(text))
+		if (!find(title)) unknown.set(title.toLowerCase(), title);
+	if (unknown.size === 0) return targets;
+	const name = sql`lower(${event.before})`;
+	// Whoever has the name now, or else gave it up last, has its links, readable here or not: a link
+	// never moves to another document because the reader may not see the right one.
+	const renamed = await db
+		.selectDistinctOn([name], { id: event.documentId, title: event.before })
+		.from(event)
+		.where(
+			and(
+				eq(event.organizationId, organizationId),
+				eq(event.type, 'document.renamed'),
+				inArray(
+					name,
+					[...unknown.values()].slice(0, MOST_OLD_NAMES).map((title) => sql`lower(${title})`)
+				),
+				notExists(
+					db
+						.select({ id: document.id })
+						.from(document)
+						.where(
+							and(
+								eq(document.organizationId, organizationId),
+								sql`lower(${document.title}) = ${name}`
+							)
+						)
+				)
+			)
+		)
+		.orderBy(name, desc(event.id));
+	for (const { id, title } of renamed) {
+		const target = targets.find((t) => t.id === id);
+		if (target && title) (target.was ??= []).push(title);
+	}
+	return targets;
 }
 
 /** NULL for unknown, malformed, unreadable, other-team and team-less ids ALIKE: the page makes every null the same 404. */
@@ -434,11 +488,10 @@ export async function openDocument(
 	if (!row?.organizationId) return null;
 	const view = await readDocument(db, documentId);
 	if (!view) return null;
-	const targets = await linkTargets(db, accountId, row.organizationId);
-	const byTitle = new Map(targets.map((t) => [t.title.toLowerCase(), t]));
+	const find = linkFinder(await linkTargets(db, accountId, row.organizationId, view.markdown));
 	const html = render(view.markdown, {
 		resolveLink: (title) => {
-			const found = byTitle.get(title.trim().toLowerCase());
+			const found = find(title);
 			return found ? { href: `/documents/${found.id}`, title: found.title } : null;
 		}
 	});

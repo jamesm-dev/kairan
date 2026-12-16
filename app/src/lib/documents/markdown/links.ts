@@ -8,6 +8,22 @@ export type WikiLink = { title: string; alias?: string };
 const parser = new MarkdownIt({ html: false, linkify: false });
 const WIKI = /\[\[([^[\]\n|\\]+)(?:(\\?)\|([^[\]\n]*))?\]\]/y;
 
+/** A document a link can lead to. `was`: titles it used to have that a text still links to it by. */
+export type LinkTarget = { id: string; title: string; was?: string[] };
+
+/**
+ * Which document a link's title names, ignoring case: the one called that now, else the one that used to
+ * be. So a rename keeps every link to the document working without touching the text it is written in.
+ */
+export function linkFinder<T extends LinkTarget>(
+	targets: readonly T[]
+): (title: string) => T | undefined {
+	const byTitle = new Map<string, T>();
+	for (const t of targets) for (const name of t.was ?? []) byTitle.set(name.toLowerCase(), t);
+	for (const t of targets) byTitle.set(t.title.toLowerCase(), t);
+	return (title) => byTitle.get(title.trim().toLowerCase());
+}
+
 /** A `[[Title]]` or `[[Title|text]]` that starts exactly at `pos`, or null. */
 export function parseWikiAt(
 	src: string,
@@ -64,13 +80,16 @@ function scan(md: string): Found[] {
 function scanParagraph(lines: { start: number; text: string }[], found: Found[]): void {
 	// Join with a single character per break; offsets map back through `lines`.
 	const text = lines.map((l) => l.text).join('\n');
+	// Places are asked for in order, so the line is never looked for from the top again: a paragraph of
+	// thousands of lines and links would take that many times as long.
+	let line = 0;
+	let before = 0; // how much of `text` comes before `line`
 	const offsetOf = (p: number) => {
-		let acc = 0;
-		for (const l of lines) {
-			if (p <= acc + l.text.length) return l.start + (p - acc);
-			acc += l.text.length + 1;
+		while (line < lines.length - 1 && p > before + lines[line]!.text.length) {
+			before += lines[line]!.text.length + 1;
+			line++;
 		}
-		return lines[lines.length - 1]!.start + lines[lines.length - 1]!.text.length;
+		return lines[line]!.start + (p - before);
 	};
 	let p = 0;
 	while (p < text.length) {

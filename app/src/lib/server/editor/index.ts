@@ -27,7 +27,8 @@ import {
 	normalizeNewlines,
 	splitBlocks,
 	validateTitle,
-	type Change
+	type Change,
+	type LinkTarget
 } from '#lib/documents/markdown/index.ts';
 import { natural } from '#lib/access/reach.ts';
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
@@ -62,6 +63,7 @@ import {
 	type Problem
 } from '#lib/server/team/index.ts';
 import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
+import { alreadyCalled, titleTaken } from './titles.ts';
 
 /** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
 export type ShareRole = { id: string; name: string; permissions: Permission[] };
@@ -111,7 +113,7 @@ export type CreateInput = {
 export type MadeInvite = { email: string; token: string; expiresAt: Date };
 
 /** A document this person can read in their team, for `[[` suggestions and for resolving links. */
-export type LinkTarget = { id: string; title: string };
+export type { LinkTarget };
 
 export type EditorView = {
 	document: { id: string; title: string; version: number };
@@ -429,17 +431,8 @@ export async function createDocument(
 		}
 	}
 
-	const taken = `There is already a document called \u201c${titled.title}\u201d.`;
-	const [same] = await db
-		.select({ id: document.id })
-		.from(document)
-		.where(
-			and(
-				eq(document.organizationId, member.organizationId),
-				sql`lower(${document.title}) = lower(${titled.title})`
-			)
-		);
-	if (same) return problem(taken);
+	const taken = await titleTaken(db, member.organizationId, titled.title);
+	if (taken) return problem(taken);
 
 	const id = randomUUID();
 	const blocks = splitBlocks(checked.text).map((b) => ({ ...b, id: randomUUID() }));
@@ -563,7 +556,7 @@ export async function createDocument(
 	} catch (error) {
 		if (error instanceof Stop) return error.answer;
 		// Two people making the same title at once: the unique rule answers for the one that lost.
-		if (uniqueViolation(error)) return problem(taken);
+		if (uniqueViolation(error)) return problem(alreadyCalled(titled.title));
 		if (foreignKeyViolation(error)) return problem('Try again.');
 		throw error;
 	}
@@ -596,7 +589,12 @@ export async function openEditor(
 		official,
 		draft: mine ? { text: mine.text, baseVersion: mine.baseVersion, savedAt: mine.savedAt } : null,
 		stale: mine !== null && mine.baseVersion !== doc.version,
-		links: await linkTargets(db, actorId, member.organizationId)
+		links: await linkTargets(
+			db,
+			actorId,
+			member.organizationId,
+			`${official}\n\n${mine?.text ?? ''}`
+		)
 	};
 }
 

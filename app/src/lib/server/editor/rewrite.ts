@@ -29,10 +29,10 @@ export class Stop extends Error {
 
 export const STALE = 'This document changed since you started. Look at the changes again.';
 
-/** Takes the document's row lock and gives its version as it is now. */
+/** Takes the document's row lock and gives its version and title as they are now. */
 export const lockDocument = (tx: Db, documentId: string) =>
 	tx
-		.select({ version: document.version })
+		.select({ version: document.version, title: document.title })
 		.from(document)
 		.where(eq(document.id, documentId))
 		.for('update');

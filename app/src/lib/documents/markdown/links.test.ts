@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractLinks, rewriteLinks } from './links.ts';
+import { extractLinks, linkFinder, rewriteLinks } from './links.ts';
 import { render } from './render.ts';
 
 describe('extractLinks', () => {
@@ -57,6 +57,40 @@ describe('rewriteLinks', () => {
 
 	it('changes nothing without a map entry, and keeps \\r\\n', () => {
 		expect(rewriteLinks('[[a]]\r\n\r\n[[b]]\r\n', { b: 'c' })).toBe('[[a]]\r\n\r\n[[c]]\r\n');
+	});
+});
+
+describe('a long paragraph', () => {
+	it('keeps every link’s place, and 33,000 lines of links take well under the time they used to', () => {
+		const md = 'x\r\n[[Old]] and [[Old]]\n[[Other]]\r\n[[Old]]';
+		expect(rewriteLinks(md, { Old: 'Newer' })).toBe(
+			'x\r\n[[Newer]] and [[Newer]]\n[[Other]]\r\n[[Newer]]'
+		);
+		// The largest text allowed, one link to a line. Looking each line up from the top took 7 s here.
+		const long = '[[a]]\n'.repeat(33_000);
+		const started = performance.now();
+		expect(extractLinks(long)).toHaveLength(33_000);
+		expect(performance.now() - started).toBeLessThan(3500);
+	});
+});
+
+describe('TSK-E13324 linkFinder', () => {
+	const rota = { id: 'a', title: 'Opening rota', was: ['Rota', 'Old rota'] };
+	const keys = { id: 'b', title: 'Keys' };
+
+	it('finds a document by its title now and by one it used to have, ignoring case and spaces around it', () => {
+		const find = linkFinder([rota, keys]);
+		expect(find(' opening ROTA ')).toBe(rota);
+		expect(find('rota')).toBe(rota);
+		expect(find('old rota')).toBe(rota);
+		expect(find('KEYS')).toBe(keys);
+		expect(find('Till')).toBeUndefined();
+	});
+
+	it('gives a name to the document called that now before one that used to be', () => {
+		const now = { id: 'c', title: 'Rota' };
+		expect(linkFinder([now, rota])('Rota')).toBe(now);
+		expect(linkFinder([rota, now])('Rota')).toBe(now);
 	});
 });
 

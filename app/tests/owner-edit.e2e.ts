@@ -42,10 +42,10 @@ const landsOn = (response: APIResponse) =>
 	new URL(response.headers()['location'] ?? '', response.url()).pathname;
 
 /** A new document of the owner's, open to the whole team. Named E2E: the access tests leave those out. */
-async function createDocument(page: Page, info: TestInfo) {
+async function createDocument(page: Page, info: TestInfo, text = OFFICIAL) {
 	const title = `E2E owner ${info.project.name} ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 	const made = await page.request.post('/documents/new?/create', {
-		form: { title, text: OFFICIAL },
+		form: { title, text },
 		headers: { origin: originOf(info), accept: 'text/html' },
 		maxRedirects: 0
 	});
@@ -57,6 +57,7 @@ async function createDocument(page: Page, info: TestInfo) {
 const box = (page: Page) => page.getByLabel('Markdown', { exact: true });
 const edit = (page: Page) => page.getByRole('link', { name: 'Edit', exact: true });
 const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+const title = (page: Page) => page.getByLabel('Title', { exact: true });
 /** Tries the save itself, without the page: what the server answers to anyone who asks. */
 const post = (page: Page, path: string, info = test.info()) =>
 	page.request.post(`${path}?/edit`, {
@@ -79,9 +80,19 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await signInAs(page, OWNER);
 		await page.goto(CHECKLIST);
 		await page.waitForLoadState('networkidle');
+		// A pencil at the far right of the title, above the "Kairan style" switch on a wide screen.
+		const pencil = (await edit(page).boundingBox())!;
+		const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+		expect(pencil.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+		expect(Math.abs(pencil.y - heading.y)).toBeLessThan(12);
+		const look = (await page.getByRole('switch', { name: 'Kairan style' }).boundingBox())!;
+		expect(pencil.y + pencil.height).toBeLessThanOrEqual(look.y + 4);
+		if (page.viewportSize()!.width >= 768)
+			expect(Math.abs(pencil.x + pencil.width - look.x - look.width)).toBeLessThan(2);
 		await edit(page).click();
 		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}\\?edit$`));
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText('New starter checklist');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit New starter checklist');
+		await expect(title(page)).toHaveValue('New starter checklist');
 		await expect(box(page)).toHaveValue(/Give a tour of the office, and show where/);
 		await expect(save(page)).toBeVisible();
 
@@ -177,6 +188,52 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await box(page).press('Control+s');
 		await expect(page).toHaveURL(new RegExp(`${path}$`));
 		await expect(newest).toContainText('Once is enough');
+	});
+
+	test('TSK-7B20D9 TSK-E13324 the title changes too, History says so, and links to it keep working', async ({
+		page
+	}, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, OWNER);
+		const path = await createDocument(page, info);
+		await page.goto(path);
+		const was = (await page.getByRole('heading', { level: 1 }).textContent())!;
+		const linking = await createDocument(page, info, `See [[${was}]] first.\n`);
+		const leads = page.locator('.md-body a');
+		await page.goto(linking);
+		await expect(leads).toHaveText(was);
+
+		await page.goto(path);
+		await edit(page).click();
+		await page.waitForLoadState('networkidle');
+		// It stays one line of text, however it is typed.
+		const now = `${was} renamed`;
+		await title(page).fill(`${was}\n renamed`);
+		await title(page).press('Enter');
+		await expect(title(page)).toHaveValue(now);
+		await expect(page.getByText('Not saved yet')).toBeVisible();
+
+		// A title another document has is refused where it can be seen, and what was typed stays.
+		await title(page).fill('Holiday requests');
+		await save(page).click();
+		await expect(page.getByRole('alert')).toContainText('There is already a document called');
+		await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+		await expect(title(page)).toHaveValue('Holiday requests');
+
+		await title(page).fill(now);
+		await save(page).click();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(now);
+		const latest = page
+			.getByRole('complementary', { name: 'Activity' })
+			.getByRole('listitem')
+			.filter({ hasText: 'renamed it, as the owner' });
+		await expect(latest).toHaveCount(1);
+
+		await page.goto(linking);
+		await expect(leads).toHaveText(now);
+		await leads.click();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
 	});
 
 	test('when the document moved on, nothing is lost: the words stay, and saving again is a choice', async ({
