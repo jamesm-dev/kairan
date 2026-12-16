@@ -263,8 +263,9 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 			expect(JSON.stringify(page).length).toBeLessThan(
 				2 * HISTORY_PAGE * STEPS_SHOWN * 2 * STEP_CHARACTERS
 			);
-			// Without the caps this page took about 30 seconds.
-			expect(took).toBeLessThan(2_000);
+			// Without the caps this page took about 30 seconds on a laptop; with them about 0.2. The limit
+			// leaves room for GitHub's two-core machine, which has run such work up to 14 times slower.
+			expect(took).toBeLessThan(10_000);
 		} finally {
 			await own.close();
 		}
@@ -287,36 +288,54 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 			// all their words on every page view would cost seconds.
 			const big = 'Ask the manager first. '.repeat(4_000);
 			const actions = 400;
-			for (let a = 0; a < actions; a++)
-				await record(
-					own.db,
-					[
-						{
-							documentId: HOLIDAY,
-							organizationId: holiday!.organizationId!,
-							sectionId: randomUUID(),
-							type: 'section.edited',
-							actorLabel: 'Member 3',
-							viaAgent: false,
-							at: new Date(NOW.getTime() + (a + 1) * HOUR),
-							before: `${a}. ${big}`,
-							after: `${a}. ${big}Then HR.`,
-							reason: `Big ${a}`
-						}
-					],
-					() => Promise.resolve()
-				);
-			const started = performance.now();
-			const page = (await documentHistory(own.db, owner!.id, HOLIDAY))!;
-			const took = performance.now() - started;
-			expect(page.entries).toHaveLength(HISTORY_PAGE);
-			expect(page.entries[0]).toMatchObject({
+			const add = async (from: number, to: number) => {
+				for (let a = from; a < to; a++)
+					await record(
+						own.db,
+						[
+							{
+								documentId: HOLIDAY,
+								organizationId: holiday!.organizationId!,
+								sectionId: randomUUID(),
+								type: 'section.edited',
+								actorLabel: 'Member 3',
+								viaAgent: false,
+								at: new Date(NOW.getTime() + (a + 1) * HOUR),
+								before: `${a}. ${big}`,
+								after: `${a}. ${big}Then HR.`,
+								reason: `Big ${a}`
+							}
+						],
+						() => Promise.resolve()
+					);
+			};
+			// The quickest of three views, so that a pause on a busy machine counts once at most.
+			const quickest = async () => {
+				let ms = Number.POSITIVE_INFINITY;
+				let page: Awaited<ReturnType<typeof documentHistory>> = null;
+				for (let i = 0; i < 3; i++) {
+					const started = performance.now();
+					page = await documentHistory(own.db, owner!.id, HOLIDAY);
+					ms = Math.min(ms, performance.now() - started);
+				}
+				return { page: page!, ms };
+			};
+			// The same page, once with a page of large actions in the log and once with 400: timed on the
+			// same machine at the same moment, so a slower machine slows both.
+			await add(0, HISTORY_PAGE);
+			const few = await quickest();
+			await add(HISTORY_PAGE, actions);
+			const many = await quickest();
+			expect(many.page.entries).toHaveLength(HISTORY_PAGE);
+			expect(many.page.entries[0]).toMatchObject({
 				reason: `Big ${actions - 1}`,
 				title: 'Changed 1 step'
 			});
-			expect(page.older).toBe(actions - HISTORY_PAGE + 6);
-			// Comparing the words of all 400 took about 0.7 s here; the whole page now takes about 0.1 s.
-			expect(took).toBeLessThan(500);
+			expect(many.page.older).toBe(actions - HISTORY_PAGE + 6);
+			// Reading only what it shows, the page costs about the same with 20 or 400 (39 and 43 ms on a
+			// laptop). Checking the words of the whole log, as it once did, made it ten times slower with
+			// 400 (34 and 384 ms).
+			expect(many.ms).toBeLessThan(3 * few.ms);
 		} finally {
 			await own.close();
 		}

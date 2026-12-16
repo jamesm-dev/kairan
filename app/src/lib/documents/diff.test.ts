@@ -67,7 +67,9 @@ describe('TSK-02D8C1 one comparison, line by line then word by word', () => {
 		const budget = diffBudget();
 		const started = performance.now();
 		const results = pairs.map(([before, after]) => compareText(before, after, budget));
-		expect(performance.now() - started).toBeLessThan(1_000);
+		// About 0.05 s on a laptop; 12.5 s without the budget. The limit leaves room for GitHub's
+		// two-core machine, which has run such work up to 14 times slower.
+		expect(performance.now() - started).toBeLessThan(4_000);
 		expect(results.every((lines) => lines.length === 32)).toBe(true);
 		const marked = results.filter((lines) =>
 			lines.some((l) => l.pieces.some((p) => p.changed))
@@ -79,7 +81,7 @@ describe('TSK-02D8C1 one comparison, line by line then word by word', () => {
 		const [before, after] = pairs[0]!;
 		const alone = performance.now();
 		compareText(before, after);
-		expect(performance.now() - alone).toBeLessThan(500);
+		expect(performance.now() - alone).toBeLessThan(2_000);
 	});
 
 	it('leaves out the blank lines a step ends with', () => {
