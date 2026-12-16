@@ -326,6 +326,18 @@ describe('reading in the browser: web pages', () => {
 		expect(result.ok ? '' : result.problem).toMatch(/too many layers|too long/);
 	});
 
+	it('refuses a table whose rows times columns pass what it may hold, before writing it', async () => {
+		// As wide as a table may be, and empty, so the rows it would write stay under every other
+		// limit of the reading: only the count of rows times columns refuses it. (The server's own
+		// length limit would refuse it later, so the browser's answer is checked on its own.)
+		const row = `<tr>${'<td></td>'.repeat(100)}</tr>`;
+		const read = await readInBrowser(
+			'long.html',
+			enc.encode(`<table>${row.repeat(2_600)}</table>`)
+		);
+		expect(read?.ok === false ? read.problem : '').toMatch(/too long/);
+	});
+
 	it('numbers a long list in linear time', async () => {
 		// Numbering each item by searching its list again, as Turndown does, took 37 seconds on a
 		// laptop for these 100,000 items. Counting each list once takes about 1.3.
