@@ -4,7 +4,8 @@ import { SEVERAL_PEOPLE } from './agreeing.ts';
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
 
-// The three projects share one database and one address: every test makes its own email.
+// Every test makes its own email: each browser has its own database (playwright.config.ts), but tests
+// in one browser run side by side.
 const emailFor = (info: TestInfo) =>
 	`${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
 
@@ -65,8 +66,8 @@ async function signOut(page: Page) {
 /**
  * Posts straight to the sign-in page's `create` or `password` action, in that cookie jar, and answers
  * the status: 200 for a new account, 303 for a sign-in, 400 for a refusal. Every email typed into the
- * screens counts against one limit the whole run shares (LOOKUPS_PER_WINDOW), so tests whose subject
- * is not the screens come in this way. A burst can still be told to wait a second: wait, then again.
+ * screens counts against the browser's one limit (LOOKUPS_PER_WINDOW), so tests whose subject is not
+ * the screens come in this way. A burst can still be told to wait a second: wait, then again.
  */
 async function postSignin(
 	request: APIRequestContext,
@@ -343,8 +344,8 @@ test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon'
 
 /**
  * One new account per browser, used by the next three tests in turn: its team's key, then its
- * password, then its deletion. Every account made counts against the lookup limit the whole run
- * shares (LOOKUPS_PER_WINDOW), and the rest of the run already uses most of it.
+ * password, then its deletion. Every account made counts against the browser's lookup limit
+ * (LOOKUPS_PER_WINDOW): one account does for the three.
  */
 test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', () => {
 	test.describe.configure({ mode: 'serial', ...SEVERAL_PEOPLE });
