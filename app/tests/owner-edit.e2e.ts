@@ -207,6 +207,14 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await expect(page.getByRole('link', { name: 'Read the current version first' })).toBeVisible();
 		await expect(box(page)).toHaveValue(mine);
 
+		// Changing who can see it has an answer of its own: the warning stays until the next Save.
+		await page.getByRole('button', { name: /^Who can see this: / }).click();
+		const drawer = page.locator('#reach-drawer');
+		await drawer.getByRole('button', { name: 'Save departments' }).click();
+		await expect(drawer.getByText('Saved.')).toBeVisible();
+		await drawer.getByRole('button', { name: 'Close' }).click();
+		await expect(page.getByRole('alert')).toContainText('changed while you were editing');
+
 		await save(page).click();
 		await expect(page).toHaveURL(new RegExp(`${path}$`));
 		await expect(

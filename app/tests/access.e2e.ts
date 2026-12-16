@@ -396,9 +396,13 @@ test.describe('TSK-8A66A7 who can see a document, on the document', () => {
 		const summary = page.getByLabel('Who can see this: Whole team', { exact: true });
 		await expect(summary).toBeVisible();
 		await summary.click();
-		await expect(
-			page.getByRole('list', { name: 'People who can see this' }).getByRole('listitem')
-		).toHaveCount(7);
+		// By name, not by number: other tests invite people into the same team meanwhile.
+		const people = page
+			.getByRole('list', { name: 'People who can see this' })
+			.getByRole('listitem');
+		for (const name of ['demo', 'viewer', 'editor', 'approver', 'writer', 'trainer', 'lead'])
+			await expect(people.filter({ hasText: `${name}@kairan.test` })).toHaveCount(1);
+		await expect(people.filter({ hasText: 'other@kairan.test' })).toHaveCount(0);
 	});
 });
 

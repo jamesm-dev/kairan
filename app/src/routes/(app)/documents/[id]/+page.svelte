@@ -48,7 +48,8 @@
 			<a class={buttonSm} href="{here}?edit">Edit</a>
 		{/if}
 	{/if}
-	<!-- Who can see it, while editing too: its forms answer here, and what is typed stays. -->
+	<!-- Who can see it, while editing too: its forms answer here and, once the page's script runs, leave
+	     what is typed alone. -->
 	<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
 </DocumentBar>
 

@@ -44,6 +44,14 @@
 	let reason = $state(untrack(() => refused?.reason ?? ''));
 	let version = $state(untrack(() => refused?.version ?? editor.version));
 
+	// Why the last Save was refused, kept until the next one. The page holds one answer for all its forms:
+	// sharing the document in between would take the warning away, and the next Save goes over the change
+	// it warns about.
+	let warning = $state(untrack(() => refused));
+	$effect(() => {
+		if (refused) warning = refused;
+	});
+
 	let formEl = $state<HTMLFormElement>();
 	const submit: SubmitFunction = ({ cancel }) => {
 		if (saving) {
@@ -118,10 +126,10 @@
 	<EditorPane bind:value={text} bind:preview links={editor.links} self={id} single />
 	<FloatingBar>
 		{#snippet above()}
-			{#if refused}
+			{#if warning}
 				<div role="alert" class="{problemBox} space-y-1">
-					<p>{refused.problem}</p>
-					{#if refused.movedOn}
+					<p>{warning.problem}</p>
+					{#if warning.movedOn}
 						<p>
 							<a
 								class="underline"
