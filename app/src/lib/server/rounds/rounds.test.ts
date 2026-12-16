@@ -261,6 +261,16 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 		expect(await versionOf(s.id)).toBe(2);
 	});
 
+	it('a page opened by someone who cannot read the document settles nothing on it', async () => {
+		const s = await shop(['Editor', 'Approver']);
+		await submit(s, s.people[0]!, COUNTED, 'It was wrong on Friday.', T0);
+		const outsider = await shop([]);
+		for (const who of [outsider.owner, undefined]) await catchUp(db(), who, s.id, at(48));
+		expect((await only(s)).status).toBe('waiting');
+		await catchUp(db(), s.people[1], s.id, at(48));
+		expect((await only(s)).status).toBe('agreed');
+	});
+
 	it('TSK-8F9B55 two closers at once settle it once', async () => {
 		const s = await shop(['Editor', 'Approver']);
 		await submit(s, s.people[0]!, COUNTED, 'It was wrong on Friday.', T0);
@@ -418,7 +428,7 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 			expect(checked).toBe(1);
 			expect((await only(fine)).status).toBe('agreed');
 			expect((await only(broken)).status).toBe('waiting');
-			await catchUp(db(), broken.id, at(401));
+			await catchUp(db(), broken.owner, broken.id, at(401));
 			expect(logged).toHaveBeenCalledTimes(2);
 			const lines = JSON.stringify(logged.mock.calls);
 			expect(lines).toContain('violates check constraint');

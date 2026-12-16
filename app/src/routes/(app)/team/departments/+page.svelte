@@ -8,14 +8,25 @@
 		problemBox,
 		savedBox,
 		softInput,
+		softPanel,
 		solid
 	} from '#lib/ui/styles.ts';
 	import { oneAtATime } from '../submit.svelte.ts';
 	import DepartmentCard from './DepartmentCard.svelte';
+	import GateSwitch from './GateSwitch.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const team = $derived(data.overview);
+	// A document in several departments needs approval when any of them asks for it.
+	const gatedElsewhere = (id: string) => {
+		const covered = team.departments
+			.filter((d) => d.gated && d.id !== id)
+			.flatMap((d) => d.documents.map((doc) => doc.id));
+		return team.departments
+			.find((d) => d.id === id)!
+			.documents.filter((doc) => covered.includes(doc.id)).length;
+	};
 	const { submit, ...busy } = oneAtATime();
 </script>
 
@@ -67,6 +78,7 @@
 	{#each team.departments as department (department.id)}
 		<DepartmentCard
 			{department}
+			gatedElsewhere={gatedElsewhere(department.id)}
 			members={team.members}
 			roles={team.roles}
 			{form}
@@ -76,4 +88,21 @@
 	{:else}
 		<p class="text-sm text-mute">No departments yet.</p>
 	{/each}
+
+	<section class="{softPanel} space-y-5" aria-labelledby="open-docs">
+		<div>
+			<h2 id="open-docs" class={panelTitle}>Documents open to the whole team</h2>
+			<p class={panelText}>The ones in no department. Everyone has their team role on them.</p>
+		</div>
+		<GateSwitch
+			id="gate-open"
+			department={null}
+			on={team.gated}
+			holders={team.members.map((member) => member.roleId)}
+			roles={team.roles}
+			{form}
+			{submit}
+			busy={busy.pending}
+		/>
+	</section>
 </div>

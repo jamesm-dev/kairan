@@ -5,8 +5,9 @@ import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.t
 import { record } from '#lib/server/db/record.ts';
 import { account, document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { saveDraft, submitDraft } from '#lib/server/editor/index.ts';
-import { ownerEdit } from '#lib/server/editor/owner.ts';
+import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
+import { advanceDocument, answerChange, waitingOn } from '#lib/server/rounds/index.ts';
 import {
 	addToDepartment,
 	createDepartment,
@@ -14,6 +15,7 @@ import {
 	createTeam,
 	joinWithInvite,
 	memberOf,
+	setGate,
 	teamOverview,
 	withdrawInvite
 } from '#lib/server/team/index.ts';
@@ -165,7 +167,10 @@ type Part = { kind: 'heading' | 'step'; text: string };
 const heading = (text: string): Part => ({ kind: 'heading', text });
 const step = (text: string): Part => ({ kind: 'step', text });
 
-/** A long HR document that five people and the owner changed over three weeks, for its History. */
+/**
+ * A long HR document that five people and the owner changed over three weeks, for its History, with three
+ * changes still waiting (ADR-0018 rule 8).
+ */
 export const ACTIVITY_DOCUMENT = { id: doc(107), title: 'New starter checklist' };
 const ACTIVITY_START: Part[] = [
 	heading('Before the first day'),
@@ -196,13 +201,28 @@ const insertAfter = (parts: Part[], text: string, added: Part) => {
 	return [...parts.slice(0, at + 1), added, ...parts.slice(at + 1)];
 };
 
-/** Each change: who made it, how long ago, why, and what it did to the steps. The owner's is direct. */
-const ACTIVITY_CHANGES: {
-	email: string;
-	hoursAgo: number;
-	reason: string;
-	change: (parts: Part[]) => Part[];
-}[] = [
+/** The people who may approve on it, the owner among them: a department of their own, with the gate on. */
+const PEOPLE_LEADS = {
+	name: 'People leads',
+	role: 'Approver',
+	members: ['approver@kairan.test', 'lead@kairan.test', 'trainer@kairan.test', DEMO_ACCOUNT.email]
+};
+
+type Moment = { hoursAgo: number } & (
+	| {
+			/** Who submits a change, why, and what it does to the steps. The owner's is direct. */
+			email: string;
+			reason: string;
+			change: (parts: Part[]) => Part[];
+	  }
+	/** From here on changes wait for the People leads. */
+	| { gate: true }
+	/** Someone answers the change `of` someone else that waits. */
+	| { email: string; of: string; objects?: string }
+);
+
+/** What happened to it, oldest first. */
+const ACTIVITY: Moment[] = [
 	{
 		email: 'writer@kairan.test',
 		hoursAgo: 18 * 24 - 2,
@@ -250,19 +270,8 @@ const ACTIVITY_CHANGES: {
 		}
 	},
 	{
-		email: 'lead@kairan.test',
-		hoursAgo: 3 * 24 - 4,
-		reason: 'Reception opens at 9:30 now, and a call on Friday catches problems early.',
-		change: (p) =>
-			reword(
-				reword(p, 'Meet at reception at 9:00', 'Meet at reception at 9:30'),
-				'Ask how the week went on Friday',
-				'Ask how the week went, in a short call on Friday afternoon'
-			)
-	},
-	{
 		email: 'writer@kairan.test',
-		hoursAgo: 20,
+		hoursAgo: 5 * 24 + 4,
 		reason: 'Payroll closes on the 20th: anyone added later is paid a month late.',
 		change: (p) =>
 			reword(
@@ -271,6 +280,35 @@ const ACTIVITY_CHANGES: {
 				'Add the new starter to payroll before the 20th of the month'
 			)
 	},
+	{ gate: true, hoursAgo: 5 * 24 },
+	// Agreed to once its 48 hours were over, 20 hours ago: one agreed, one objected, the owner was silent.
+	{
+		email: 'lead@kairan.test',
+		hoursAgo: 68,
+		reason: 'Reception opens at 9:30 now, and a call on Friday catches problems early.',
+		change: (p) =>
+			reword(
+				reword(p, 'Meet at reception at 9:00', 'Meet at reception at 9:30'),
+				'Ask how the week went on Friday',
+				'Ask how the week went, in a short call on Friday afternoon'
+			)
+	},
+	{ email: 'approver@kairan.test', of: 'lead@kairan.test', hoursAgo: 60 },
+	{
+		email: 'trainer@kairan.test',
+		of: 'lead@kairan.test',
+		hoursAgo: 51,
+		objects: 'The training room is only free until 10:00, so half an hour later is tight.'
+	},
+	// Still waiting. The owner has since changed the step it is about.
+	{
+		email: 'editor@kairan.test',
+		hoursAgo: 30,
+		reason: 'The last two new starters never saw the second floor.',
+		change: (p) =>
+			reword(p, 'Give a tour of the office', 'Give a tour of both floors of the office')
+	},
+	{ email: 'approver@kairan.test', of: 'editor@kairan.test', hoursAgo: 26 },
 	{
 		email: DEMO_ACCOUNT.email,
 		hoursAgo: 5,
@@ -282,8 +320,48 @@ const ACTIVITY_CHANGES: {
 				'Give a tour of the office',
 				'Give a tour of the office, and show where the first aid kit is'
 			)
+	},
+	// Still waiting, with one person for it and one against.
+	{
+		email: 'writer@kairan.test',
+		hoursAgo: 4,
+		reason: 'A laptop takes ten days to arrive now.',
+		change: (p) =>
+			reword(
+				p,
+				'Order the laptop; only the sales team gets a phone',
+				'Order the laptop two weeks ahead; only the sales team gets a phone'
+			)
+	},
+	{ email: 'lead@kairan.test', of: 'writer@kairan.test', hoursAgo: 3 },
+	{
+		email: 'trainer@kairan.test',
+		of: 'writer@kairan.test',
+		hoursAgo: 2.5,
+		objects: 'Two weeks is too early: the start date often still moves.'
+	},
+	// A second one that day, so it waits for the next round to go out.
+	{
+		email: 'lead@kairan.test',
+		hoursAgo: 2,
+		reason: 'People park on the wrong side and get a ticket on day one.',
+		change: (p) =>
+			insertAfter(
+				p,
+				'Send the welcome email a week ahead, with the start time, the address and who to ask for',
+				step('Say where to park, and register the car')
+			)
 	}
 ];
+
+/** The steps of a text `fromSections` wrote, so a change is made on whatever is official by then. */
+const partsOf = (text: string): Part[] =>
+	splitBlocks(text).map((block) => {
+		const line = block.text.trim();
+		return block.kind === 'heading'
+			? heading(line.replace(/^#+ /, ''))
+			: step(line.replace(/^\d+\. /, ''));
+	});
 
 /** Writes a document of the team with its entries, once: false when its fixed id is already there. */
 async function makeDemoDocument(
@@ -415,79 +493,97 @@ async function joinDemoPerson(
 }
 
 /**
- * The activity document, once: its people join HR, the owner writes it three weeks back and places it
- * in HR, then each change goes in as anyone's does, saved as a draft and submitted with its reason.
- * Stops quietly at the first change that does not go in; the tests say whether all of them did.
+ * The activity document, once: its people join HR, the owner writes it three weeks back and places it in
+ * HR and with the People leads, who approve there. Then everything in ACTIVITY happens to it as it would
+ * to any document: drafts submitted with a reason, answers, the owner's own edit, each at its time.
+ * Stops quietly at the first thing that does not work; the tests say whether all of it did.
  */
 async function seedActivityDocument(db: Db, ownerId: string, now: Date): Promise<void> {
-	if ((await db.$count(document, eq(document.id, ACTIVITY_DOCUMENT.id))) > 0) return;
+	const id = ACTIVITY_DOCUMENT.id;
+	if ((await db.$count(document, eq(document.id, id))) > 0) return;
 	const me = await memberOf(db, ownerId);
 	const overview = await teamOverview(db, ownerId, now);
 	const hr = overview?.departments.find((d) => d.name === 'HR');
+	const approver = overview?.roles.find((r) => r.name === PEOPLE_LEADS.role);
 	// A local copy whose HR was renamed or removed gets neither the people nor the document.
-	if (!me || !hr) return;
+	if (!me || !hr || !approver) return;
 	for (const person of ACTIVITY_PEOPLE) await joinDemoPerson(db, ownerId, person, now);
+	const made = await createDepartment(
+		db,
+		ownerId,
+		{ name: PEOPLE_LEADS.name, roleId: approver.id },
+		now
+	);
+	const leads = made.ok
+		? made.departmentId
+		: overview?.departments.find((d) => d.name === PEOPLE_LEADS.name)?.id;
+	if (!leads) return;
+	const idOf = async (email: string) =>
+		(await db.select({ id: account.id }).from(account).where(eq(account.email, email)))[0]?.id;
+	for (const email of PEOPLE_LEADS.members) {
+		const who = await idOf(email);
+		if (who) await addToDepartment(db, ownerId, leads, who, now);
+	}
 
 	const hour = 60 * 60 * 1000;
 	const start = new Date(now.getTime() - 21 * 24 * hour);
-	const spec = { ...ACTIVITY_DOCUMENT, heading: '', steps: [], departments: ['HR'] };
-	const made = await makeDemoDocument(
-		db,
-		me.organizationId,
-		me.label,
-		{ ...spec, markdown: fromSections(ACTIVITY_START) },
-		start
-	);
-	if (!made) return;
+	const spec = { ...ACTIVITY_DOCUMENT, heading: '', steps: [], departments: [] };
+	const written = { ...spec, markdown: fromSections(ACTIVITY_START) };
+	if (!(await makeDemoDocument(db, me.organizationId, me.label, written, start))) return;
 	await setDocumentPlacement(
 		db,
 		ownerId,
-		ACTIVITY_DOCUMENT.id,
-		{ departmentIds: [hr.id], confirmed: true },
+		id,
+		{ departmentIds: [hr.id, leads], confirmed: true },
 		start
 	);
 
-	let parts = ACTIVITY_START;
-	let version = 1;
-	for (const c of ACTIVITY_CHANGES) {
-		const [who] = await db
-			.select({ id: account.id })
-			.from(account)
-			.where(eq(account.email, c.email));
-		if (!who) return;
-		const at = new Date(now.getTime() - c.hoursAgo * hour);
-		parts = c.change(parts);
-		const text = fromSections(parts);
-		if (c.email === DEMO_ACCOUNT.email) {
-			const edited = await ownerEdit(
-				db,
-				ownerId,
-				ACTIVITY_DOCUMENT.id,
-				{ text, baseVersion: version, reason: c.reason },
-				at
-			);
-			if (!edited.ok) return;
-			version = edited.version;
+	for (const m of ACTIVITY) {
+		const at = new Date(now.getTime() - m.hoursAgo * hour);
+		if ('gate' in m) {
+			await setGate(db, ownerId, { departmentId: leads, on: true }, at);
 			continue;
 		}
-		const saved = await saveDraft(
-			db,
-			who.id,
-			ACTIVITY_DOCUMENT.id,
-			{ text, baseVersion: version },
-			at
-		);
-		if (!saved.ok) return;
-		const done = await submitDraft(
-			db,
-			who.id,
-			ACTIVITY_DOCUMENT.id,
-			{ reason: c.reason, baseVersion: version, savedAt: at.toISOString() },
-			at
-		);
-		if (!done.ok) return;
-		version = done.version;
+		const who = await idOf(m.email);
+		if (!who || !(await happens(db, { ownerId, who, id, m }, at))) return;
 	}
+}
+
+/** One change or answer in ACTIVITY, made the way anyone makes one. False when it did not work. */
+async function happens(
+	db: Db,
+	{
+		ownerId,
+		who,
+		id,
+		m
+	}: { ownerId: string; who: string; id: string; m: Exclude<Moment, { gate: true }> },
+	at: Date
+): Promise<boolean> {
+	if ('of' in m) {
+		const author = await db.select({ id: account.id }).from(account).where(eq(account.email, m.of));
+		const change = (await waitingOn(db, id)).find((w) => w.accountId === author[0]?.id);
+		if (!change) return false;
+		const answer = m.objects === undefined ? 'agree' : 'object';
+		const input = { submissionId: change.id, revision: change.revision, answer, reason: m.objects };
+		return (await answerChange(db, who, id, input, at)).ok;
+	}
+	// What was due by then comes first, so the change is made on the text there was.
+	await advanceDocument(db, id, at);
+	if (who === ownerId) {
+		const editor = await openOwnerEditor(db, ownerId, id);
+		if (!editor) return false;
+		const text = fromSections(m.change(partsOf(editor.text)));
+		const input = { text, baseVersion: editor.version, reason: m.reason };
+		return (await ownerEdit(db, ownerId, id, input, at)).ok;
+	}
+	const editor = await openEditor(db, who, id);
+	if (!editor) return false;
+	const text = fromSections(m.change(partsOf(editor.official)));
+	const baseVersion = editor.document.version;
+	if (!(await saveDraft(db, who, id, { text, baseVersion }, at)).ok) return false;
+	const input = { reason: m.reason, baseVersion, savedAt: at.toISOString() };
+	return (await submitDraft(db, who, id, input, at)).ok;
 }
 
 /** Gives the demo owner a team with three roles, four people and three departments, once. */

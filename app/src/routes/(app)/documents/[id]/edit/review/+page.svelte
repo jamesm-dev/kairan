@@ -3,6 +3,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { answerWithinWords } from '#lib/rounds.ts';
 	import { splitBlocks } from '#lib/documents/markdown/index.ts';
 	import EditorBar from '#lib/ui/EditorBar.svelte';
 	import EditorChange from '#lib/ui/EditorChange.svelte';
@@ -30,11 +31,16 @@
 		};
 	};
 
-	// A change that only moves blank lines is folded into one quiet line, not shown as a card.
-	const shown = $derived(
-		data.review.changes.filter((c) => !(c.type === 'edit' && c.layoutOnly === true))
+	// A change that only moves blank lines is folded into one quiet line, not shown as a card. So are
+	// steps that only got another number, unless that is all there is.
+	const real = $derived(
+		data.review.changes
+			.map((change, i) => ({ change, renumbered: data.review.renumbered[i] === true }))
+			.filter(({ change }) => !(change.type === 'edit' && change.layoutOnly === true))
 	);
-	const layoutOnly = $derived(data.review.changes.length - shown.length);
+	const layoutOnly = $derived(data.review.changes.length - real.length);
+	const shown = $derived(real.filter((c) => !c.renumbered).map((c) => c.change));
+	const renumbered = $derived(real.length - shown.length);
 	const blocks = $derived(splitBlocks(data.draftText));
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -78,6 +84,11 @@
 				/>
 			{/each}
 		</ul>
+		{#if renumbered > 0}
+			<p class="text-sm text-mute">
+				{plural(renumbered, 'other step only gets a', 'other steps only get a')} new number
+			</p>
+		{/if}
 		{#if layoutOnly > 0}
 			<p class="text-sm text-mute">{plural(layoutOnly, 'change', 'changes')} to blank lines only</p>
 		{/if}
@@ -87,7 +98,9 @@
 			<input type="hidden" name="savedAt" value={data.review.savedAt} />
 			<div class="space-y-3 px-5 pt-5 pb-5 sm:px-6">
 				<div>
-					<label class={label} for="reason">Why are you making this change?</label>
+					<label class={label} for="reason">
+						{data.waits?.revises ? 'Why are you revising it?' : 'Why are you making this change?'}
+					</label>
 					<textarea
 						id="reason"
 						name="reason"
@@ -97,13 +110,29 @@
 						rows="3"
 						class="{input} py-2"></textarea>
 				</div>
+				{#if data.waits}
+					<p class="text-sm leading-relaxed text-mute">
+						{#if !data.waits.revises}
+							The people who can approve here are asked first. They have
+							{answerWithinWords(data.waits.answerHours)} to agree or object, and no response counts as
+							agreeing.
+						{:else if data.waits.revises.asked}
+							This takes the place of your change that waits. Everyone is asked again, with
+							{answerWithinWords(data.waits.answerHours)} to answer.
+						{:else}
+							This takes the place of your change that waits to go out.
+						{/if}
+					</p>
+				{/if}
 				{#if form?.problem}
 					<p role="alert" class={problemBox}>{form.problem}</p>
 				{/if}
 			</div>
 			<div class={panelFoot}>
 				<a class={button} href={editHref}>Back to editing</a>
-				<button type="submit" disabled={pending} class={solid}>Submit changes</button>
+				<button type="submit" disabled={pending} class={solid}>
+					{data.waits ? 'Send for approval' : 'Submit changes'}
+				</button>
 			</div>
 		</form>
 	{/if}

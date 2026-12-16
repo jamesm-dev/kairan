@@ -2,16 +2,18 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
 import { discardDraft, openEditor, saveDraft } from '#lib/server/editor/index.ts';
+import { catchUp, draftRevises } from '#lib/server/rounds/index.ts';
 import { actorOf, text } from '../../../team/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	// No doc:edit, no document, not signed in: all the same 404 (the contract answers null).
-	const editor = locals.account
-		? await openEditor(await getDb(), locals.account.id, params.id)
-		: null;
-	if (!editor) error(404, 'There is no document here.');
-	return { editor };
+	const db = await getDb();
+	// A round may have ended since the schedule last looked: a draft starts from what is official now.
+	await catchUp(db, locals.account?.id, params.id, new Date());
+	const editor = locals.account ? await openEditor(db, locals.account.id, params.id) : null;
+	if (!editor || !locals.account) error(404, 'There is no document here.');
+	return { editor, revises: await draftRevises(db, locals.account.id, params.id) };
 };
 
 /** What the form sent: the text and the version the editor was opened on. Saving never moves a draft's own base. */

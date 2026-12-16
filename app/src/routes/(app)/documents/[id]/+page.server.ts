@@ -3,29 +3,40 @@ import { resolve } from '$app/paths';
 import { ACTIVITY_COOKIE, activityState } from '#lib/activity.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { openDocument } from '#lib/server/access/index.ts';
+import { diffBudget } from '#lib/documents/diff.ts';
 import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
+import { catchUp } from '#lib/server/rounds/index.ts';
+import { documentPending } from '#lib/server/rounds/pending.ts';
 import { actorOf, answer, text } from '../../team/form.ts';
+import { pendingActions } from './pending.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals, url, cookies }) => {
 	// Signed in is checked once, in hooks.server.ts. Every "no" below is the same 404.
 	const db = await getDb();
+	// A round may have ended since the schedule last looked: the page shows what is official now.
+	await catchUp(db, locals.account?.id, params.id, new Date());
 	const page = locals.account ? await openDocument(db, locals.account.id, params.id) : null;
 	if (!page || !locals.account) error(404, 'There is no document here.');
+	const budget = diffBudget();
+	const pending = await documentPending(db, locals.account.id, params.id, { budget });
 	const history = await documentHistory(db, locals.account.id, params.id, {
-		older: olderFrom(url)
+		older: olderFrom(url),
+		budget
 	});
-	if (!history) error(404, 'There is no document here.');
+	if (!pending || !history) error(404, 'There is no document here.');
 	// `?edit`: the team owner edits the text in place. For anyone else the page is the page to read.
 	const editor = url.searchParams.has('edit')
 		? await openOwnerEditor(db, locals.account.id, params.id)
 		: null;
-	return { page, history, editor, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
+	return { page, pending, history, editor, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
 };
 
 export const actions = {
+	...pendingActions,
+
 	/** The team owner's own edit: official at once (ADR-0018). Refused, what they typed comes back. */
 	edit: async (event) => {
 		const actor = actorOf(event);

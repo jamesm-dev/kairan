@@ -25,6 +25,7 @@
 	<p class="mt-3 text-mute">{title}</p>
 	<ActivityLists
 		history={data.history}
+		pending={data.pending}
 		base={resolve('/(app)/documents/[id]/activity', { id: data.id })}
 		fullPage
 	/>

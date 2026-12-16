@@ -104,6 +104,7 @@ const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 const DOCUMENT_ROUTES = [
 	'/documents/[id]',
 	'/documents/[id]/activity',
+	'/documents/[id]/activity/[change]',
 	'/documents/[id]/edit',
 	'/documents/[id]/edit/review'
 ];
@@ -111,7 +112,8 @@ const DOCUMENT_ROUTES = [
 const DOWNLOAD_ROUTE = '/documents/[id]/download';
 const FORMATS = ['md', 'html', 'pdf', 'docx'];
 
-const fill = (route: string, id: string) => route.replace('[id]', id);
+// No such change: the document is what decides here. approval.e2e.ts asks for a change that is there.
+const fill = (route: string, id: string) => route.replace('[id]', id).replace('[change]', doc(999));
 
 /** What a person sees of a refusal: the address, the tab title, the heading and the words. */
 async function sees(page: Page, path: string) {

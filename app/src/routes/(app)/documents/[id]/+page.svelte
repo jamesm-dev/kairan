@@ -62,6 +62,7 @@
 
 <Activity
 	history={data.history}
+	pending={data.pending}
 	saved={data.activity}
 	documentId={doc.id}
 	editing={data.editor !== null}

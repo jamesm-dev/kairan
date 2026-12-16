@@ -119,10 +119,11 @@ const trimmed = (column: typeof event.before | typeof event.after) =>
 	sql`rtrim(${column}, E' \\t\\r\\n\\f')`;
 /**
  * A step's words without its list number and trailing blank space, worked out by the database. Digits are a
- * list number only with space or the end of the line after the mark: "1.5 ml" and "9.30 Open" are words.
+ * list number only with space or the end of the line after the mark: "1.5 ml" and "9.30 Open" are words. A
+ * line break takes the number's place, so one taken away is a change of words.
  */
 export const words = (column: typeof event.before | typeof event.after) =>
-	sql`regexp_replace(${trimmed(column)}, '^(\\s*)[0-9]{1,9}(?=[.)](\\s|$))', '\\1')`;
+	sql`regexp_replace(${trimmed(column)}, '^(\\s*)[0-9]{1,9}(?=[.)](\\s|$))', '\\1' || chr(10))`;
 
 /**
  * Of these edits, the ones that only changed a list number ('number') or blank space at the end ('blank').

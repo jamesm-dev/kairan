@@ -5,7 +5,7 @@
 	import EditorBar from '#lib/ui/EditorBar.svelte';
 	import EditorPane from '#lib/ui/EditorPane.svelte';
 	import EditorSaved from '#lib/ui/EditorSaved.svelte';
-	import { buttonSm, ghostSm, problemBox, solidSm } from '#lib/ui/styles.ts';
+	import { buttonSm, ghostSm, problemBox, savedBox, solidSm } from '#lib/ui/styles.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -94,6 +94,14 @@
 				Use my draft on the new version
 			</button>
 		</div>
+	{/if}
+	{#if data.revises}
+		<p role="status" class={savedBox}>
+			You are revising your change that waits for approval.
+			{data.revises.asked
+				? 'It still waits as it was. Once you send this, everyone is asked again.'
+				: 'It still waits as it was, until you send this.'}
+		</p>
 	{/if}
 	{#if form?.problem}
 		<p role="alert" class={problemBox}>{form.problem}</p>

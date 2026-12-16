@@ -11,7 +11,7 @@
  * change cut short by that is read whole on a page of its own (`only`), as nobody should agree to what
  * they were not shown: one change is never longer than a document may be.
  */
-import { and, asc, count, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
 import { compareText, diffBudget, type DiffBudget } from '#lib/documents/diff.ts';
 import { goesOutAt, standing, type Answer, type Standing } from '#lib/rounds.ts';
@@ -215,31 +215,33 @@ async function changedBy(
 		.limit(MOST_STEPS);
 	if (marks.length === 0) return () => 'other';
 	const edits = await db
-		.select({ sectionId: event.sectionId, at: event.at, who: event.actorLabel })
+		.select({
+			sectionId: event.sectionId,
+			at: event.at,
+			who: event.actorLabel,
+			numbered: sql<boolean>`${event.type} = 'section.edited' and ${words(event.before)} = ${words(event.after)}`
+		})
 		.from(event)
 		.where(
 			and(
 				ofDocument,
 				inArray(event.sectionId, [...new Set(moved.map((m) => m.sectionId))]),
-				or(
-					eq(event.type, 'section.removed'),
-					and(
-						eq(event.type, 'section.edited'),
-						sql`${words(event.before)} <> ${words(event.after)}`
-					)
-				)
+				inArray(event.type, ['section.removed', 'section.edited'])
 			)
 		)
 		.limit(MOST_STEPS);
-	return (changeId, sectionId) =>
-		edits.some(
-			(e) =>
-				e.sectionId === sectionId &&
-				e.at >= writtenAt.get(changeId)! &&
-				marks.some((m) => m.at.getTime() === e.at.getTime() && m.who === e.who)
+	return (changeId, sectionId) => {
+		const since = edits.filter(
+			(e) => e.sectionId === sectionId && e.at >= writtenAt.get(changeId)!
+		);
+		// Numbers follow from other steps: who changed only one counts only when nobody changed the words.
+		const reworded = since.filter((e) => !e.numbered);
+		return (reworded.length > 0 ? reworded : since).some((e) =>
+			marks.some((m) => m.at.getTime() === e.at.getTime() && m.who === e.who)
 		)
 			? 'owner'
 			: 'other';
+	};
 }
 
 /**

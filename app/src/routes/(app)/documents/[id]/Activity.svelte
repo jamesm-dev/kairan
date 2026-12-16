@@ -10,6 +10,7 @@
 	} from '#lib/activity.ts';
 	import { keepPreference } from '#lib/preference.ts';
 	import type { DocumentHistory } from '#lib/server/documents/history.ts';
+	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import ActivityLists from './ActivityLists.svelte';
 
@@ -21,11 +22,13 @@
 	 */
 	let {
 		history,
+		pending,
 		saved,
 		documentId,
 		editing = false
 	}: {
 		history: DocumentHistory;
+		pending: DocumentPending;
 		/** Whether it sits beside the text, as last left in this browser. */
 		saved: ActivityState;
 		documentId: string;
@@ -128,6 +131,13 @@
 				: 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]'
 		}`
 	);
+	// What the round button says: changes that wait for this person's answer show on it as a number.
+	const forYou = $derived(pending.forYou);
+	const name = $derived(
+		forYou === 0
+			? 'Activity'
+			: `Activity, ${forYou === 1 ? '1 change waits' : `${forYou} changes wait`} for your answer`
+	);
 	const iconButton =
 		'relative inline-flex size-9 items-center justify-center rounded-lg text-mute transition-colors duration-150 before:absolute before:-inset-1 before:content-[""] hover:bg-soft hover:text-ink [&_svg]:size-5';
 </script>
@@ -136,12 +146,20 @@
 
 {#snippet face()}
 	<Icon name="activity" />
+	{#if forYou > 0}
+		<span
+			aria-hidden="true"
+			class="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-mint px-1 text-xs font-semibold text-black ring-2 ring-paper"
+		>
+			{forYou > 99 ? '99+' : forYou}
+		</span>
+	{/if}
 	<!-- What it is, under a pointer. Decoration: the button's name says it. -->
 	<span
 		aria-hidden="true"
 		class="pointer-events-none absolute top-1/2 right-full mr-3 -translate-y-1/2 rounded-lg bg-ink px-3 py-2 text-xs whitespace-nowrap text-paper opacity-0 shadow-pop transition-opacity duration-150 group-hover:opacity-100 motion-reduce:transition-none max-md:hidden"
 	>
-		Activity
+		{name}
 	</span>
 {/snippet}
 
@@ -152,7 +170,7 @@
 		<button
 			type="submit"
 			bind:this={show}
-			aria-label="Activity"
+			aria-label={name}
 			aria-expanded="false"
 			aria-controls={PANEL}
 			class="{round} max-xl:hidden"
@@ -161,7 +179,7 @@
 		</button>
 	{/if}
 </form>
-<button type="button" popovertarget={PANEL} aria-label="Activity" class="{round} xl:hidden">
+<button type="button" popovertarget={PANEL} aria-label={name} class="{round} xl:hidden">
 	{@render face()}
 </button>
 
@@ -247,6 +265,6 @@
 	</div>
 
 	<div class="flex-1 overflow-y-auto pb-10">
-		<ActivityLists {history} base={here} />
+		<ActivityLists {history} {pending} base={here} />
 	</div>
 </aside>

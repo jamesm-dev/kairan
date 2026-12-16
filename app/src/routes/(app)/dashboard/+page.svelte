@@ -3,12 +3,17 @@
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import DocumentList from '#lib/ui/DocumentList.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import Moment from '#lib/ui/Moment.svelte';
 	import { ghostSm, panelTitle, solid } from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import type { PageProps } from './$types';
 
-	/** Home: the documents to open, then the account. Open space and soft tiles, like a document's page. */
+	/**
+	 * Home: what waits for this person, when anything does, then the documents to open, then the account.
+	 * Open space and soft tiles, like a document's page.
+	 */
 	let { data }: PageProps = $props();
+	const { answer, back } = $derived(data.waiting);
 </script>
 
 <svelte:head>
@@ -31,6 +36,38 @@
 				</p>
 			</div>
 			<a class={solid} href={resolve('/(app)/start')}>Start your team</a>
+		</section>
+	{/if}
+
+	{#if answer.length > 0 || back.length > 0}
+		<section class="space-y-3" aria-labelledby="waiting-heading">
+			<h2 id="waiting-heading" class={panelTitle}>Waiting for you</h2>
+			<ul role="list" class="space-y-1">
+				{#each answer as doc (doc.id)}
+					<li>
+						<TileRow
+							icon="activity"
+							title={doc.title}
+							href={resolve('/(app)/documents/[id]/activity', { id: doc.id })}
+						>
+							{doc.changes === 1 ? '1 change waits' : `${doc.changes} changes wait`} for your answer,
+							until <Moment at={doc.deadline} />
+						</TileRow>
+					</li>
+				{/each}
+				{#each back as doc (doc.id)}
+					<li>
+						<TileRow
+							icon="pencil"
+							title={doc.title}
+							href={resolve('/(app)/documents/[id]/activity', { id: doc.id })}
+						>
+							{doc.changes === 1 ? 'A change of yours' : `${doc.changes} changes of yours`} came back
+							to you
+						</TileRow>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
