@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { account, recoveryCode, session } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password.ts';
@@ -14,7 +14,9 @@ import {
 export type Account = { id: string; email: string };
 export const SESSION_COOKIE = 'kairan_session';
 export type NewSession = { token: string; expiresAt: Date };
-export type Problems = Partial<Record<'email' | 'password' | 'confirm' | 'code' | 'form', string>>;
+export type Problems = Partial<
+	Record<'email' | 'password' | 'confirm' | 'code' | 'current' | 'form', string>
+>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 30;
@@ -264,6 +266,45 @@ export async function signOut(db: Db, token: string): Promise<void> {
 	const raw = text(token);
 	if (raw === '') return;
 	await db.delete(session).where(eq(session.id, sha256(raw)));
+}
+
+/**
+ * A signed-in person's new password (ADR-0021 rule 1). Wrong current passwords count as wrong
+ * sign-ins do, so a stolen session cannot guess its way to the password. Every other browser is
+ * signed out; the one holding `keepToken` stays. Recovery codes are untouched.
+ */
+export async function changePassword(
+	db: Db,
+	accountId: string,
+	keepToken: string,
+	input: { current: string; password: string; confirm: string },
+	now: Date,
+	client: string
+): Promise<{ ok: true } | { ok: false; problems: Problems }> {
+	const current = text(input?.current);
+	const problems: Problems = checkNewPassword(input?.password, input?.confirm);
+	if (current === '') problems.current = 'Enter your current password.';
+	if (Object.keys(problems).length > 0) return { ok: false, problems };
+
+	const [row] = await db.select().from(account).where(eq(account.id, accountId));
+	if (!row) return formProblem('Sign in again to change your password.');
+	const emailKey = counterKey('fail-email', row.email);
+	const clientKey = counterKey('fail-client', text(client));
+	// Claimed before any scrypt work: a burst of guesses cannot all get through.
+	const wait = await claimFailureTries(db, emailKey, clientKey, now);
+	if (wait > 0) return formProblem(tooManyTries(wait));
+	if (!(await verifyPassword(current, row.passwordHash))) {
+		return { ok: false, problems: { current: 'That is not your current password.' } };
+	}
+	await clearFailures(db, emailKey, clientKey);
+
+	const passwordHash = await hashPassword(text(input.password));
+	const keep = sha256(text(keepToken));
+	await db.transaction(async (tx) => {
+		await tx.update(account).set({ passwordHash }).where(eq(account.id, accountId));
+		await tx.delete(session).where(and(eq(session.accountId, accountId), ne(session.id, keep)));
+	});
+	return { ok: true };
 }
 
 export async function recoveryCodesLeft(db: Db, accountId: string): Promise<number> {

@@ -315,6 +315,54 @@ test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon'
 	await check();
 });
 
+test('TSK-E14BC4 the account page changes the password, and signs out every other browser', async ({
+	page,
+	browser
+}, info) => {
+	const email = emailFor(info);
+	await createAccount(page, email);
+	const elsewhere = await browser.newContext({ ...info.project.use });
+	try {
+		const other = await elsewhere.newPage();
+		await untilNotSlowed(other, () => signIn(other, email, PASSWORD));
+		await expect(other).toHaveURL(/\/dashboard$/);
+
+		await page.goto('/account');
+		const changeForm = page.getByRole('region', { name: 'Password' });
+		const fill = async (current: string, next: string, again = next) => {
+			await page.getByLabel('Current password').fill(current);
+			await page.getByLabel('New password', { exact: true }).fill(next);
+			await page.getByLabel('Retype new password').fill(again);
+			await changeForm.getByRole('button', { name: 'Change password' }).click();
+		};
+		const fresh = 'a changed long password';
+		await fill('not my password at all', fresh);
+		await expect(page.getByText('That is not your current password.')).toBeVisible();
+		await expect(page.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
+		await fill(PASSWORD, fresh, 'something else entirely');
+		await expect(page.getByText('The two passwords are different.')).toBeVisible();
+
+		await untilNotSlowed(page, () => fill(PASSWORD, fresh));
+		await expect(page.getByRole('status')).toContainText('Your password is changed.');
+		// No password stays in the form once it is done.
+		await expect(page.getByLabel('Current password')).toHaveValue('');
+
+		// The other browser is out; this one is still in.
+		await other.goto('/account');
+		await expect(other).toHaveURL(/\/signin/);
+		await page.goto('/account');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+		await signOut(page);
+		await signIn(page, email, PASSWORD);
+		await expect(page.getByText("That email and password don't match.")).toBeVisible();
+		await untilNotSlowed(page, () => signIn(page, email, fresh));
+		await expect(page).toHaveURL(/\/dashboard$/);
+	} finally {
+		await elsewhere.close();
+	}
+});
+
 test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({
 	page
 }, info) => {

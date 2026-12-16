@@ -6,6 +6,7 @@ import { account, attemptCounter, recoveryCode, session } from '#lib/server/db/s
 import type { Opened } from '#lib/server/db/types.ts';
 import { DEMO_ACCOUNT, seedDemoAccount } from './demo.ts';
 import {
+	changePassword,
 	createAccount,
 	lookupEmail,
 	readSession,
@@ -198,6 +199,85 @@ describe('accounts', () => {
 		});
 		expect(await recoveryCodesLeft(db(), made.account.id)).toBe(9);
 	});
+
+	it('TSK-E14BC4 changes the password with the current one, and signs out every other browser', async () => {
+		const email = fresh();
+		const made = await create(email);
+		if (!made.ok) throw new Error('expected an account');
+		const elsewhere = await signIn(db(), { email, password: PASSWORD }, T0, 'c-change');
+		if (!elsewhere.ok) throw new Error('expected a session');
+		const next = 'a different long password';
+		const change = (input: Partial<{ current: string; password: string; confirm: string }>) =>
+			changePassword(
+				db(),
+				made.account.id,
+				made.session.token,
+				{ current: PASSWORD, password: next, confirm: next, ...input },
+				T0,
+				'c-change'
+			);
+
+		// Each refusal says what to fix, and changes nothing.
+		expect(await change({ current: '' })).toEqual({
+			ok: false,
+			problems: { current: 'Enter your current password.' }
+		});
+		expect(await change({ password: 'short', confirm: 'short' })).toEqual({
+			ok: false,
+			problems: { password: 'Use at least 12 characters.' }
+		});
+		expect(await change({ confirm: 'something else entirely' })).toEqual({
+			ok: false,
+			problems: { confirm: 'The two passwords are different.' }
+		});
+		expect(await change({ current: 'not the password at all' })).toEqual({
+			ok: false,
+			problems: { current: 'That is not your current password.' }
+		});
+		expect(await readSession(db(), elsewhere.session.token, T0)).not.toBeNull();
+		expect((await signIn(db(), { email, password: PASSWORD }, T0, 'c-change')).ok).toBe(true);
+
+		expect(await change({})).toEqual({ ok: true });
+		expect((await signIn(db(), { email, password: PASSWORD }, T0, 'c-change')).ok).toBe(false);
+		const again = await signIn(db(), { email, password: next }, T0, 'c-change');
+		expect(again.ok).toBe(true);
+		// This browser stays; the other one, signed in before the change, is out.
+		expect(await readSession(db(), made.session.token, T0)).not.toBeNull();
+		expect(await readSession(db(), elsewhere.session.token, T0)).toBeNull();
+		// Recovery codes are untouched, and the stored hash is never the password.
+		expect(await recoveryCodesLeft(db(), made.account.id)).toBe(10);
+		const [row] = await db().select().from(account).where(eq(account.id, made.account.id));
+		expect(row!.passwordHash).not.toContain(next);
+	});
+
+	it('TSK-E14BC4 slows wrong current passwords as it slows wrong sign-ins, for the same email', async () => {
+		const email = fresh();
+		const made = await create(email);
+		if (!made.ok) throw new Error('expected an account');
+		const wrong = (at: Date, current = 'wrong wrong wrong') =>
+			changePassword(
+				db(),
+				made.account.id,
+				made.session.token,
+				{ current, password: 'never set this one', confirm: 'never set this one' },
+				at,
+				'c-guess'
+			);
+		for (let i = 0; i < 5; i++)
+			expect(await wrong(T0)).toEqual({
+				ok: false,
+				problems: { current: 'That is not your current password.' }
+			});
+		// The sixth waits, even with the right password, and so does signing in to the same email.
+		expect(await wrong(T0)).toMatchObject({ ok: false, problems: { form: TOO_MANY } });
+		expect(await wrong(T0, PASSWORD)).toMatchObject({ ok: false, problems: { form: TOO_MANY } });
+		expect(await signIn(db(), { email, password: PASSWORD }, T0, 'c-other')).toMatchObject({
+			problems: { form: TOO_MANY }
+		});
+		expect((await signIn(db(), { email, password: PASSWORD }, later(10 * SEC), 'c-other')).ok).toBe(
+			true
+		);
+	}, 120_000);
 
 	it('TSK-77818B slows the sixth wrong password for one email, and forgives', async () => {
 		const email = fresh();
