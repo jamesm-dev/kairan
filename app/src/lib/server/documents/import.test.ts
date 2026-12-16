@@ -315,18 +315,23 @@ describe('reading in the browser: web pages', () => {
 		}
 	});
 
+	// The next two build large pages, and GitHub's two-core machine, reading four test files at once,
+	// has taken up to 14 times as long as a laptop over them: 4.5 and 6.4 seconds. Their limit is set
+	// against the attack instead, which still fails it by far.
 	it('refuses a table that would grow far past what it holds', async () => {
 		const wide = '<td colspan="100"></td>'.repeat(200);
 		const html = `<table><tr>${wide}</tr>${'<tr></tr>'.repeat(20_000)}</table>`;
 		const { ms, result } = await timed(text('wide.html', html));
-		expect(ms).toBeLessThan(3000);
+		expect(ms).toBeLessThan(20_000);
 		expect(result.ok ? '' : result.problem).toMatch(/too many layers|too long/);
 	});
 
 	it('numbers a long list in linear time', async () => {
+		// Numbering each item by searching its list again, as Turndown does, took 37 seconds on a
+		// laptop for these 100,000 items. Counting each list once takes about 1.3.
 		const html = `<ol>${'<li>i</li>'.repeat(100_000)}</ol>`;
 		const { ms, result } = await timed(text('list.html', html));
-		expect(ms).toBeLessThan(5000);
+		expect(ms).toBeLessThan(20_000);
 		expect(result.ok ? '' : result.problem).toMatch(/too long/);
 	});
 });
