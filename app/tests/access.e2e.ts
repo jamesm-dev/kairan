@@ -403,6 +403,8 @@ test.describe('TSK-8A66A7 who can see a document, on the document', () => {
 		for (const name of ['demo', 'viewer', 'editor', 'approver', 'writer', 'trainer', 'lead'])
 			await expect(people.filter({ hasText: `${name}@kairan.test` })).toHaveCount(1);
 		await expect(people.filter({ hasText: 'other@kairan.test' })).toHaveCount(0);
+		// Someone outside the team would be listed with no address.
+		await expect(people.filter({ hasNotText: '@' })).toHaveCount(0);
 	});
 });
 

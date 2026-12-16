@@ -41,6 +41,7 @@ const lg = 'min-h-11 px-5 text-base [&_svg]:size-5';
 const looks = {
 	solid: 'bg-ink text-paper hover:bg-ink/85',
 	button: 'border border-edge bg-paper text-ink hover:bg-soft',
+	soft: 'bg-soft text-ink hover:bg-hi',
 	ghost: 'text-mute hover:bg-soft hover:text-ink',
 	danger: 'text-red hover:bg-red/10',
 	dangerSolid: 'bg-red text-paper hover:bg-red/85'
@@ -49,6 +50,8 @@ const looks = {
 export const solid = `${action} ${md} ${looks.solid}`;
 /** Any other action. */
 export const button = `${action} ${md} ${looks.button}`;
+/** Any other action, on an open page without panels: a soft surface instead of an outline. */
+export const soft = `${action} ${md} ${looks.soft}`;
 /** A quiet action in a row. */
 export const ghost = `${action} ${md} ${looks.ghost}`;
 /** Removing or withdrawing something. */
