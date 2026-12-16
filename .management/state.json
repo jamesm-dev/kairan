@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T17:59:59Z",
+  "generatedAt": "2026-12-16T18:08:13Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -66,8 +66,8 @@
           "done": false
         },
         {
-          "text": "A round closes at its deadline with nobody on the site, proven with a controlled clock.",
-          "done": false
+          "text": "A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)",
+          "done": true
         },
         {
           "text": "No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts",
@@ -91,7 +91,7 @@
         }
       ],
       "nonGoals": [
-        "The mediator, agents, owners and gating, email."
+        "The mediator, agents, owners of single documents and their gating (Phase 4), email. The team owner's gate and owner edits are in, since 2026-12-16."
       ]
     },
     {
@@ -433,7 +433,7 @@
     {
       "title": "Approval Rounds",
       "phase": 1,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Agreeing On Changes",
       "sources": [
         "Batched Approval With Deadlines",
@@ -444,8 +444,8 @@
         {
           "id": "TSK-27FC31",
           "text": "Submissions are raised at the document's interval with a deadline; the defaults are daily and 48 hours and can be changed per document",
-          "description": "",
-          "done": false,
+          "description": "verified by rounds.test.ts (out at once on a quiet document, later ones wait for the interval, 48 hours to answer, as ADR-0019 rule 1 reads it), server/rounds/rounds.test.ts (the owner sets both times per document) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
@@ -460,42 +460,58 @@
         {
           "id": "TSK-CE07DF",
           "text": "A person agrees, or objects with a reason, and can change the answer until the round closes",
-          "description": "",
-          "done": false,
+          "description": "verified by server/rounds/rounds.test.ts (an objection needs a reason; an answer changes until it closes) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-7E49FD",
           "text": "At the deadline silence is recorded as \"no response, counted as agreeing\", and the change becomes official",
-          "description": "",
-          "done": false,
+          "description": "verified by rounds.test.ts and server/rounds/rounds.test.ts (silence recorded at the deadline, the change official) and activity.e2e.ts, 0916228, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-D9FE79",
           "text": "More than half objecting sends the change back to its author; exactly half does not",
-          "description": "",
-          "done": false,
+          "description": "verified by rounds.test.ts (exactly half agreed, more than half back), server/rounds/rounds.test.ts, pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-A9F569",
           "text": "Objections and their reasons show beside an approved change",
-          "description": "",
-          "done": false,
+          "description": "verified by pending.test.ts (who objected and why, beside an agreed change) and activity.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-8F9B55",
           "text": "A round closes on time with nobody on the site, and closing it twice changes nothing, proven by a test with a controlled clock",
-          "description": "",
-          "done": false,
+          "description": "verified by server/rounds/rounds.test.ts (the scheduled tick on a controlled clock closes it at 48 hours; closing again, and five closers at once, change nothing), functions.test.ts and jobs.test.ts, 0916228, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 5
+        },
+        {
+          "id": "TSK-CB387D",
+          "text": "The team owner switches the approval gate on for a department or for the whole team's open documents; it is off by default, off means a submitted change is official at once, a document in several departments is gated if any of them is, and each switch is recorded",
+          "description": "verified by server/rounds/rounds.test.ts (off by default; gated if any of its departments is), pending.test.ts (the owner only, each switch recorded) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-870788",
+          "text": "A change revised after people answered asks them again, and the reason given for the revision shows with it",
+          "description": "verified by server/rounds/rounds.test.ts (everyone asked again, the reason kept), pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
         }
       ]
     },
@@ -676,6 +692,105 @@
       ]
     },
     {
+      "title": "Document Activity Panel",
+      "phase": 1,
+      "status": "in-progress",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Activity Panel Beside The Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-02D8C1",
+          "text": "One comparison of two versions of a step, shared by Pending, Conflicts and History: old lines red, new lines green, the changed words highlighted inside them, capped for very long steps, proven by unit tests on Markdown steps",
+          "description": "verified by diff.test.ts (lists, headings and tables compared line by line, then word by word; one size limit per page) and activity.e2e.ts (the marked words), 5cfe6d9 and 2a61803, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-28DC9B",
+          "text": "A panel on the right of a document's page with Pending, Conflicts and History in that order; it folds away and stays folded in that browser; on a phone it opens as a sheet; nothing overflows the page",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-BA34F3",
+          "text": "History lists every change to the document, newest first, with who (by label), when, the reason and the comparison, including changes made before the panel existed; a long history loads in pages",
+          "description": "verified by history.test.ts (newest first with who, when, the reason and the comparison; entries from before the panel; pages) and activity.e2e.ts, 5cfe6d9 and 2a61803, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-463F8B",
+          "text": "Pending lists each waiting change with its author, reason, deadline in the reader's time zone, the answers so far and the comparison; a revised change shows the reason for the revision",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-496B7B",
+          "text": "Conflicts lists same-step clashes, two waiting changes to the same step, and each author keeps theirs, accepts the other's or writes a combined version; every answer is in the record; no AI is called",
+          "description": "verified by clashes.test.ts (every version shown to every reader; keep, accept, combine, and the owner settles, each in the record; silence never settles) and conflicts.e2e.ts, 03e9797, 1ba99a4 and 0e218e1, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-A65361",
+          "text": "The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, \"Edited directly by the owner\" when empty",
+          "description": "verified by owner.test.ts (official at once, with the owner's label, the time, each step and the reason or its default) and owner-edit.e2e.ts, 90ab7bb, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-F9C04F",
+          "text": "Waiting changes to a step the owner changed stay exactly as they were, marked \"changed by the owner since\" in Pending, and are never applied over the newer text: when their round closes they go back to their author",
+          "description": "verified by server/rounds/rounds.test.ts (waiting changes untouched, sent back when their round closes), pending.test.ts (marked changed by the owner since) and approval.e2e.ts, 90ab7bb, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-707A42",
+          "text": "Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-5E9D17",
+          "text": "On a wide screen the panel's edge is dragged to widen it, from its usual width to half the page beside the sidebar, and the width is kept in that browser; while it is folded away, a round button at the bottom right brings it back; the same three lists also open as a page of their own, for the same people",
+          "description": "verified by activity.e2e.ts (dragged to half the page and kept, the round button, the page of its own), activity.test.ts and access.e2e.ts, c746374 and 6cfa8cb, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-7B20D9",
+          "text": "While editing in place the team owner changes the title as well, saved with the text and shown old against new in History; a title another document has or had is refused in plain words; a pencil beside the title opens editing",
+          "description": "verified by owner.test.ts (the title saved with the text, in History; taken and once-used titles refused in plain words) and owner-edit.e2e.ts (the pencil), 0adee73 and 1cf7513, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-D695CF",
+          "text": "A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests",
+          "description": "verified by history.test.ts (five members' changes on a 15-step document, one owner edit), demo.test.ts (four waiting, one clash), approval.e2e.ts, conflicts.e2e.ts and activity.e2e.ts, 5cfe6d9, 4920fca and 03e9797, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
       "title": "Downloads And Obsidian Vaults",
       "phase": 1,
       "status": "in-progress",
@@ -688,8 +803,8 @@
         {
           "id": "TSK-2CC8CC",
           "text": "Any document downloads as its `.md` file: the official text, Obsidian frontmatter (title, departments, tags, updated, a link back), links written with current titles, and a file name every system accepts",
-          "description": "",
-          "done": false,
+          "description": "verified by download.test.ts (the official text under its frontmatter, links with current titles, a file name every system takes), frontmatter.test.ts, names.test.ts and access.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -704,32 +819,32 @@
         {
           "id": "TSK-190DEE",
           "text": "Any document downloads as a self-contained, styled HTML page",
-          "description": "",
-          "done": false,
+          "description": "verified by download.test.ts (one page with its styles and fonts inside, no script, nothing loaded from outside) and access.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-CE66E5",
           "text": "Any document downloads as a PDF, built on the server without a browser",
-          "description": "",
-          "done": false,
+          "description": "verified by download.test.ts (real PDF bytes with their fonts, built by pdfmake on the server), a92cb2e, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-532B65",
           "text": "Downloading as HTML or PDF always asks whether to keep Kairan's style or give the Markdown as written, in a plain look",
-          "description": "",
-          "done": false,
+          "description": "verified by downloads.e2e.ts (the Kairan style switch, off for Markdown) and download.test.ts (the plain look in HTML and PDF), a92cb2e, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-CAE17B",
           "text": "Any document downloads as a Word file",
-          "description": "",
-          "done": false,
+          "description": "verified by download.test.ts (a Word file with its styles, numbering and links) and downloads.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -744,8 +859,8 @@
         {
           "id": "TSK-E13324",
           "text": "Renaming a document keeps every link to it working: links are tracked by document, and pages and downloads write the current title",
-          "description": "",
-          "done": false,
+          "description": "verified by owner.test.ts (after two renames the page and the .md download write the current title; old titles stay taken), links.test.ts and owner-edit.e2e.ts, 0adee73 and 1cf7513, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -853,6 +968,30 @@
           "text": "Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a \"Kairan style\" switch shows it as plain Markdown instead, and the choice is kept",
           "description": "verified by document.e2e.ts and editor.e2e.ts (the Kairan style switch, kept), 06ad430, d64b1e7 and 7fef221, 2026-12-16",
           "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-74B8E4",
+          "text": "A new document saves itself as a private draft while it is written and when the page is left; the author finds it under \"Your drafts\", continues or discards it, and creating the document removes it",
+          "description": "verified by new-drafts.test.ts (private to its author, discarded, removed when the document is created) and drafts.e2e.ts (saved while typing and on leaving, under Your drafts), b58090c and bc88de3, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-BD7756",
+          "text": "Beside \"New document\", a person imports a Word, PDF, web page, Markdown or text file up to 5 MB; it becomes a draft of a new document with its title and Markdown (a taken title gets the next free number: 2.0, 3.0…), and says what could not be kept",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-7C6B81",
+          "text": "An import refuses unsupported, broken, protected, oversized and booby-trapped files in plain words, within bounded memory and time, proven by tests",
+          "description": "",
+          "done": false,
           "priority": "normal",
           "points": 2
         }
@@ -1360,9 +1499,9 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 115,
-    "tasksDone": 41,
-    "epicsTotal": 18,
+    "tasksTotal": 131,
+    "tasksDone": 64,
+    "epicsTotal": 19,
     "epicsDone": 1,
     "phasesTotal": 6,
     "phasesDone": 0
@@ -1381,12 +1520,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "517 unit and 210 browser tests (23 skipped) passed on GitHub for develop at 22a1b8b, 2026-12-16; both epics have linked runs"
+      "why": "729 unit and 297 browser tests (42 skipped) passed on GitHub for develop at 6948dae, 2026-12-17; both epics have linked runs"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types and build pass on GitHub for develop at 22a1b8b, 2026-12-16"
+      "why": "lint, types and build pass on GitHub for develop at 6948dae, 2026-12-17"
     },
     {
       "name": "Pull requests",

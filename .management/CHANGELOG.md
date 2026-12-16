@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,20 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-17
+
+Merged into develop through pull requests #10 to #25, on 16 and 17 December. GitHub's checks pass on develop at 6948dae. Not released.
+
+- Downloads as Markdown, a web page, PDF or Word, in Kairan's style or plain, and a calmer documents list with a search — [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
+- New documents save themselves as private drafts, and Word, PDF, web page, Markdown and text files import as drafts — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
+- The new-document drawer shows who will see it, as the document then does — [Departments And Document Sharing](../.idea/epics/Departments%20And%20Document%20Sharing.md)
+- A panel beside each document with Pending, Conflicts and History, every change shown old against new; it widens, folds away and opens as a page of its own — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
+- The team owner edits a document and its title in place, official at once and recorded as theirs; links written with an old title still lead to it — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md), [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
+- Approval the team owner switches on for a department or the whole team: a change waits 48 hours for answers, silence counts as agreeing, more than half objecting sends it back, and the Dashboard lists what waits for you — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
+- Two waiting changes to the same step are settled under Conflicts: keep yours, accept the other's or write a combined version, and the team owner settles a tie — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
+- Calmer Dashboard, Account and Team pages, like the documents list; no task in the plan
+- On Supabase: migration 0008 (approval) since 2026-12-16, with the owner's yes. Migration 0009 (Conflicts) waits for it.
 
 ## 2026-12-16
 

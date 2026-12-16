@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [progress, management]
 status: active
 ---
@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 33/57 | in-progress |
+| 1 | Agree on one SOP | 56/73 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/10 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 517 unit and 210 browser tests (23 skipped) passed on GitHub for develop at 22a1b8b, 2026-12-16; both epics have linked runs
-- [x] **Checks** — lint, types and build pass on GitHub for develop at 22a1b8b, 2026-12-16
+- [x] **Tests** — 729 unit and 297 browser tests (42 skipped) passed on GitHub for develop at 6948dae, 2026-12-17; both epics have linked runs
+- [x] **Checks** — lint, types and build pass on GitHub for develop at 6948dae, 2026-12-17
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -49,14 +49,14 @@ What remains: the model scores, which wait for the owner, and the release.
 ## Phase 1 — Agree on one SOP
 
 - [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
-- [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
+- [x] A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)
 - [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
 - [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
 - [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
 
-What remains: approval rounds, the decision record, the remaining downloads and the Obsidian zip, archiving, and the editor's keyboard test. Downloads as Markdown, HTML, PDF and Word are built on a branch, its pull request next.
+What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in six built tasks, listed under In progress on the board.
 
 ## Phase 2 — Settle clashes
 

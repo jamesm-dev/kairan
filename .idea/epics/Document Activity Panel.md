@@ -3,7 +3,7 @@ title: Document Activity Panel
 created: 2026-12-16
 updated: 2026-12-17
 tags: [epic, agreeing]
-status: planned
+status: in-progress
 theme: Agreeing On Changes
 phase: 1
 sources: [Activity Panel Beside The Document]
@@ -17,17 +17,17 @@ Beside every document a panel shows what is waiting, what clashes and what chang
 
 ## Acceptance criteria
 
-- [ ] One comparison of two versions of a step, shared by Pending, Conflicts and History: old lines red, new lines green, the changed words highlighted inside them, capped for very long steps, proven by unit tests on Markdown steps (3 pts) ^tsk-02d8c1
+- [x] One comparison of two versions of a step, shared by Pending, Conflicts and History: old lines red, new lines green, the changed words highlighted inside them, capped for very long steps, proven by unit tests on Markdown steps — verified by diff.test.ts (lists, headings and tables compared line by line, then word by word; one size limit per page) and activity.e2e.ts (the marked words), 5cfe6d9 and 2a61803, 2026-12-17 (3 pts) ^tsk-02d8c1
 - [ ] A panel on the right of a document's page with Pending, Conflicts and History in that order; it folds away and stays folded in that browser; on a phone it opens as a sheet; nothing overflows the page (3 pts) ^tsk-28dc9b
-- [ ] History lists every change to the document, newest first, with who (by label), when, the reason and the comparison, including changes made before the panel existed; a long history loads in pages (3 pts) ^tsk-ba34f3
+- [x] History lists every change to the document, newest first, with who (by label), when, the reason and the comparison, including changes made before the panel existed; a long history loads in pages — verified by history.test.ts (newest first with who, when, the reason and the comparison; entries from before the panel; pages) and activity.e2e.ts, 5cfe6d9 and 2a61803, 2026-12-17 (3 pts) ^tsk-ba34f3
 - [ ] Pending lists each waiting change with its author, reason, deadline in the reader's time zone, the answers so far and the comparison; a revised change shows the reason for the revision (3 pts) ^tsk-463f8b
-- [ ] Conflicts lists same-step clashes, two waiting changes to the same step, and each author keeps theirs, accepts the other's or writes a combined version; every answer is in the record; no AI is called (5 pts) ^tsk-496b7b
-- [ ] The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, "Edited directly by the owner" when empty (5 pts) ^tsk-a65361
-- [ ] Waiting changes to a step the owner changed stay exactly as they were, marked "changed by the owner since" in Pending, and are never applied over the newer text: when their round closes they go back to their author (2 pts) ^tsk-f9c04f
+- [x] Conflicts lists same-step clashes, two waiting changes to the same step, and each author keeps theirs, accepts the other's or writes a combined version; every answer is in the record; no AI is called — verified by clashes.test.ts (every version shown to every reader; keep, accept, combine, and the owner settles, each in the record; silence never settles) and conflicts.e2e.ts, 03e9797, 1ba99a4 and 0e218e1, 2026-12-17 (5 pts) ^tsk-496b7b
+- [x] The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, "Edited directly by the owner" when empty — verified by owner.test.ts (official at once, with the owner's label, the time, each step and the reason or its default) and owner-edit.e2e.ts, 90ab7bb, 2026-12-17 (5 pts) ^tsk-a65361
+- [x] Waiting changes to a step the owner changed stay exactly as they were, marked "changed by the owner since" in Pending, and are never applied over the newer text: when their round closes they go back to their author — verified by server/rounds/rounds.test.ts (waiting changes untouched, sent back when their round closes), pending.test.ts (marked changed by the owner since) and approval.e2e.ts, 90ab7bb, 0916228 and 4920fca, 2026-12-17 (2 pts) ^tsk-f9c04f
 - [ ] Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route (2 pts) ^tsk-707a42
-- [ ] On a wide screen the panel's edge is dragged to widen it, from its usual width to half the page beside the sidebar, and the width is kept in that browser; while it is folded away, a round button at the bottom right brings it back; the same three lists also open as a page of their own, for the same people (2 pts) ^tsk-5e9d17
-- [ ] While editing in place the team owner changes the title as well, saved with the text and shown old against new in History; a title another document has or had is refused in plain words; a pencil beside the title opens editing (2 pts) ^tsk-7b20d9
-- [ ] A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests (2 pts) ^tsk-d695cf
+- [x] On a wide screen the panel's edge is dragged to widen it, from its usual width to half the page beside the sidebar, and the width is kept in that browser; while it is folded away, a round button at the bottom right brings it back; the same three lists also open as a page of their own, for the same people — verified by activity.e2e.ts (dragged to half the page and kept, the round button, the page of its own), activity.test.ts and access.e2e.ts, c746374 and 6cfa8cb, 2026-12-17 (2 pts) ^tsk-5e9d17
+- [x] While editing in place the team owner changes the title as well, saved with the text and shown old against new in History; a title another document has or had is refused in plain words; a pencil beside the title opens editing — verified by owner.test.ts (the title saved with the text, in History; taken and once-used titles refused in plain words) and owner-edit.e2e.ts (the pencil), 0adee73 and 1cf7513, 2026-12-17 (2 pts) ^tsk-7b20d9
+- [x] A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests — verified by history.test.ts (five members' changes on a 15-step document, one owner edit), demo.test.ts (four waiting, one clash), approval.e2e.ts, conflicts.e2e.ts and activity.e2e.ts, 5cfe6d9, 4920fca and 03e9797, 2026-12-17 (2 pts) ^tsk-d695cf
 
 ## Approach
 
