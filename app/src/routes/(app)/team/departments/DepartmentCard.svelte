@@ -3,22 +3,21 @@
 	import { resolve } from '$app/paths';
 	import type { TeamDepartment, TeamMember, TeamRole } from '#lib/server/team/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import SoftSelect from '#lib/ui/SoftSelect.svelte';
 	import {
-		button,
-		buttonSm,
-		chip,
 		dangerSm,
-		ghostSm,
-		input,
 		label,
-		panel,
-		panelFoot,
-		panelHead,
+		panelInput,
 		panelText,
 		panelTitle,
+		paper,
+		paperBadge,
+		paperSm,
 		problemBox,
+		quietSm,
 		savedBox,
-		selectSm
+		softPanel
 	} from '#lib/ui/styles.ts';
 
 	type Answer = { where?: string; problem?: string; saved?: boolean } | null | undefined;
@@ -60,10 +59,10 @@
 	{/if}
 {/snippet}
 
-<section class={panel} aria-labelledby="dep-{department.id}">
-	<div class={panelHead}>
-		<div class="flex min-w-0 items-center gap-3">
-			<Avatar name={department.name} kind="department" />
+<section class="{softPanel} space-y-8" aria-labelledby="dep-{department.id}">
+	<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+		<div class="flex min-w-0 items-center gap-4">
+			<Avatar name={department.name} kind="department" size="lg" />
 			<div class="min-w-0">
 				<h2 id="dep-{department.id}" class="{panelTitle} truncate">{department.name}</h2>
 				<p class={panelText}>
@@ -72,16 +71,16 @@
 				</p>
 			</div>
 		</div>
-		<span class={chip}>Role: {roleName}</span>
+		<span class={paperBadge}>Role: {roleName}</span>
 	</div>
 
-	<div class="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
-		<div class="space-y-4 px-5 py-6 sm:px-7">
+	<div class="grid gap-x-12 gap-y-8 md:grid-cols-2">
+		<div class="space-y-3">
 			<h3 class={sectionTitle}>Members</h3>
 			{#if department.memberIds.length === 0}
 				<p class="text-sm text-mute">Nobody yet.</p>
 			{:else}
-				<ul role="list" class="space-y-2">
+				<ul role="list" class="space-y-1.5">
 					{#each department.memberIds as accountId (accountId)}
 						<li class="flex items-center gap-3">
 							<Avatar name={emailOf(accountId)} size="sm" />
@@ -91,7 +90,7 @@
 								<input type="hidden" name="account" value={accountId} />
 								<!-- Named in a label, not in hidden text: the email is already said beside it. -->
 								<button
-									class={ghostSm}
+									class={quietSm}
 									type="submit"
 									disabled={busy}
 									aria-label="Remove {emailOf(accountId)} from {department.name}"
@@ -112,12 +111,18 @@
 				>
 					<input type="hidden" name="department" value={department.id} />
 					<label class="sr-only" for="add-{department.id}">Add a member</label>
-					<select class="{selectSm} min-w-0 flex-1" id="add-{department.id}" name="account">
+					<SoftSelect
+						on="panel"
+						small
+						class="min-w-0 flex-1"
+						id="add-{department.id}"
+						name="account"
+					>
 						{#each outside as member (member.accountId)}
 							<option value={member.accountId}>{member.email}</option>
 						{/each}
-					</select>
-					<button class={buttonSm} type="submit" disabled={busy}>
+					</SoftSelect>
+					<button class={paperSm} type="submit" disabled={busy}>
 						Add <span class="sr-only">to {department.name}</span>
 					</button>
 				</form>
@@ -125,21 +130,24 @@
 			{@render note(`members:${department.id}`)}
 		</div>
 
-		<div class="space-y-4 border-t border-line px-5 py-6 sm:px-7 md:border-t-0">
+		<div class="space-y-3">
 			<h3 class={sectionTitle}>Documents</h3>
 			{#if department.documents.length === 0}
 				<p class="text-sm text-mute">
 					None placed here. Place a document from the document itself.
 				</p>
 			{:else}
-				<ul role="list" class="space-y-2">
+				<ul role="list" class="-mx-3 space-y-1.5">
 					{#each department.documents as doc (doc.id)}
 						<li>
 							<a
-								class="-mx-2 block truncate rounded-md px-2 py-1 text-sm hover:bg-soft"
+								class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 hover:bg-paper"
 								href={resolve('/(app)/documents/[id]', { id: doc.id })}
 							>
-								{doc.title}
+								<span aria-hidden="true" class="text-mute [&_svg]:size-4">
+									<Icon name="document" />
+								</span>
+								<span class="truncate">{doc.title}</span>
 							</a>
 						</li>
 					{/each}
@@ -152,13 +160,13 @@
 		method="POST"
 		action="?/update"
 		use:enhance={submit}
-		class="grid gap-4 border-t border-line px-5 py-6 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-7"
+		class="grid gap-4 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:gap-3"
 	>
 		<input type="hidden" name="department" value={department.id} />
 		<div>
 			<label class={label} for="dep-name-{department.id}">Name</label>
 			<input
-				class={input}
+				class={panelInput}
 				id="dep-name-{department.id}"
 				name="name"
 				bind:value={name}
@@ -167,17 +175,22 @@
 		</div>
 		<div>
 			<label class={label} for="dep-role-{department.id}">Role</label>
-			<select class={input} id="dep-role-{department.id}" name="role">
+			<SoftSelect on="panel" id="dep-role-{department.id}" name="role">
 				{#each roles as role (role.id)}
 					<option value={role.id} selected={role.id === department.roleId}>{role.name}</option>
 				{/each}
-			</select>
+			</SoftSelect>
 		</div>
-		<button class={button} type="submit" disabled={busy}>Save</button>
+		<button class={paper} type="submit" disabled={busy}>Save</button>
 		<div class="empty:hidden sm:col-span-3">{@render note(`update:${department.id}`)}</div>
 	</form>
 
-	<form method="POST" action="?/delete" use:enhance={submit} class={panelFoot}>
+	<form
+		method="POST"
+		action="?/delete"
+		use:enhance={submit}
+		class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2"
+	>
 		<input type="hidden" name="department" value={department.id} />
 		<p class="text-sm text-mute">
 			{#if department.documentCount > 0}
@@ -187,7 +200,9 @@
 				Everyone in it keeps their team role.
 			{/if}
 		</p>
-		<button class={dangerSm} type="submit" disabled={busy}>Delete {department.name}</button>
+		<button class="{dangerSm} -mr-3 max-sm:-ml-3" type="submit" disabled={busy}>
+			Delete {department.name}
+		</button>
 		<div class="basis-full empty:hidden">{@render note(`delete:${department.id}`)}</div>
 	</form>
 </section>

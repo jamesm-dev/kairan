@@ -29,23 +29,26 @@
 	}: {
 		name: string;
 		kind?: 'person' | 'department' | 'team';
-		size?: 'sm' | 'md';
+		size?: 'sm' | 'md' | 'lg';
 		stacked?: boolean;
 	} = $props();
 
-	const sizes = { sm: 'size-7 text-[0.6875rem]', md: 'size-8 text-xs' };
+	const sizes = { sm: 'size-7 text-[0.6875rem]', md: 'size-8 text-xs', lg: 'size-11 text-sm' };
 	const kinds = {
-		person: 'rounded-full bg-hi text-ink',
-		department: 'rounded-md bg-ink text-paper',
-		team: 'rounded-md bg-ink text-paper [&_svg]:size-4'
+		person: 'bg-hi text-ink',
+		department: 'bg-ink text-paper',
+		team: 'bg-ink text-paper [&_svg]:size-4'
 	};
+	const corners = $derived(
+		kind === 'person' ? 'rounded-full' : size === 'lg' ? 'rounded-xl' : 'rounded-md'
+	);
 </script>
 
 <span
 	aria-hidden="true"
 	class="inline-flex flex-none items-center justify-center font-semibold tracking-wide select-none {sizes[
 		size
-	]} {kinds[kind]} {stacked ? 'ring-2 ring-paper' : ''}"
+	]} {kinds[kind]} {corners} {stacked ? 'ring-2 ring-paper' : ''}"
 >
 	{#if kind === 'team'}<Icon name="people" />{:else}{initialsOf(name)}{/if}
 </span>

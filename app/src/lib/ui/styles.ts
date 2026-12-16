@@ -29,6 +29,12 @@ const field =
 export const input = `${field} min-h-11 w-full px-3 text-[0.9375rem] sm:min-h-10`;
 /** A small list to choose from inside a row, as wide as its longest choice. */
 export const selectSm = `${field} min-h-9 px-2 text-sm`;
+/** A text box on an open page: a soft surface instead of an outline. */
+export const softInput =
+	'block min-h-11 w-full sm:min-h-10 rounded-xl bg-soft px-4 text-[0.9375rem] transition-colors duration-150 hover:bg-hi/60';
+/** The same inside a soft panel: the colour of the page. */
+export const panelInput =
+	'block min-h-11 w-full sm:min-h-10 rounded-xl bg-paper px-4 text-[0.9375rem] transition-colors duration-150 hover:bg-hi/60';
 export const label = 'mb-2 block text-sm font-medium';
 
 // Each class list names every property once, so no two utilities fight over one.
@@ -42,6 +48,8 @@ const looks = {
 	solid: 'bg-ink text-paper hover:bg-ink/85',
 	button: 'border border-edge bg-paper text-ink hover:bg-soft',
 	soft: 'bg-soft text-ink hover:bg-hi',
+	paper: 'bg-paper text-ink hover:bg-hi',
+	quiet: 'text-mute hover:bg-paper hover:text-ink',
 	ghost: 'text-mute hover:bg-soft hover:text-ink',
 	danger: 'text-red hover:bg-red/10',
 	dangerSolid: 'bg-red text-paper hover:bg-red/85'
@@ -52,6 +60,8 @@ export const solid = `${action} ${md} ${looks.solid}`;
 export const button = `${action} ${md} ${looks.button}`;
 /** Any other action, on an open page without panels: a soft surface instead of an outline. */
 export const soft = `${action} ${md} ${looks.soft}`;
+/** The same on a soft panel: the colour of the page. */
+export const paper = `${action} ${md} ${looks.paper}`;
 /** A quiet action in a row. */
 export const ghost = `${action} ${md} ${looks.ghost}`;
 /** Removing or withdrawing something. */
@@ -62,6 +72,9 @@ export const solidSm = `${action} ${sm} ${looks.solid}`;
 export const buttonSm = `${action} ${sm} ${looks.button}`;
 export const ghostSm = `${action} ${sm} ${looks.ghost}`;
 export const dangerSm = `${action} ${sm} ${looks.danger}`;
+/** The same, small, on a soft panel: an action, and a quiet one. */
+export const paperSm = `${action} ${sm} ${looks.paper}`;
+export const quietSm = `${action} ${sm} ${looks.quiet}`;
 /** The same, large, for the main actions of a page (New document; Create, Cancel, Preview). */
 export const solidLg = `${action} ${lg} ${looks.solid}`;
 export const buttonLg = `${action} ${lg} ${looks.button}`;
@@ -72,6 +85,12 @@ export const badge =
 	'inline-flex items-center rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-mute ring-1 ring-line';
 /** A department or role named in a row. */
 export const chip = 'inline-flex items-center rounded-md bg-soft px-2 py-0.5 text-xs font-medium';
+
+/** A thing with settings of its own, on an open page: a soft surface with no outline and no lines inside. */
+export const softPanel = 'rounded-3xl bg-soft px-5 py-6 sm:p-8';
+/** A badge on a soft panel. */
+export const paperBadge =
+	'inline-flex items-center rounded-full bg-paper px-2.5 py-0.5 text-xs font-medium text-mute';
 
 /** Answers to a form. */
 export const problemBox = 'rounded-lg bg-red/10 px-3 py-2 text-sm text-red';
