@@ -8,6 +8,7 @@ import {
 	noSideways,
 	OWNER,
 	send,
+	SEVERAL_PEOPLE,
 	signInAs,
 	submit,
 	VIEWER,
@@ -48,6 +49,8 @@ async function clashing(owner: Page, browser: Browser, info: TestInfo, script = 
 }
 
 test.describe('TSK-496B7B a clash over one step', () => {
+	test.describe.configure(SEVERAL_PEOPLE);
+
 	test('both authors see both versions; one combines them, the other accepts, and it carries on', async ({
 		page,
 		browser

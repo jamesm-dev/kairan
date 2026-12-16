@@ -17,6 +17,13 @@ export const VIEWER = 'viewer@kairan.test';
 export const CHECKLIST = '/documents/00000000-0000-4000-8000-000000000107';
 const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
 
+/**
+ * How long a test that plays several people may take. Each person signs in and opens their own pages,
+ * and on GitHub's iPhone browser such a test takes 20 to 30 s, Playwright's usual limit: three of them
+ * ran out of time there, on their last lines (run 49861239010). Three times the usual, as `test.slow()`.
+ */
+export const SEVERAL_PEOPLE = { timeout: 90_000 };
+
 const originOf = (info: TestInfo) =>
 	new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
 

@@ -13,6 +13,7 @@ import {
 	noSideways,
 	OWNER,
 	send,
+	SEVERAL_PEOPLE,
 	signInAs,
 	submit,
 	VIEWER,
@@ -27,6 +28,8 @@ import {
  * own waiting changes are only looked at.
  */
 test.describe('ADR-0018 a change waits for agreement', () => {
+	test.describe.configure(SEVERAL_PEOPLE);
+
 	test('the owner switches it on, a change is agreed to in Pending, and only then is it official', async ({
 		page,
 		browser
@@ -284,6 +287,8 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 });
 
 test.describe('TSK-707A42 only the people asked can answer, and only the owner can switch it', () => {
+	test.describe.configure(SEVERAL_PEOPLE);
+
 	test('a stranger finds nothing, and someone who may not approve changes nothing', async ({
 		page,
 		browser
