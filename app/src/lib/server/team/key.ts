@@ -6,9 +6,9 @@
  * error or the record. Nothing uses it yet.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
-import { teamKey } from '#lib/server/db/schema.ts';
+import { membership, teamKey } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerOf, type Done, type Member } from './index.ts';
 
@@ -83,6 +83,32 @@ const said = (owner: Member, now: Date, type: string): NewEvent => ({
 });
 
 const NOT_OWNER = 'Only the team owner can do that.';
+
+/** Thrown inside a change to undo it, with the words to show instead. */
+class Refused extends Error {
+	constructor(readonly problem: string) {
+		super(problem);
+	}
+}
+
+/**
+ * The owner's membership, locked and read again inside the change. Deleting the account takes the same
+ * lock, so a key saved at that moment either lands first and leaves with the owner, or is refused.
+ */
+async function stillOwner(tx: Db, actorId: string, owner: Member): Promise<void> {
+	const [held] = await tx
+		.select({ id: membership.id })
+		.from(membership)
+		.where(
+			and(
+				eq(membership.organizationId, owner.organizationId),
+				eq(membership.accountId, actorId),
+				isNull(membership.removedAt)
+			)
+		)
+		.for('update');
+	if (!held) throw new Refused(NOT_OWNER);
+}
 /** On the published site before TEAM_KEY_SECRET is set. Plain words: the reader owns a team, not the site. */
 export const NOT_SET_UP = 'Saving a key is not switched on for this site yet.';
 
@@ -121,22 +147,28 @@ export async function setTeamKey(
 		setAt: now
 	};
 	let type = 'key.added';
-	await record(
-		db,
-		() => [said(owner, now, type)],
-		async (tx) => {
-			// Added when there was none, replaced when there was: decided by the write, not by a look first.
-			const added = await tx
-				.insert(teamKey)
-				.values(row)
-				.onConflictDoNothing()
-				.returning({ id: teamKey.organizationId });
-			if (added.length === 0) {
-				await tx.update(teamKey).set(row).where(eq(teamKey.organizationId, owner.organizationId));
-				type = 'key.replaced';
+	try {
+		await record(
+			db,
+			() => [said(owner, now, type)],
+			async (tx) => {
+				await stillOwner(tx, actorId, owner);
+				// Added when there was none, replaced when there was: decided by the write, not by a look first.
+				const added = await tx
+					.insert(teamKey)
+					.values(row)
+					.onConflictDoNothing()
+					.returning({ id: teamKey.organizationId });
+				if (added.length === 0) {
+					await tx.update(teamKey).set(row).where(eq(teamKey.organizationId, owner.organizationId));
+					type = 'key.replaced';
+				}
 			}
-		}
-	);
+		);
+	} catch (error) {
+		if (error instanceof Refused) return { ok: false, problem: error.problem };
+		throw error;
+	}
 	return { ok: true };
 }
 
@@ -149,6 +181,7 @@ export async function removeTeamKey(db: Db, actorId: string, now: Date): Promise
 	if (!owner) return { ok: false, problem: NOT_OWNER };
 	try {
 		await record(db, [said(owner, now, 'key.removed')], async (tx) => {
+			await stillOwner(tx, actorId, owner);
 			const gone = await tx
 				.delete(teamKey)
 				.where(eq(teamKey.organizationId, owner.organizationId))
@@ -159,6 +192,7 @@ export async function removeTeamKey(db: Db, actorId: string, now: Date): Promise
 	} catch (error) {
 		if (error instanceof NothingToRemove)
 			return { ok: false, problem: 'There is no key to remove.' };
+		if (error instanceof Refused) return { ok: false, problem: error.problem };
 		throw error;
 	}
 	return { ok: true };

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
@@ -27,7 +28,7 @@ import {
 } from '#lib/server/team/index.ts';
 import { lockFrom, setTeamKey } from '#lib/server/team/key.ts';
 import { deleteAccount, deletedEmail } from './delete.ts';
-import { createAccount, readSession, signIn } from './index.ts';
+import { changePassword, createAccount, readSession, signIn } from './index.ts';
 
 const T0 = new Date('2026-12-17T09:00:00Z');
 const later = (ms: number) => new Date(T0.getTime() + ms);
@@ -253,6 +254,59 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		});
 		const log = (await events(t.organizationId)).slice(before);
 		expect(log.map((e) => [e.type, e.actorLabel])).toEqual([['member.left', label]]);
+	});
+
+	it('a deleted account stays shut: no late session, no new password, no team', async () => {
+		const t = await team();
+		expect(
+			await deleteAccount(db(), t.member.id, { password: PASSWORD }, later(1000), 'c-s')
+		).toEqual({ ok: true });
+		// A sign-in that was checking the password while the account went still writes its session.
+		const token = 'a-late-token';
+		await db()
+			.insert(session)
+			.values({
+				id: createHash('sha256').update(token).digest('hex'),
+				accountId: t.member.id,
+				createdAt: later(2000),
+				expiresAt: later(30 * 24 * 60 * 60 * 1000)
+			});
+		expect(await readSession(db(), token, later(3000))).toBeNull();
+		expect(
+			await changePassword(
+				db(),
+				t.member.id,
+				token,
+				{ current: PASSWORD, password: 'a brand new password', confirm: 'a brand new password' },
+				later(3000),
+				'c-s'
+			)
+		).toEqual({ ok: false, problems: { form: 'Sign in again to change your password.' } });
+		const link = await createInvite(db(), t.owner.id, t.editor, later(3000));
+		if (!link.ok) throw new Error(link.problem);
+		expect(await joinWithInvite(db(), t.member.id, link.token, later(3000))).toEqual({
+			ok: false,
+			problem: 'Sign in first.'
+		});
+		const [row] = await db().select().from(account).where(eq(account.id, t.member.id));
+		expect(row!.passwordHash).toBe('');
+	});
+
+	it('a key saved while its owner is deleted does not outlast them', async () => {
+		const t = await team();
+		expect(await removeMember(db(), t.owner.id, t.member.id, T0)).toEqual({ ok: true });
+		const lock = lockFrom('a test secret that is long enough to lock with');
+		const key = ['sk', 'ant', 'api03', 'y'.repeat(44)].join('-');
+		const before = (await events(t.organizationId)).length;
+		await Promise.all([
+			deleteAccount(db(), t.owner.id, { password: PASSWORD }, later(1000), 'c-k'),
+			setTeamKey(db(), t.owner.id, { key }, lock, later(1000))
+		]);
+		expect(await db().$count(teamKey, eq(teamKey.organizationId, t.organizationId))).toBe(0);
+		// Whichever came first, the record never has a key added after the owner left.
+		const types = (await events(t.organizationId)).slice(before).map((e) => e.type);
+		expect(types).toContain('member.left');
+		expect(types.slice(types.indexOf('member.left'))).not.toContain('key.added');
 	});
 
 	it('someone in no team is only emptied, with nothing to record', async () => {

@@ -124,6 +124,10 @@ const USED_ONCE = 'This invite link has already been used. Ask for a new one.';
 const MOVED = 'invite-document-moved';
 /** Thrown inside a join when the link was withdrawn or ran out while it was on its way. */
 const GONE = 'invite-gone';
+/** Thrown inside a join when the account was deleted while it was on its way. */
+const ACCOUNT_GONE = 'account-gone';
+/** Thrown inside a removal when the person had already left: nothing to record. */
+class AlreadyLeft extends Error {}
 const INVITE_DAYS = 7;
 const MAX_NAME = 100;
 const BUILT_INS: { name: string; permissions: Permission[] }[] = [
@@ -897,6 +901,13 @@ export async function joinWithInvite(
 						: [])
 				],
 				async (tx) => {
+					// The account first, as deleting it takes it: an account deleted at this moment joins nothing.
+					const [me] = await tx
+						.select({ id: account.id })
+						.from(account)
+						.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+						.for('update');
+					if (!me) throw new Error(ACCOUNT_GONE);
 					// The invite's row, locked and read again: a withdrawal at this very moment either
 					// lands first, and this join is refused, or waits until the join is done.
 					const [live] = await tx
@@ -944,6 +955,8 @@ export async function joinWithInvite(
 				return problem('Joining did not work. Please try again.');
 			if (error instanceof Error && error.message === GONE)
 				return problem('This invite link no longer works. Ask for a new one.');
+			if (error instanceof Error && error.message === ACCOUNT_GONE)
+				return problem('Sign in first.');
 			if (!uniqueViolation(error)) throw error;
 			const which = constraintOf(error);
 			if (which === 'membership_team_label' && attempt < 4) continue;
@@ -1111,8 +1124,25 @@ export async function removeMember(
 		}
 	];
 	try {
-		await record(db, events, (tx) => endMembership(tx, owner, person, now, events));
+		await record(db, events, async (tx) => {
+			// Their membership, locked and read again: if they left or were removed a moment ago, there is
+			// nothing to remove, and the record must not say there was.
+			const [held] = await tx
+				.select({ id: membership.id })
+				.from(membership)
+				.where(
+					and(
+						eq(membership.organizationId, owner.organizationId),
+						eq(membership.accountId, person.accountId),
+						isNull(membership.removedAt)
+					)
+				)
+				.for('update');
+			if (!held) throw new AlreadyLeft();
+			await endMembership(tx, owner, person, now, events);
+		});
 	} catch (error) {
+		if (error instanceof AlreadyLeft) return problem(NOT_FOUND);
 		if (uniqueViolation(error)) return problem('Try again.');
 		throw error;
 	}
