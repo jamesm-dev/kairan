@@ -210,6 +210,11 @@ describe('TSK-496B7B two waiting changes to the same step', () => {
 		const { s, one, two } = await clashing();
 		expect(await keep(s, one, at(2))).toEqual({ ok: true });
 		expect(await keep(s, one, at(2))).toMatchObject({ ok: false });
+		// Keeping it is an answer like the others: it is in the record, once, with what was kept.
+		const [mine] = await changes(s);
+		expect((await log(s, mine!.id)).filter((e) => e.type === 'clash.kept')).toMatchObject([
+			{ who: 'Member 2', at: at(2), after: '2. Count the till twice\n' }
+		]);
 		expect((await clash(s, two, at(2))).versions[0]).toMatchObject({ who: 'Member 2', kept: true });
 		expect((await clash(s, one, at(2))).forYou).toBe(false);
 		expect((await clash(s, s.owner, at(2))).forYou).toBe(false);
