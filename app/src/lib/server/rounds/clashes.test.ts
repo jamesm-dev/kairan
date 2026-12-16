@@ -275,6 +275,15 @@ describe('TSK-496B7B two waiting changes to the same step', () => {
 		expect((await clash(s, one, at(2))).yours!.words).toBe('Count the till\n\n- twice\n- at 5');
 	});
 
+	it('takes the line breaks a browser sends without scripts', async () => {
+		const { s, one } = await clashing();
+		const words = 'Count the till\r\n\r\n- twice\r\n- at 5';
+		expect(await combine(s, one, words, at(2))).toEqual({ ok: true });
+		expect((await changes(s))[0]!.text).toBe(
+			'1. Open the shop\n2. Count the till\n\n   - twice\n   - at 5\n3. Lock the door\n'
+		);
+	});
+
 	it('taking a step out clashes with rewording it, and either can win', async () => {
 		const gone = '1. Open the shop\n2. Lock the door\n';
 		const { s, one, two } = await clashing(undefined, gone);

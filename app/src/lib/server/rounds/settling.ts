@@ -241,14 +241,17 @@ function writtenWith(sections: Section[], version: number, steps: Step[]) {
  * their change's version of the step, so people who were asked about the change are asked again, and the
  * other authors answer it like any version. `change`: which of their changes it goes into.
  */
-export function combineVersions(
+export async function combineVersions(
 	db: Db,
 	actorId: string,
 	documentId: string,
 	input: ClashInput & { change: string; words: string },
 	now: Date
 ): Promise<Done> {
-	const words = typeof input?.words === 'string' ? input.words : '';
+	// Looked at before the document is held: its size, and the line breaks a browser sends without scripts.
+	const typed = checkText(input?.words ?? '');
+	if ('problem' in typed) return typed;
+	const words = typed.text;
 	return settling(
 		db,
 		actorId,
