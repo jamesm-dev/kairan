@@ -5,7 +5,8 @@
 	/**
 	 * One calm row, like a document in its list: a soft tile, a title and a quiet line under it, with no
 	 * outline and no rules between rows. With `href` the whole row is a link and lifts onto a soft panel
-	 * under the pointer. Without it, `action` can end the row with a button.
+	 * under the pointer. Without it, `action` can end the row with a button. `danger` tints the tile red,
+	 * for a row that cannot be undone.
 	 */
 	let {
 		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- typed below; the linter cannot read a type out of a .svelte file
@@ -13,20 +14,24 @@
 		title,
 		href,
 		children,
-		action
+		action,
+		danger = false
 	}: {
 		icon: IconName;
 		title: string;
 		href?: string;
 		children?: Snippet;
 		action?: Snippet;
+		danger?: boolean;
 	} = $props();
 </script>
 
 {#snippet content()}
 	<span
 		aria-hidden="true"
-		class="inline-flex size-11 flex-none items-center justify-center rounded-xl bg-soft text-mute transition-colors duration-150 group-hover:bg-panel [&_svg]:size-5"
+		class="inline-flex size-11 flex-none items-center justify-center rounded-xl transition-colors duration-150 [&_svg]:size-5 {danger
+			? 'bg-red/10 text-red'
+			: 'bg-soft text-mute group-hover:bg-panel'}"
 	>
 		<Icon name={icon} />
 	</span>

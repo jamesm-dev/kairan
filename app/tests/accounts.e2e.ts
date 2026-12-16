@@ -328,24 +328,36 @@ test('TSK-E14BC4 the account page changes the password, and signs out every othe
 		await expect(other).toHaveURL(/\/dashboard$/);
 
 		await page.goto('/account');
-		const changeForm = page.getByRole('region', { name: 'Password' });
+		// A row like the others, whose button opens a sheet with the three fields.
+		const row = page.getByRole('region', { name: 'Password' });
+		const sheet = page.getByRole('dialog', { name: 'Change your password' });
+		await expect(sheet).toBeHidden();
+		await page.waitForLoadState('networkidle');
+		await row.getByRole('button', { name: 'Change password' }).click();
+		await expect(sheet).toBeVisible();
 		const fill = async (current: string, next: string, again = next) => {
-			await page.getByLabel('Current password').fill(current);
-			await page.getByLabel('New password', { exact: true }).fill(next);
-			await page.getByLabel('Retype new password').fill(again);
-			await changeForm.getByRole('button', { name: 'Change password' }).click();
+			if (!(await sheet.isVisible()))
+				await row.getByRole('button', { name: 'Change password' }).click();
+			await sheet.getByLabel('Current password').fill(current);
+			await sheet.getByLabel('New password', { exact: true }).fill(next);
+			await sheet.getByLabel('Retype new password').fill(again);
+			await sheet.getByRole('button', { name: 'Change password' }).click();
 		};
 		const fresh = 'a changed long password';
 		await fill('not my password at all', fresh);
-		await expect(page.getByText('That is not your current password.')).toBeVisible();
-		await expect(page.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
+		// A refusal keeps the sheet open, with the answer beside its field.
+		await expect(sheet.getByText('That is not your current password.')).toBeVisible();
+		await expect(sheet.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
 		await fill(PASSWORD, fresh, 'something else entirely');
-		await expect(page.getByText('The two passwords are different.')).toBeVisible();
+		await expect(sheet.getByText('The two passwords are different.')).toBeVisible();
 
 		await untilNotSlowed(page, () => fill(PASSWORD, fresh));
-		await expect(page.getByRole('status')).toContainText('Your password is changed.');
-		// No password stays in the form once it is done.
-		await expect(page.getByLabel('Current password')).toHaveValue('');
+		// Done: the sheet closes and the answer is on the page, under the row.
+		await expect(sheet).toBeHidden();
+		await expect(row.getByRole('status')).toContainText('Your password is changed.');
+		// No password stays in the closed sheet once it is done.
+		for (const field of ['#current', '#password', '#confirm'])
+			await expect(page.locator(field)).toHaveValue('');
 
 		// The other browser is out; this one is still in.
 		await other.goto('/account');
@@ -371,16 +383,25 @@ test('TSK-0055CE the danger zone deletes the account once the password is given,
 	await page.goto('/account');
 	const danger = page.getByRole('region', { name: 'Danger zone' });
 	await expect(danger).toContainText('This cannot be undone.');
+	const sheet = page.getByRole('dialog', { name: 'Delete your account' });
+	await page.waitForLoadState('networkidle');
 	const remove = async (password: string) => {
-		await danger.getByLabel('Your password, to confirm').fill(password);
-		await danger.getByRole('button', { name: 'Delete my account' }).click();
+		if (!(await sheet.isVisible()))
+			await danger.getByRole('button', { name: 'Delete account' }).click();
+		await sheet.getByLabel('Your password, to confirm').fill(password);
+		await sheet.getByRole('button', { name: 'Delete my account' }).click();
 	};
 	await remove('not my password at all');
-	await expect(danger.getByText('That is not your password.')).toBeVisible();
-	await expect(danger.getByLabel('Your password, to confirm')).toHaveAttribute(
+	await expect(sheet.getByText('That is not your password.')).toBeVisible();
+	await expect(sheet.getByLabel('Your password, to confirm')).toHaveAttribute(
 		'aria-invalid',
 		'true'
 	);
+	// Closing the sheet deletes nothing.
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toBeHidden();
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 
 	await untilNotSlowed(page, () => remove(PASSWORD));
 	await expect(page).toHaveURL(/\/$/);
@@ -400,7 +421,7 @@ test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only
 	await page.goto('/account');
 	const danger = page.getByRole('region', { name: 'Danger zone' });
 	await expect(danger).toContainText('others are in it. Remove them on the Team page first');
-	await expect(danger.getByRole('button', { name: 'Delete my account' })).toHaveCount(0);
+	await expect(danger.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
 	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toBeVisible();
 
 	await signOut(page);
@@ -409,11 +430,11 @@ test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only
 	await page.goto('/account');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toHaveCount(0);
-	// A member may go: the form is there. This test does not press it.
+	// A member may go: the button is there. This test does not press it.
 	await expect(
 		page
 			.getByRole('region', { name: 'Danger zone' })
-			.getByRole('button', { name: 'Delete my account' })
+			.getByRole('button', { name: 'Delete account' })
 	).toBeVisible();
 });
 

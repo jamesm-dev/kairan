@@ -3,29 +3,44 @@
 	import { resolve } from '$app/paths';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import Day from '#lib/ui/Day.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
 	import {
 		dangerSm,
 		dangerSolid,
+		dangerSolidLg,
 		input,
 		panelTitle,
 		problemBox,
 		savedBox,
 		soft,
-		solid
+		solid,
+		solidLg
 	} from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import { oneAtATime } from '../team/submit.svelte.ts';
 	import type { PageProps } from './$types';
 
-	/** Who is signed in, the way back in, and the way out. The same calm rows as the dashboard. */
+	/**
+	 * Who is signed in, the way back in, and the way out. The same calm rows as the dashboard; changing
+	 * the password and deleting the account each open a sheet of their own.
+	 */
 	let { data, form }: PageProps = $props();
 	const CODES = 10;
+	const PASSWORD_SHEET = 'change-password';
+	const DELETE_SHEET = 'delete-account';
+	let passwordSheet: HTMLElement | undefined = $state();
 	const { submit, ...busy } = oneAtATime();
 	const keyForm = oneAtATime();
 	const leaving = oneAtATime();
 	const problems = $derived(form?.where === 'password' ? (form.problems ?? {}) : {});
+	const passwordSaved = $derived(form?.where === 'password' && form.saved === true);
 	const keyAnswer = $derived(form?.where === 'key' ? form : null);
 	const deleteProblems = $derived(form?.where === 'delete' ? form.problems : {});
+
+	// A changed password closes its sheet; the answer is then read on the page, under the row.
+	$effect(() => {
+		if (passwordSaved && passwordSheet?.matches(':popover-open')) passwordSheet.hidePopover();
+	});
 </script>
 
 <svelte:head>
@@ -39,6 +54,14 @@
 	{/if}
 {/snippet}
 
+{#snippet changePassword()}
+	<button class={soft} type="button" popovertarget={PASSWORD_SHEET}>Change password</button>
+{/snippet}
+
+{#snippet deleteAccount()}
+	<button class={dangerSolid} type="button" popovertarget={DELETE_SHEET}>Delete account</button>
+{/snippet}
+
 <div class="space-y-12">
 	<div>
 		<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Your account</h1>
@@ -47,67 +70,14 @@
 
 	<section class="space-y-3" aria-labelledby="password-heading">
 		<h2 id="password-heading" class={panelTitle}>Password</h2>
-		<form
-			method="POST"
-			action="?/password"
-			use:enhance={submit}
-			novalidate
-			class="max-w-md space-y-4"
-		>
-			<fieldset disabled={busy.pending} class="min-w-0 space-y-4">
-				{#if form?.where === 'password' && form.saved}
-					<p role="status" class={savedBox}>
-						Your password is changed. Every other browser is signed out; this one stays signed in.
-					</p>
-				{:else if problems.form}
-					<p role="alert" class={problemBox}>{problems.form}</p>
-				{/if}
-				<div>
-					<label for="current">Current password</label>
-					<input
-						class={input}
-						id="current"
-						name="current"
-						type="password"
-						autocomplete="current-password"
-						aria-invalid={problems.current ? 'true' : undefined}
-						aria-describedby={problems.current ? 'current-error' : undefined}
-					/>
-					{@render error('current')}
-				</div>
-				<div>
-					<label for="password">New password</label>
-					<input
-						class={input}
-						id="password"
-						name="password"
-						type="password"
-						autocomplete="new-password"
-						aria-invalid={problems.password ? 'true' : undefined}
-						aria-describedby={problems.password ? 'password-error' : 'password-hint'}
-					/>
-					{#if problems.password}
-						{@render error('password')}
-					{:else}
-						<p id="password-hint" class="mt-1 text-sm text-mute">At least 12 characters.</p>
-					{/if}
-				</div>
-				<div>
-					<label for="confirm">Retype new password</label>
-					<input
-						class={input}
-						id="confirm"
-						name="confirm"
-						type="password"
-						autocomplete="new-password"
-						aria-invalid={problems.confirm ? 'true' : undefined}
-						aria-describedby={problems.confirm ? 'confirm-error' : undefined}
-					/>
-					{@render error('confirm')}
-				</div>
-				<button class={solid} type="submit">Change password</button>
-			</fieldset>
-		</form>
+		<TileRow icon="lock" title="Your password" action={changePassword}>
+			Changing it signs you out of every other browser. This one stays signed in.
+		</TileRow>
+		{#if passwordSaved}
+			<p role="status" class={savedBox}>
+				Your password is changed. Every other browser is signed out; this one stays signed in.
+			</p>
+		{/if}
 	</section>
 
 	{#if data.key}
@@ -199,45 +169,149 @@
 
 	<section class="space-y-3" aria-labelledby="danger-heading">
 		<h2 id="danger-heading" class="{panelTitle} text-red">Danger zone</h2>
-		<p class="max-w-prose text-mute">
-			Deleting your account signs you out everywhere and removes your sign-in, your private drafts
-			and your recovery codes. What you wrote stays in your team’s documents and history, shown as a
-			former member. This cannot be undone.
-		</p>
-		{#if data.ownerMustWait}
-			<p class={problemBox}>{data.ownerMustWait}</p>
-		{:else}
-			<form
-				method="POST"
-				action="?/delete"
-				use:enhance={leaving.submit}
-				novalidate
-				class="max-w-md space-y-4"
+		<div class="rounded-2xl bg-red/6 px-4 ring-1 ring-red/25 ring-inset sm:px-5">
+			<TileRow
+				icon="trash"
+				title="Delete your account"
+				danger
+				action={data.ownerMustWait ? undefined : deleteAccount}
 			>
-				<fieldset disabled={leaving.pending} class="min-w-0 space-y-4">
-					{#if deleteProblems.form}
-						<p role="alert" class={problemBox}>{deleteProblems.form}</p>
-					{/if}
-					<div>
-						<label for="delete-password">Your password, to confirm</label>
-						<input
-							class={input}
-							id="delete-password"
-							name="password"
-							type="password"
-							autocomplete="current-password"
-							aria-invalid={deleteProblems.current ? 'true' : undefined}
-							aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
-						/>
-						{#if deleteProblems.current}
-							<p id="delete-password-error" class="mt-1 text-sm text-red">
-								{deleteProblems.current}
-							</p>
-						{/if}
-					</div>
-					<button class={dangerSolid} type="submit">Delete my account</button>
-				</fieldset>
-			</form>
-		{/if}
+				Signs you out everywhere and removes your sign-in. What you wrote stays with your team. This
+				cannot be undone.
+			</TileRow>
+			{#if data.ownerMustWait}
+				<p class="pb-4 text-sm leading-relaxed sm:pl-15">{data.ownerMustWait}</p>
+			{/if}
+		</div>
 	</section>
 </div>
+
+<Sheet
+	id={PASSWORD_SHEET}
+	title="Change your password"
+	line="Every other browser is signed out; this one stays signed in."
+	reopen={form?.where === 'password' && !passwordSaved}
+	bind:sheet={passwordSheet}
+>
+	<form
+		method="POST"
+		action="?/password"
+		use:enhance={submit}
+		novalidate
+		class="flex min-h-0 flex-1 flex-col"
+	>
+		<fieldset
+			disabled={busy.pending}
+			class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
+		>
+			{#if problems.form}
+				<p role="alert" class={problemBox}>{problems.form}</p>
+			{/if}
+			<div>
+				<label for="current">Current password</label>
+				<input
+					class={input}
+					id="current"
+					name="current"
+					type="password"
+					autocomplete="current-password"
+					aria-invalid={problems.current ? 'true' : undefined}
+					aria-describedby={problems.current ? 'current-error' : undefined}
+				/>
+				{@render error('current')}
+			</div>
+			<div>
+				<label for="password">New password</label>
+				<input
+					class={input}
+					id="password"
+					name="password"
+					type="password"
+					autocomplete="new-password"
+					aria-invalid={problems.password ? 'true' : undefined}
+					aria-describedby={problems.password ? 'password-error' : 'password-hint'}
+				/>
+				{#if problems.password}
+					{@render error('password')}
+				{:else}
+					<p id="password-hint" class="mt-1 text-sm text-mute">At least 12 characters.</p>
+				{/if}
+			</div>
+			<div>
+				<label for="confirm">Retype new password</label>
+				<input
+					class={input}
+					id="confirm"
+					name="confirm"
+					type="password"
+					autocomplete="new-password"
+					aria-invalid={problems.confirm ? 'true' : undefined}
+					aria-describedby={problems.confirm ? 'confirm-error' : undefined}
+				/>
+				{@render error('confirm')}
+			</div>
+		</fieldset>
+		<div class="flex-none border-t border-line px-6 py-4">
+			<button class="{solidLg} w-full" type="submit" disabled={busy.pending}>
+				Change password
+			</button>
+		</div>
+	</form>
+</Sheet>
+
+{#if !data.ownerMustWait}
+	<Sheet
+		id={DELETE_SHEET}
+		title="Delete your account"
+		line="This cannot be undone."
+		reopen={form?.where === 'delete'}
+	>
+		<form
+			method="POST"
+			action="?/delete"
+			use:enhance={leaving.submit}
+			novalidate
+			class="flex min-h-0 flex-1 flex-col"
+		>
+			<fieldset
+				disabled={leaving.pending}
+				class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
+			>
+				<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
+					<li>You are signed out of every browser, this one too.</li>
+					<li>
+						Your sign-in, recovery codes and private drafts are removed, and you leave your team.
+					</li>
+					<li>
+						What you wrote stays in your team’s documents and history, shown as a former member.
+					</li>
+				</ul>
+				{#if deleteProblems.form}
+					<p role="alert" class={problemBox}>{deleteProblems.form}</p>
+				{/if}
+				<div>
+					<label for="delete-password">Your password, to confirm</label>
+					<input
+						class={input}
+						id="delete-password"
+						name="password"
+						type="password"
+						autocomplete="current-password"
+						aria-invalid={deleteProblems.current ? 'true' : undefined}
+						aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
+					/>
+					{#if deleteProblems.current}
+						<p id="delete-password-error" class="mt-1 text-sm text-red">
+							{deleteProblems.current}
+						</p>
+					{/if}
+				</div>
+			</fieldset>
+			<div class="flex-none border-t border-line px-6 py-4">
+				<button class="{dangerSolidLg} w-full" type="submit" disabled={leaving.pending}>
+					Delete my account
+				</button>
+			</div>
+		</form>
+	</Sheet>
+{/if}

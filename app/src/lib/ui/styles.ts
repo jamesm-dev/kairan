@@ -80,6 +80,8 @@ export const quietSm = `${action} ${sm} ${looks.quiet}`;
 export const solidLg = `${action} ${lg} ${looks.solid}`;
 export const buttonLg = `${action} ${lg} ${looks.button}`;
 export const ghostLg = `${action} ${lg} ${looks.ghost}`;
+/** Removing something for good, as the one action of a sheet. */
+export const dangerSolidLg = `${action} ${lg} ${looks.dangerSolid}`;
 
 /** A small label beside a name: Owner, You, Built in. */
 export const badge =
