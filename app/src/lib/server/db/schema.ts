@@ -424,10 +424,12 @@ export const submission = kairan.table(
 		// When its round went out, and until when people answer. Null while it waits for a round.
 		outAt: instant('out_at'),
 		deadline: instant('deadline'),
+		// Since when it would be official, were it not for a clash with another waiting change (ADR-0020).
+		heldAt: instant('held_at'),
 		settledAt: instant('settled_at'),
 		// Why it went back: more than half objected, a step it changes is not what it was, its author took
-		// it back, or it makes the document too long.
-		backWhy: text('back_why', { enum: ['objected', 'changed', 'taken', 'long'] }),
+		// it back, it makes the document too long, or a clash over all it changes was settled for another.
+		backWhy: text('back_why', { enum: ['objected', 'changed', 'taken', 'long', 'settled'] }),
 		// When its author picked up a change that went back, or let it go.
 		handledAt: instant('handled_at')
 	},
@@ -445,9 +447,9 @@ export const submission = kairan.table(
 );
 
 /**
- * What a submitted change does, step by step, as it was submitted: enough to show it and to make it
- * again on a text that has moved on elsewhere. Renumbering alone is left out, and only counted, in
- * `submission.renumbered`.
+ * What a submitted change does, step by step: enough to show it and to make it again on a text that has
+ * moved on elsewhere. As it was submitted, less the steps on which its author accepted another's version
+ * (ADR-0020). Renumbering alone is left out, and only counted, in `submission.renumbered`.
  */
 export const submissionStep = kairan.table(
 	'submission_step',
@@ -463,6 +465,12 @@ export const submissionStep = kairan.table(
 		after: text('after'),
 		// SHA-256 of the step's words when the change was written: it is never made on other words.
 		words: text('words'),
+		// The same of the words it makes, for a step it rewords or takes out; null: nothing stands there.
+		makes: text('makes'),
+		// For a new step with which its author replaced another: that one.
+		replaces: uuid('replaces'),
+		// The other versions of this step its author has kept theirs against (ADR-0020).
+		keptAgainst: text('kept_against'),
 		// Its author chose the number its list starts with: it is kept, not given again.
 		ownNumber: boolean('own_number').notNull().default(false),
 		// For a new or moved step: the step it comes after (null: the first), and the places, from 0.

@@ -52,13 +52,14 @@ import {
 	type Done,
 	type Member
 } from '#lib/server/team/index.ts';
+import { clashesOn } from './clash.ts';
 import { CHANGE_AGREED, CHANGE_BACK } from './events.ts';
 import { mergeSteps, stepsOf, type Step } from './merge.ts';
 
 /** Who the record names for what happens by itself: a round going out. */
 const KAIRAN = 'Kairan';
 const MAX_REASON = 500;
-const NO_LONGER_WAITING = 'This change is not waiting any more. Look at what became of it.';
+export const NO_LONGER_WAITING = 'This change is not waiting any more. Look at what became of it.';
 const REVISED = 'This change was revised since you looked at it. Read it again, then answer.';
 const HAS_DRAFT =
 	'You have a draft of this document already. Submit it or discard it first, then come back to this change.';
@@ -69,7 +70,7 @@ const TOO_MANY_OPEN = `You have ${MAX_OPEN_CHANGES} changes on this document tha
 const MOST_DOCUMENTS = 500;
 
 /** A waiting change without its text, which is read only to make it. */
-type Waiting = Omit<typeof submission.$inferSelect, 'text'>;
+export type Waiting = Omit<typeof submission.$inferSelect, 'text'>;
 const WITHOUT_TEXT = {
 	id: submission.id,
 	documentId: submission.documentId,
@@ -85,6 +86,7 @@ const WITHOUT_TEXT = {
 	renumbered: submission.renumbered,
 	outAt: submission.outAt,
 	deadline: submission.deadline,
+	heldAt: submission.heldAt,
 	settledAt: submission.settledAt,
 	backWhy: submission.backWhy,
 	handledAt: submission.handledAt
@@ -138,7 +140,7 @@ export async function labelsOf(
 }
 
 /** An entry about a waiting change, with everything that ties it to the document and the change. */
-const entry = (
+export const entry = (
 	change: Pick<Waiting, 'id' | 'documentId' | 'organizationId'>,
 	type: string,
 	actorLabel: string,
@@ -202,6 +204,8 @@ export async function lastRoundOf(db: Db, documentId: string): Promise<Date | nu
 
 type Due =
 	| { what: 'settle'; change: Waiting; result: 'agreed' | 'back'; approvers: Set<string> }
+	/** Agreed to, but another waiting change says something else about one of its steps. */
+	| { what: 'hold'; change: Waiting }
 	| { what: 'send'; changes: Waiting[]; approvers: Set<string>; gate: Gate };
 
 /** The next thing that should have happened on this document by `now`, or null when nothing is due. */
@@ -214,6 +218,7 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 		db,
 		out.map((w) => w.id)
 	);
+	let clashing: Set<string> | null = null;
 	for (const change of out) {
 		// Someone who can no longer approve here stops counting (ADR-0006 rule 5).
 		const counted = answers.filter(
@@ -231,6 +236,16 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 			},
 			now
 		);
+		if (result === 'agreed') {
+			// Silence agrees to a change, and never settles a clash (ADR-0006 rule 6).
+			clashing ??= new Set(
+				(await clashesOn(db, documentId, waiting)).flatMap((c) => c.sides.map((s) => s.change.id))
+			);
+			if (clashing.has(change.id)) {
+				if (change.heldAt === null) return { what: 'hold', change };
+				continue;
+			}
+		}
 		if (result !== 'open') return { what: 'settle', change, result, approvers };
 	}
 	const held = waiting.filter((w) => w.deadline === null);
@@ -267,6 +282,7 @@ export async function advanceDocument(db: Db, documentId: string, now: Date): Pr
 					const due = doc ? await nextDue(tx, documentId, now) : null;
 					if (!doc || !due) throw NOTHING;
 					if (due.what === 'send') await send(tx, due, now, events);
+					else if (due.what === 'hold') await hold(tx, due.change, now, events);
 					else await settle(tx, { id: documentId, version: doc.version }, due, now, events);
 				}
 			);
@@ -371,10 +387,23 @@ async function send(
 		// It stays in the round it went out in: asking others does not put off the next one.
 		await tx
 			.update(submission)
-			.set({ outAt: change.outAt ?? now, deadline })
+			.set({ outAt: change.outAt ?? now, deadline, heldAt: null })
 			.where(eq(submission.id, change.id));
 		events.push(entry(change, 'change.out', KAIRAN, now, { after: deadline.toISOString() }));
 	}
+}
+
+/** When a change that went out closed: at its deadline, whenever that is noticed; before it, once everyone answered. */
+const closedAt = (change: Waiting, now: Date) =>
+	now.getTime() > change.deadline!.getTime() ? change.deadline! : now;
+
+/** Its time is up, or everyone has answered, and it waits for its clash to be settled. */
+async function hold(tx: Db, change: Waiting, now: Date, events: NewEvent[]): Promise<void> {
+	const heldAt = closedAt(change, now);
+	await tx.update(submission).set({ heldAt }).where(eq(submission.id, change.id));
+	events.push(
+		entry(change, 'change.held', KAIRAN, heldAt, { after: 'waits until a clash is settled' })
+	);
 }
 
 async function settle(
@@ -384,8 +413,8 @@ async function settle(
 	now: Date,
 	events: NewEvent[]
 ): Promise<void> {
-	// It closed at its deadline, whenever that is noticed; before it, once everyone had answered.
-	const at = now.getTime() > change.deadline!.getTime() ? change.deadline! : now;
+	// One that a clash held up is official once that is settled (ADR-0006 rule 7).
+	const at = change.heldAt ? now : closedAt(change, now);
 	const answers = await answersOf(tx, [change.id]);
 	const labels = await labelsOf(tx, change.organizationId, [
 		change.accountId,
@@ -465,7 +494,7 @@ async function settle(
 }
 
 /** Deletes what a change would have made, once nobody needs it: the record keeps what became official. */
-async function forget(tx: Db, submissionId: string): Promise<void> {
+export async function forget(tx: Db, submissionId: string): Promise<void> {
 	await tx.update(submission).set({ text: null }).where(eq(submission.id, submissionId));
 	await tx.delete(submissionStep).where(eq(submissionStep.submissionId, submissionId));
 }
@@ -483,15 +512,65 @@ function orNull<T>(work: () => T): T | null {
 	}
 }
 
-const putTogether = (current: Parameters<typeof mergeSteps>[0], steps: Step[]) =>
+export const putTogether = (current: Parameters<typeof mergeSteps>[0], steps: Step[]) =>
 	orNull(() => mergeSteps(current, steps));
 
-async function stepsKept(db: Db, submissionId: string): Promise<Step[]> {
+export async function stepsKept(db: Db, submissionId: string) {
 	return db
 		.select()
 		.from(submissionStep)
 		.where(eq(submissionStep.submissionId, submissionId))
 		.orderBy(asc(submissionStep.place));
+}
+
+/** What a change holds: the whole text it makes of `baseVersion`, and its steps. */
+export type Written = { baseVersion: number; text: string; renumbered: number; steps: Step[] };
+
+/** Puts these steps in place of the ones the change has. */
+export async function keepSteps(tx: Db, submissionId: string, steps: Step[]): Promise<void> {
+	await tx.delete(submissionStep).where(eq(submissionStep.submissionId, submissionId));
+	if (steps.length > 0)
+		await tx
+			.insert(submissionStep)
+			.values(steps.map((s, place) => ({ ...s, place, submissionId })));
+}
+
+/**
+ * Writes a waiting change anew. If it went out already, everyone is asked again with the time to answer
+ * starting over (ADR-0019 rule 5), and `reason` shows in Pending.
+ */
+export async function revise(
+	tx: Db,
+	change: Waiting,
+	{ steps, ...written }: Written,
+	by: { label: string; reason: string },
+	now: Date,
+	events: NewEvent[]
+): Promise<void> {
+	const asked = change.outAt
+		? {
+				deadline: await ask(
+					tx,
+					change,
+					await holdersOf(tx, change.documentId, 'doc:approve'),
+					(await gateOf(tx, change.documentId)).answerHours,
+					now
+				)
+			}
+		: {};
+	await tx
+		.update(submission)
+		.set({
+			...written,
+			...asked,
+			heldAt: null,
+			revision: change.revision + 1,
+			revisedAt: now,
+			revisionReason: by.reason
+		})
+		.where(eq(submission.id, change.id));
+	await keepSteps(tx, change.id, steps);
+	events.push(entry(change, 'change.revised', by.label, now, { reason: by.reason }));
 }
 
 /**
@@ -534,34 +613,18 @@ export async function submitForAgreement(
 				// Left out of the steps, so their number is kept, to be said beside them.
 				renumbered: renumbered.length
 			};
-			if (!revised && (await openOf(tx, doc.id, accountId)) >= MAX_OPEN_CHANGES)
-				throw new Stop(problem(TOO_MANY_OPEN));
-			let change: Pick<Waiting, 'id' | 'documentId' | 'organizationId'>;
-			if (revised) {
-				change = revised;
-				const asked = revised.outAt
-					? {
-							deadline: await ask(
-								tx,
-								revised,
-								await holdersOf(tx, doc.id, 'doc:approve'),
-								(await gateOf(tx, doc.id)).answerHours,
-								now
-							)
-						}
-					: {};
-				await tx
-					.update(submission)
-					.set({
-						...written,
-						...asked,
-						revision: revised.revision + 1,
-						revisedAt: now,
-						revisionReason: reason
-					})
-					.where(eq(submission.id, revised.id));
-				await tx.delete(submissionStep).where(eq(submissionStep.submissionId, revised.id));
-			} else {
+			if (revised)
+				await revise(
+					tx,
+					revised,
+					{ ...written, steps },
+					{ label: member.label, reason },
+					now,
+					events
+				);
+			else {
+				if ((await openOf(tx, doc.id, accountId)) >= MAX_OPEN_CHANGES)
+					throw new Stop(problem(TOO_MANY_OPEN));
 				const [made] = await tx
 					.insert(submission)
 					.values({
@@ -578,27 +641,19 @@ export async function submitForAgreement(
 						documentId: submission.documentId,
 						organizationId: submission.organizationId
 					});
-				change = made!;
+				await keepSteps(tx, made!.id, steps);
+				events.push(entry(made!, 'change.submitted', member.label, now, { reason }));
 			}
-			if (steps.length > 0)
-				await tx
-					.insert(submissionStep)
-					.values(steps.map((s, place) => ({ ...s, place, submissionId: change.id })));
 			await tx
 				.delete(draft)
 				.where(and(eq(draft.documentId, doc.id), eq(draft.accountId, accountId)));
-			events.push(
-				entry(change, revised ? 'change.revised' : 'change.submitted', member.label, now, {
-					reason
-				})
-			);
 		}
 	);
 	await advanceDocument(db, doc.id, now);
 }
 
 /** The actor's membership, when they can read the document and it is their team's. */
-async function reader(db: Db, actorId: string, documentId: unknown) {
+export async function reader(db: Db, actorId: string, documentId: unknown) {
 	const member = await memberOf(db, actorId);
 	if (!member || !isId(documentId)) return null;
 	const permissions = await permissionsOn(db, actorId, documentId);
@@ -614,7 +669,8 @@ async function changeOn(db: Db, documentId: string, submissionId: unknown) {
 	return found ?? null;
 }
 
-async function stopped<T extends object>(work: Promise<Done<T>>): Promise<Done<T>> {
+/** The answer of a write that a `Stop` left. */
+export async function stopped<T extends object>(work: Promise<Done<T>>): Promise<Done<T>> {
 	try {
 		return await work;
 	} catch (error) {
@@ -698,7 +754,7 @@ export async function takeBack(
 	await advanceDocument(db, documentId, now);
 	const change = await changeOn(db, documentId, submissionId);
 	if (!change || change.accountId !== actorId) return problem(NOT_FOUND);
-	return stopped(
+	const done = await stopped(
 		record(
 			db,
 			[entry(change, 'change.taken_back', who.member.label, now, { reason: change.reason })],
@@ -714,6 +770,9 @@ export async function takeBack(
 			}
 		)
 	);
+	// Another change may have waited only for a clash with this one.
+	if (done.ok) await advanceDocument(db, documentId, now);
+	return done;
 }
 
 /**

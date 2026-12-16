@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { answerWithinWords, ANSWER_WITHIN, ROUND_EVERY, roundEveryWords } from '#lib/rounds.ts';
@@ -17,6 +17,7 @@
 		summary
 	} from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
+	import { actionOn, oneAtATime, type FormAnswer } from './forms.svelte.ts';
 	import PendingAnswer from './PendingAnswer.svelte';
 	import Steps from './Steps.svelte';
 
@@ -35,43 +36,24 @@
 	}: { pending: DocumentPending; pad: string; whole?: boolean } = $props();
 
 	// The answer of the page's last form. It is shown by the change it was about.
-	const form = $derived(
-		page.form as
-			{ where?: string; problem?: string; saved?: boolean; reason?: string } | null | undefined
-	);
+	const form = $derived(page.form as FormAnswer);
 	// It was about a change that does not show any more: settled, taken back or let go meanwhile.
 	const gone = $derived(
 		form?.where?.startsWith('change:') === true &&
 			![...pending.waiting, ...pending.back].some((c) => form.where === `change:${c.id}`)
 	);
-	// A form's answer leads to the address it was sent to, so editing in place stays on.
-	const to = $derived((name: string) =>
-		page.url.searchParams.has('edit') ? `?edit&/${name}` : `?/${name}`
-	);
-
-	let busy = $state(false);
-	const submit: SubmitFunction = ({ cancel }) => {
-		if (busy) {
-			cancel();
-			return;
-		}
-		busy = true;
-		return async ({ update }) => {
-			try {
-				// No reset: it would put the round times back to what the page opened with.
-				await update({ reset: false });
-			} finally {
-				busy = false;
-			}
-		};
-	};
+	const to = $derived((name: string) => actionOn(page.url, name));
+	const forms = oneAtATime();
+	const submit = forms.submit;
+	const busy = $derived(forms.busy);
 
 	const WHY_BACK: Record<BackChange['why'], string> = {
 		objected: 'More than half of the people asked objected.',
 		changed:
 			'A step it changes was changed by someone else before it was agreed to, so it was not used.',
 		taken: 'You took it back.',
-		long: 'With the other changes, it would have made the document too long.'
+		long: 'With the other changes, it would have made the document too long.',
+		settled: 'The team owner settled a clash with another version of the step it changes.'
 	};
 	/** How many objections there are, and how many it takes. */
 	function tally({ standing, answers }: PendingChange): string {
@@ -185,10 +167,24 @@
 					</p>
 				{/if}
 
+				{#if change.clashes}
+					<p class="text-sm leading-relaxed text-warn">
+						Another change says something else about a step here. Neither counts until that is
+						settled,
+						{whole ? "under Conflicts in the document's activity" : 'under Conflicts'}.
+					</p>
+				{/if}
+
 				{#if change.goesOut}
 					<p class="text-sm leading-relaxed text-mute">
 						Goes out <Moment at={change.goesOut} />, with any others. People then have {within} to answer.
 					</p>
+				{:else if change.held === 'late'}
+					<p class="text-sm leading-relaxed">
+						The time to answer is up.
+						<span class="text-mute">No response counted as agreeing.</span>
+					</p>
+					<Answers answers={change.answers} settled />
 				{:else if change.deadline}
 					<p class="text-sm leading-relaxed">
 						Open until <span class="font-medium"><Moment at={change.deadline} /></span>.

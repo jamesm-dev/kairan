@@ -463,9 +463,9 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 		expect(await textOf(s)).toBe(`${owners}4. Go home\n`);
 	});
 
-	it('of two changes to one step in a round, the first submitted counts and the other goes back', async () => {
-		const s = await shop(['Editor', 'Editor', 'Approver']);
-		const [one, two] = s.people as [string, string];
+	it('of one person’s two changes to one step, the first submitted counts and the other goes back', async () => {
+		const s = await shop(['Editor', 'Approver']);
+		const [one, two] = [s.people[0]!, s.people[0]!];
 		await setRounds(db(), s.owner, s.id, { everyHours: 0, answerHours: 48 }, T0);
 		await submit(s, one, COUNTED, 'It was wrong on Friday.', T0);
 		await submit(s, two, TEXT.replace('Count the till', 'Count the till at 5'), 'Closing.', at(1));

@@ -20,6 +20,16 @@ export type Step = {
 	/** One of the step's `fingerprints` when the change was written. Null for a new one. */
 	words: string | null;
 	/**
+	 * For a step it rewords or takes out: the fingerprint of what stands there afterwards, so two changes
+	 * that say the same are told from two that clash. Null: nothing stands there.
+	 */
+	makes: string | null;
+	/**
+	 * For a new step: the one it takes the place of, when the words are too different to be read as the
+	 * same step reworded. To the people who wrote them they are two versions of one step.
+	 */
+	replaces: string | null;
+	/**
 	 * Its author chose its number: it starts a list, with another number than Kairan would give it ("16.
 	 * December" made "17. December"). It is shown as a change, and kept, or the change goes back.
 	 */
@@ -114,8 +124,10 @@ export function stepsOf(
 	const after = (place: number) => (place === 0 ? null : ids[place - 1]!);
 	const setStarts = new Set(setStartsOf(base));
 	const idOf = (c: Change) => (c.type === 'add' ? ids[c.position]! : c.id);
+	const replaced = replacedBy(base, changes, order, ids);
 	const step = (c: Change, ownNumber: boolean): Step => {
-		const rest = { sectionId: idOf(c), before: null, after: null, words: null, ownNumber };
+		const nothing = { before: null, after: null, words: null, makes: null, replaces: null };
+		const rest = { ...nothing, sectionId: idOf(c), ownNumber };
 		const still = { afterId: null, from: null, to: null };
 		switch (c.type) {
 			case 'edit':
@@ -125,7 +137,8 @@ export function stepsOf(
 					kind: 'edited',
 					before: c.before,
 					after: c.after,
-					words: ownNumber ? exactHash(c.before) : wordsHash(c.before)
+					words: ownNumber ? exactHash(c.before) : wordsHash(c.before),
+					makes: ownNumber ? exactHash(c.after) : wordsHash(c.after)
 				};
 			case 'remove':
 				return {
@@ -133,7 +146,8 @@ export function stepsOf(
 					...still,
 					kind: 'removed',
 					before: c.before,
-					words: setStarts.has(c.id) ? exactHash(c.before) : wordsHash(c.before)
+					words: setStarts.has(c.id) ? exactHash(c.before) : wordsHash(c.before),
+					makes: replaced.has(c.id) ? wordsHash(replaced.get(c.id)!.text) : null
 				};
 			case 'move': {
 				const before = textOf.get(c.id)!;
@@ -143,7 +157,8 @@ export function stepsOf(
 			}
 			case 'add': {
 				const place = { afterId: after(c.position), from: null, to: c.position };
-				return { ...rest, ...place, kind: 'added', after: c.text };
+				const replaces = [...replaced].find(([, by]) => by.id === rest.sectionId)?.[0] ?? null;
+				return { ...rest, ...place, kind: 'added', after: c.text, replaces };
 			}
 		}
 	};
@@ -186,6 +201,107 @@ export function stepsOf(
 	const rest = changes.filter((c) => !(c.type === 'edit' && c.layoutOnly));
 	return { steps: rest.map((c) => step(c, numbers(c))), renumbered: [] };
 }
+
+/**
+ * The new step that stands where each removed one stood, if any: the first of a run of removed steps has
+ * the first of the new ones after the step before the run, and so on.
+ */
+function replacedBy(
+	base: Current[],
+	changes: Change[],
+	order: Placed[],
+	ids: string[]
+): Map<string, { id: string; text: string }> {
+	const out = new Map<string, { id: string; text: string }>();
+	const removed = new Set(changes.flatMap((c) => (c.type === 'remove' ? [c.id] : [])));
+	if (removed.size === 0) return out;
+	const moved = new Set(changes.flatMap((c) => (c.type === 'move' ? [c.id] : [])));
+	const placeOf = new Map(ids.map((id, i) => [id, i]));
+	let next = 0; // where a new step would stand that takes the next removed one's place
+	for (const b of base) {
+		if (moved.has(b.id)) continue;
+		if (!removed.has(b.id)) {
+			next = placeOf.get(b.id)! + 1;
+			continue;
+		}
+		const there = order[next];
+		if (there?.id === null && splitBlocks(there.text)[0]?.kind === b.kind) {
+			out.set(b.id, { id: ids[next]!, text: there.text });
+			next++;
+		} else next = order.length;
+	}
+	return out;
+}
+
+/** The kept steps that make up a change's version of one step: its own, and the new one that replaces it. */
+const ofStep = (s: Pick<Step, 'sectionId' | 'replaces'>, sectionId: string) =>
+	s.sectionId === sectionId || s.replaces === sectionId;
+
+/** What a change makes of a step: its words there, or null when it takes the step out. */
+export const versionOf = (
+	steps: Pick<Step, 'kind' | 'sectionId' | 'replaces' | 'after'>[],
+	sectionId: string
+): string | null =>
+	steps.find((s) => ofStep(s, sectionId) && (s.kind === 'edited' || s.kind === 'added'))?.after ??
+	null;
+
+/** The change without what it does to one step, which then stays as it is. The rest of it stays the same. */
+export function withoutStep<T extends Step>(steps: T[], sectionId: string): T[] {
+	const gone = new Set(
+		steps.filter((s) => s.replaces === sectionId).map((s) => s.sectionId as string | null)
+	);
+	return steps
+		.filter((s) => !ofStep(s, sectionId))
+		.map((s) => (gone.has(s.afterId) ? { ...s, afterId: sectionId } : s));
+}
+
+/** The change with `after` as its version of a step that it rewords or takes out. */
+export function withVersion<T extends Step>(steps: T[], sectionId: string, after: string): T[] {
+	const own = steps.find(
+		(s) => s.sectionId === sectionId && (s.kind === 'edited' || s.kind === 'removed')
+	);
+	if (!own) return steps;
+	const ownNumber = own.kind === 'edited' && own.ownNumber;
+	const makes = ownNumber ? exactHash(after) : wordsHash(after);
+	return [
+		{ ...own, kind: 'edited', after, ownNumber, makes },
+		// Moving it as well is not a version of its words: that stays.
+		...steps.filter((s) => s.sectionId === sectionId && s.kind === 'moved'),
+		...withoutStep(steps, sectionId)
+	];
+}
+
+/** The number, bullet or heading marks a step starts with, and the space after them. */
+const MARKS = /^ {0,3}(?:(?:\d{1,9}[.)]|[-*+])(?: {1,4}(?=\S)| *(?=\n|$))|#{1,6} +)/;
+
+/** A step's own words, for a person to write others: without its number or bullet, and nothing indented. */
+export function plainWords(text: string): string {
+	const body = bodyOf(text);
+	const marks = MARKS.exec(body)?.[0] ?? '';
+	const rest = body.slice(marks.length);
+	return marks.includes('#') ? rest : shifted(rest, marks.length, -marks.length);
+}
+
+/**
+ * The step `like` with other words, typed without its number or bullet. Null when they are not one step of
+ * the same sort: nothing, or a second paragraph where there is no list item for it to belong to.
+ */
+export function reworded(like: string, typed: string): string | null {
+	const body = bodyOf(like);
+	const marks = MARKS.exec(body)?.[0] ?? '';
+	const words = bodyOf(typed).trimStart();
+	if (words === '') return null;
+	const inside = marks === '' || marks.includes('#') ? '' : ' '.repeat(marks.length);
+	const text = words
+		.split('\n')
+		.map((line, i) => (i === 0 ? marks : line.trim() === '' ? '' : inside) + line)
+		.join('\n');
+	const blocks = splitBlocks(`${text}\n`);
+	return blocks.length === 1 && blocks[0]!.kind === splitBlocks(like)[0]?.kind ? `${text}\n` : null;
+}
+
+/** Whether two steps say the same, whatever their numbers. */
+export const sameWords = (a: string, b: string) => wordsOf(a) === wordsOf(b);
 
 type Item = {
 	id: string;

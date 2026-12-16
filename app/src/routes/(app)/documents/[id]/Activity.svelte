@@ -131,12 +131,17 @@
 				: 'bottom-[max(1.25rem,env(safe-area-inset-bottom))]'
 		}`
 	);
-	// What the round button says: changes that wait for this person's answer show on it as a number.
-	const forYou = $derived(pending.forYou);
+	// What the round button says: changes and clashes that wait for this person show on it as a number.
+	const forYou = $derived(pending.forYou + pending.clashesForYou);
+	const counted = (n: number, what: string) =>
+		n === 0 ? [] : [`${n} ${what}${n === 1 ? '' : 's'}`];
 	const name = $derived(
 		forYou === 0
 			? 'Activity'
-			: `Activity, ${forYou === 1 ? '1 change waits' : `${forYou} changes wait`} for your answer`
+			: `Activity, ${[
+					...counted(pending.forYou, 'change'),
+					...counted(pending.clashesForYou, 'conflict')
+				].join(' and ')} ${forYou === 1 ? 'waits' : 'wait'} for your answer`
 	);
 	const iconButton =
 		'relative inline-flex size-9 items-center justify-center rounded-lg text-mute transition-colors duration-150 before:absolute before:-inset-1 before:content-[""] hover:bg-soft hover:text-ink [&_svg]:size-5';
