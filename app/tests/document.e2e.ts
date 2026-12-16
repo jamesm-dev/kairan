@@ -20,12 +20,13 @@ test('the landing page says what Kairan is, with no script, and leads to the exa
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);
 	expect(overflow).toBe(0);
-	await page.waitForLoadState('networkidle');
-	expect(problems).toEqual([]);
-	// The font arrives from Kairan's own site; on a busy machine it can land a moment after the page.
+	// The font arrives from Kairan's own site, last, and on a busy machine a moment after the page. It is
+	// waited for itself: Chrome's "network is idle" signal sometimes never comes when the machine is busy,
+	// though every request has long finished.
 	await expect
 		.poll(() => page.evaluate(() => document.fonts.check('800 16px "Inter Variable"', 'KΛIRΛN')))
 		.toBe(true);
+	expect(problems).toEqual([]);
 
 	await page.getByRole('link', { name: 'See an example SOP' }).first().click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('New hire onboarding');

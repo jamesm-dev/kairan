@@ -70,11 +70,14 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		page
 	}) => {
 		const problems: string[] = [];
-		page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-		page.on('pageerror', (e) => problems.push(e.message));
+		// Safari reports scripts cut off by the next visit as errors. Said of a page already left, it means
+		// nothing; a script missing from the page itself would fail the steps below.
+		const note = (text: string) =>
+			/Importing a module script failed/.test(text) || problems.push(text);
+		page.on('console', (m) => m.type() === 'error' && note(m.text()));
+		page.on('pageerror', (e) => note(e.message));
 		await signInAs(page, OWNER);
 		await page.goto(CHECKLIST);
-		// Safari reports scripts cut off by the next visit as errors: let them load first.
 		await page.waitForLoadState('networkidle');
 		await edit(page).click();
 		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}\\?edit$`));
