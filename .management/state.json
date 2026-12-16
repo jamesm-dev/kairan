@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T22:51:06Z",
+  "generatedAt": "2026-12-16T23:06:40Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -439,8 +439,8 @@
         {
           "id": "TSK-0055CE",
           "text": "A person deletes their account under Danger zone after typing their password: they are signed out everywhere, their sign-in, recovery codes, drafts and shares are gone, what they wrote stays in documents and the record under their label, and a team owner can do it only once nobody else is in the team",
-          "description": "",
-          "done": false,
+          "description": "verified by delete.test.ts (the password first, wrong ones counted with sign-in's; every session, recovery code, draft, share and membership gone and the sign-in refused; their step still the official text and History naming them by their label, never their email; a team owner waits until alone) and accounts.e2e.ts (the Danger zone's sheet; signed out, and the email and password open nothing), e209a14, 20d0e1e, 93477a2 and 25dc3d8, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 3
         }
@@ -1516,7 +1516,7 @@
   ],
   "metrics": {
     "tasksTotal": 133,
-    "tasksDone": 66,
+    "tasksDone": 67,
     "epicsTotal": 19,
     "epicsDone": 1,
     "phasesTotal": 6,
