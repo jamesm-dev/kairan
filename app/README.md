@@ -60,6 +60,7 @@ Scores are saved in `evals/mediator/results/`.
 | `src/lib/documents/`                          | Rules: pure functions, no database and no clock                            |
 | `src/lib/server/db/`                          | Tables, connections, and `record()`, the only way state changes            |
 | `src/lib/server/documents/`                   | What can be done with a document                                           |
+| `src/lib/server/rounds/`, `lib/rounds.ts`     | Agreeing to a change before it counts, and the rules of it                 |
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
 | `drizzle/`                                    | Migrations. Change `schema.ts`, run `pnpm db:generate`, read what it wrote |

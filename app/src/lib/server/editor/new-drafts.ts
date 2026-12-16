@@ -11,7 +11,8 @@ import { document, newDraft } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { importFile, type ImportInput } from '#lib/server/documents/import.ts';
 import { NOT_FOUND, isId, problem, type Done, type Member } from '#lib/server/team/index.ts';
-import { checkText, mayCreate } from './index.ts';
+import { mayCreate } from './index.ts';
+import { checkText } from './text.ts';
 
 /** How many drafts of new documents one person may keep in a team. */
 export const MAX_NEW_DRAFTS = 50;

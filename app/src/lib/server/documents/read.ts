@@ -1,6 +1,7 @@
-import { and, asc, count, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, max, notInArray } from 'drizzle-orm';
 import { document, event, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { QUIET_EVENTS } from '#lib/server/rounds/events.ts';
 
 export type DocumentView = {
 	id: string;
@@ -37,7 +38,7 @@ export async function readDocument(db: Db, id: string): Promise<DocumentView | n
 	const [log] = await db
 		.select({ entries: count(), lastAt: max(event.at) })
 		.from(event)
-		.where(eq(event.documentId, id));
+		.where(and(eq(event.documentId, id), notInArray(event.type, QUIET_EVENTS)));
 	return {
 		...found,
 		markdown: sections.map((s) => s.text).join(''),
@@ -85,7 +86,9 @@ async function listing(db: Db, ids?: string[]): Promise<DocumentListing[]> {
 	const entries = await db
 		.select({ documentId: event.documentId, lastAt: max(event.at) })
 		.from(event)
-		.where(ids ? inArray(event.documentId, ids) : undefined)
+		.where(
+			and(notInArray(event.type, QUIET_EVENTS), ids ? inArray(event.documentId, ids) : undefined)
+		)
 		.groupBy(event.documentId);
 	return documents.map((d) => ({
 		...d,

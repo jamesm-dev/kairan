@@ -207,6 +207,34 @@ export async function can(
 	return (await permissionsOn(db, accountId, documentId)).has(permission);
 }
 
+/** Everyone who holds `permission` on the document now: the same rules, asked the other way round. */
+export async function holdersOf(
+	db: Db,
+	documentId: string,
+	permission: Permission
+): Promise<Set<string>> {
+	if (!isId(documentId)) return new Set();
+	const rows = await grantRows(db, { documentId });
+	return new Set(
+		[...combine(rows).values()].filter((c) => c.permissions.has(permission)).map((c) => c.accountId)
+	);
+}
+
+/** Every document the person holds `permission` on and can read. */
+export async function documentIdsWith(
+	db: Db,
+	accountId: string,
+	permission: Permission
+): Promise<Set<string>> {
+	if (!isId(accountId)) return new Set();
+	const rows = await grantRows(db, { accountId });
+	return new Set(
+		[...combine(rows).values()]
+			.filter((c) => c.permissions.has('doc:read') && c.permissions.has(permission))
+			.map((c) => c.documentId)
+	);
+}
+
 /**
  * Every document the person holds doc:read on, oldest first (created_at, id), in ONE query by the same
  * rules. For every id: included ⟺ permissionsOn(...).has('doc:read'). A test holds the two together.

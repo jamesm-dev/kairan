@@ -3,7 +3,8 @@
  * sections in order: each section one top-level Markdown block, its `text` the block's exact source,
  * so the official Markdown is the sections' texts joined with ''. A person with doc:edit keeps one
  * private draft per document (the whole Markdown); submitting it with a reason turns it into block
- * changes against the version it started from, which become official at once (no approval rounds yet).
+ * changes against the version it started from, which become official at once, or, where the approval gate
+ * is on, wait to be agreed to (`#lib/server/rounds`, ADR-0018).
  *
  * Rules every function here keeps:
  * - Looks the actor up itself; every id is checked against the actor's access through
@@ -21,10 +22,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-	MAX_BLOCKS,
-	MAX_DOCUMENT_BYTES,
 	diffBlocks,
-	normalizeNewlines,
 	splitBlocks,
 	validateTitle,
 	type Change,
@@ -33,7 +31,7 @@ import {
 import { natural } from '#lib/access/reach.ts';
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
 import { checkEmail } from '#lib/server/accounts/index.ts';
-import { linkTargets, permissionsOn } from '#lib/server/access/index.ts';
+import { holdersOf, linkTargets, permissionsOn } from '#lib/server/access/index.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
 	account,
@@ -53,6 +51,13 @@ import {
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import {
+	advanceDocument,
+	draftRevises,
+	gateOf,
+	submitForAgreement
+} from '#lib/server/rounds/index.ts';
+import { stepsOf } from '#lib/server/rounds/merge.ts';
+import {
 	NOT_FOUND,
 	foreignKeyViolation,
 	isId,
@@ -62,7 +67,8 @@ import {
 	type Done,
 	type Problem
 } from '#lib/server/team/index.ts';
-import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
+import { arrange, lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
+import { checkText } from './text.ts';
 import { alreadyCalled, titleTaken } from './titles.ts';
 
 /** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
@@ -136,6 +142,8 @@ export type Review = {
 	savedAt: string;
 	/** Every change the draft makes, in the order diffBlocks gives them. Empty when the draft matches. */
 	changes: ReviewChange[];
+	/** One for each change: the step only gets another number, because steps came or went above it. */
+	renumbered: boolean[];
 	/** True when the official text moved on since the draft started: submitting is refused until saved again. */
 	stale: boolean;
 };
@@ -144,9 +152,6 @@ const DRAFT_MOVED = 'Your draft changed since you looked at the changes. Look at
 const NO_REASON = 'Say why you are making this change.';
 const NO_CHANGE = 'Nothing has changed.';
 const NO_DRAFT = 'You have no draft of this document to submit.';
-const TOO_BIG = `This document is too long. Keep it under ${MAX_DOCUMENT_BYTES / 1000} kilobytes.`;
-const TOO_MANY = `This document has too many parts. Keep it under ${MAX_BLOCKS} blocks.`;
-const encoder = new TextEncoder();
 const OPEN_TO_TEAM = 'It is open to the whole team already: everyone in the team can read it.';
 /** The roles a creator may give (ADR-0016 rule 5), in the order they are offered. */
 const SHAREABLE_ROLES = ['Viewer', 'Editor'];
@@ -162,15 +167,6 @@ function idList(value: unknown): string[] | null {
 	if (value === undefined || value === null) return [];
 	if (!Array.isArray(value) || value.length > MAX_DEPARTMENTS || !value.every(isId)) return null;
 	return [...new Set(value)];
-}
-
-/** Text a person typed, normalised, or the words that refuse it (too big, too many blocks). */
-export function checkText(raw: unknown): { text: string } | Problem {
-	if (typeof raw !== 'string') return problem('There is no text to save.');
-	const text = normalizeNewlines(raw);
-	if (encoder.encode(text).length > MAX_DOCUMENT_BYTES) return problem(TOO_BIG);
-	if (splitBlocks(text).length > MAX_BLOCKS) return problem(TOO_MANY);
-	return { text };
 }
 
 /** The actor's team, and the document when it is in that team and they hold doc:edit on it. */
@@ -674,10 +670,13 @@ export async function reviewDraft(
 	const mine = await draftOf(db, found.doc.id, actorId);
 	if (!mine) return null;
 	const base = await sectionsOf(db, found.doc.id);
+	const changes = diffBlocks(base, mine.text);
+	const { renumbered } = stepsOf(base, changes, arrange(base, changes));
 	return {
 		baseVersion: mine.baseVersion,
 		savedAt: mine.savedAt.toISOString(),
-		changes: diffBlocks(base, mine.text),
+		changes,
+		renumbered: changes.map((c) => renumbered.includes(c)),
 		stale: mine.baseVersion !== found.doc.version
 	};
 }
@@ -690,7 +689,9 @@ function sameSave(savedAt: unknown, saved: Date): boolean {
 }
 
 /**
- * Makes the actor's draft the official text. Needs a reason (trimmed, 1–500 characters: "Say why you
+ * Makes the actor's draft the official text, or, where the approval gate is on and someone else may
+ * approve here, a change that waits for agreement (`waiting: true`; the text and its version stay as they
+ * are). Needs a reason (trimmed, 1–500 characters: "Say why you
  * are making this change."), a draft, and `baseVersion` equal to both the draft's base and the
  * document's current version ("This document changed since you started. Look at the changes again."), and
  * `savedAt` (ISO string) equal to when the draft was last saved, else it changed since it was reviewed
@@ -708,9 +709,14 @@ export async function submitDraft(
 	documentId: string,
 	input: { reason: string; baseVersion: number; savedAt: string },
 	now: Date
-): Promise<Done<{ version: number }> | Problem> {
-	const found = await editable(db, actorId, documentId);
+): Promise<Done<{ version: number; waiting?: true }> | Problem> {
+	let found = await editable(db, actorId, documentId);
 	if (!found) return problem(NOT_FOUND);
+	// Changes whose time is up come first: this one is written on what they leave.
+	if ((await advanceDocument(db, found.doc.id, now)) > 0) {
+		found = await editable(db, actorId, documentId);
+		if (!found) return problem(NOT_FOUND);
+	}
 	const { member, doc } = found;
 	const reason = (typeof input?.reason === 'string' ? input.reason : '').trim();
 	if (reason === '' || reason.length > 500) return problem(NO_REASON);
@@ -730,16 +736,35 @@ export async function submitDraft(
 	});
 	if (!change) return problem(NO_CHANGE);
 
+	// Take the lock, then read again what was read before: another change may have got in first.
+	const unmoved = async (tx: Db) => {
+		const [now1] = await lockDocument(tx, doc.id);
+		const again = await draftOf(tx, doc.id, actorId);
+		if (!now1 || now1.version !== doc.version || !again || again.baseVersion !== mine.baseVersion)
+			throw new Stop(problem(STALE));
+		// Saved again (another tab) since it was reviewed: the person has not seen this text.
+		if (again.text !== mine.text || !sameSave(input.savedAt, again.savedAt))
+			throw new Stop(problem(DRAFT_MOVED));
+	};
+	const waits = await needsAgreement(db, actorId, doc.id);
 	try {
+		if (waits) {
+			await submitForAgreement(
+				db,
+				{
+					member,
+					accountId: actorId,
+					document: doc,
+					draft: { text: checked.text, submissionId: mine.submissionId },
+					reason
+				},
+				unmoved,
+				now
+			);
+			return { ok: true, version: doc.version, waiting: true };
+		}
 		await record(db, change.events, async (tx) => {
-			// Take the lock, then read again what was read before: another change may have got in first.
-			const [now1] = await lockDocument(tx, doc.id);
-			const again = await draftOf(tx, doc.id, actorId);
-			if (!now1 || now1.version !== doc.version || !again || again.baseVersion !== mine.baseVersion)
-				throw new Stop(problem(STALE));
-			// Saved again (another tab) since it was reviewed: the person has not seen this text.
-			if (again.text !== mine.text || !sameSave(input.savedAt, again.savedAt))
-				throw new Stop(problem(DRAFT_MOVED));
+			await unmoved(tx);
 			await change.write(tx);
 			await tx.delete(draft).where(and(eq(draft.documentId, doc.id), eq(draft.accountId, actorId)));
 		});
@@ -749,4 +774,21 @@ export async function submitDraft(
 		throw error;
 	}
 	return { ok: true, version: change.version };
+}
+
+/**
+ * Whether submitting the actor's draft asks others first. It does when it revises a change that waits,
+ * even after the gate was switched off (ADR-0018 rule 10), and when the gate is on and anyone but the
+ * author may approve here (ADR-0006 rule 3).
+ */
+export async function needsAgreement(
+	db: Db,
+	actorId: string,
+	documentId: string
+): Promise<boolean> {
+	if (await draftRevises(db, actorId, documentId)) return true;
+	if (!(await gateOf(db, documentId)).gated) return false;
+	const approvers = await holdersOf(db, documentId, 'doc:approve');
+	approvers.delete(actorId);
+	return approvers.size > 0;
 }

@@ -8,7 +8,8 @@
  *
  * Each edit is one record() call: a 'document.owner_edited' entry, then 'document.renamed' for a new title
  * and one entry per changed step as for any change, all with the owner's label, the moment and the reason. Nobody else's draft is touched: it
- * keeps its text and its base version, so its author is told the document changed.
+ * keeps its text and its base version, so its author is told the document changed. Nor is any waiting
+ * change: one that changes a step the owner changed goes back to its author when its round closes.
  */
 import { and, eq } from 'drizzle-orm';
 import { validateTitle } from '#lib/documents/markdown/index.ts';
@@ -16,6 +17,7 @@ import { linkTargets } from '#lib/server/access/index.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { advanceDocument } from '#lib/server/rounds/index.ts';
 import {
 	foreignKeyViolation,
 	isId,
@@ -25,8 +27,9 @@ import {
 	uniqueViolation,
 	type Problem
 } from '#lib/server/team/index.ts';
-import { checkText, type LinkTarget } from './index.ts';
+import type { LinkTarget } from './index.ts';
 import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
+import { checkText } from './text.ts';
 import { RENAMED, titleTaken } from './titles.ts';
 
 /** The entry that marks an action in the record as the owner's own edit. */
@@ -94,8 +97,13 @@ export async function ownerEdit(
 	},
 	now: Date
 ): Promise<{ ok: true; version: number } | (Problem & { version?: number; title?: string })> {
-	const found = await owned(db, actorId, documentId);
+	let found = await owned(db, actorId, documentId);
 	if (!found) return problem(NOT_FOUND);
+	// A waiting change whose time was up before this edit comes before it in the record.
+	if ((await advanceDocument(db, found.doc.id, now)) > 0) {
+		found = await owned(db, actorId, documentId);
+		if (!found) return problem(NOT_FOUND);
+	}
 	const { member, doc } = found;
 	const typed = (typeof input?.reason === 'string' ? input.reason : '').trim();
 	if (typed.length > MAX_REASON)

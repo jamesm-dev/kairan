@@ -93,6 +93,8 @@ export type TeamDepartment = {
 	documentCount: number;
 	/** Placed documents, oldest first, so the owner can move them before deleting. */
 	documents: { id: string; title: string }[];
+	/** The approval gate: changes to its documents wait for agreement (ADR-0018). */
+	gated: boolean;
 };
 
 export type TeamOverview = {
@@ -103,6 +105,8 @@ export type TeamOverview = {
 	roles: TeamRole[];
 	invites: TeamInvite[];
 	departments: TeamDepartment[];
+	/** The approval gate for the documents in no department, open to the whole team. */
+	gated: boolean;
 };
 
 /** What the invite page shows to whoever holds the link. */
@@ -443,10 +447,15 @@ export async function teamOverview(
 			(i) => i.roleId === roleId && !i.withdrawnAt && i.expiresAt.getTime() > now.getTime()
 		).length;
 
+	const [open] = await db
+		.select({ gated: organization.gated })
+		.from(organization)
+		.where(eq(organization.id, orgId));
 	return {
 		id: orgId,
 		name: owner.teamName,
 		ownerId: actorId,
+		gated: open?.gated ?? false,
 		members: memberRows.map((m) => ({
 			...m,
 			isOwner: m.accountId === actorId,
@@ -481,7 +490,8 @@ export async function teamOverview(
 			documentCount: placed.filter((p) => p.departmentId === d.id).length,
 			documents: placed
 				.filter((p) => p.departmentId === d.id)
-				.map((p) => ({ id: p.id, title: p.title }))
+				.map((p) => ({ id: p.id, title: p.title })),
+			gated: d.gated
 		}))
 	};
 }
@@ -1346,6 +1356,53 @@ export async function removeFromDepartment(
 						eq(departmentMember.accountId, accountId)
 					)
 				);
+		}
+	);
+	return refused ?? { ok: true };
+}
+
+/**
+ * Switches the approval gate (ADR-0018 rule 3) for one department's documents, or, with no department,
+ * for the documents open to the whole team. The team owner only. It decides about changes submitted from
+ * now on: what already waits runs to its deadline (rule 10). Already as asked: ok, no entry.
+ */
+export async function setGate(
+	db: Db,
+	actorId: string,
+	input: { departmentId: string | null; on: boolean },
+	now: Date
+): Promise<Done> {
+	const owner = await ownerOf(db, actorId);
+	if (!owner) return problem(NOT_OWNER);
+	const orgId = owner.organizationId;
+	const on = input?.on === true;
+	const target =
+		input?.departmentId === null ? null : await departmentIn(db, orgId, input?.departmentId);
+	if (input?.departmentId !== null && !target) return problem(NOT_FOUND);
+	const [open] = await db
+		.select({ gated: organization.gated })
+		.from(organization)
+		.where(eq(organization.id, orgId));
+	if ((target ?? open)?.gated === on) return { ok: true };
+	const where = target?.name ?? 'Documents open to the whole team';
+	const words = (value: boolean) =>
+		`${where}: ${value ? 'changes wait for agreement' : 'changes are official at once'}`;
+	const refused = await change(
+		db,
+		orgId,
+		[
+			entry(owner, now, {
+				type: 'gate.switched',
+				before: words(!on),
+				after: words(on),
+				reason: null
+			})
+		],
+		'Try again.',
+		async (tx) => {
+			if (target)
+				await tx.update(department).set({ gated: on }).where(eq(department.id, target.id));
+			else await tx.update(organization).set({ gated: on }).where(eq(organization.id, orgId));
 		}
 	);
 	return refused ?? { ok: true };

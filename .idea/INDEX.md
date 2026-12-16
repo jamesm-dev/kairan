@@ -106,6 +106,7 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0016 Choosing Who Sees A New Document]]
 - [[ADR-0017 Importing Files Into New Drafts]]
 - [[ADR-0018 Activity Panel Approval Gate And Owner Edits]]
+- [[ADR-0019 How Rounds Go Out And Close]]
 
 ## Sessions
 

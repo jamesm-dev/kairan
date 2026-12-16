@@ -7,13 +7,21 @@ export type NewTeamEvent = Omit<NewEvent, 'organizationId' | 'documentId' | 'sec
 
 /**
  * The only way state changes (ADR-0005): the change and its entry in the record are written in one
- * transaction, so neither can exist without the other.
+ * transaction, so neither can exist without the other. `events` may be a function, for a change that
+ * only knows what it did once it holds its locks: it is asked after `write`, inside the same transaction.
  */
-export function record<T>(db: Db, events: NewEvent[], write: (tx: Db) => Promise<T>): Promise<T> {
-	if (events.length === 0) throw new Error('A change needs at least one entry in the record.');
+export function record<T>(
+	db: Db,
+	events: NewEvent[] | (() => NewEvent[]),
+	write: (tx: Db) => Promise<T>
+): Promise<T> {
+	const none = 'A change needs at least one entry in the record.';
+	if (Array.isArray(events) && events.length === 0) throw new Error(none);
 	return db.transaction(async (tx) => {
 		const result = await write(tx);
-		await tx.insert(event).values(events);
+		const entries = Array.isArray(events) ? events : events();
+		if (entries.length === 0) throw new Error(none);
+		await tx.insert(event).values(entries);
 		return result;
 	});
 }
