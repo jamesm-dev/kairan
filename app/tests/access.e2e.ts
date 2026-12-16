@@ -147,6 +147,9 @@ for (const who of ['viewer', 'owner'] as const) {
 	test(`TSK-7D274A ${who} gets the same 404 for a document that is not there, not theirs or not readable`, async ({
 		page
 	}) => {
+		// Every document address, up to five times over, each a whole page: on the iPhone browser that
+		// took 17 to 30 s of the usual 30 (2026-12-17). Slow, not stuck.
+		test.slow();
 		await signInAs(page, who);
 		const cases = [
 			{ name: 'an unknown id', id: doc(999), secret: null },

@@ -422,6 +422,20 @@ describe('teams', () => {
 		expect(solo.ok).toBe(true);
 	});
 
+	it('removeMember twice at once removes once, and the record says so once', async () => {
+		const t = await team();
+		const who = await joiner(t.owner, (await t.role('Viewer')).id);
+		const before = (await events(t.organizationId)).length;
+		const both = await Promise.all([
+			removeMember(db(), t.owner, who, later(1000)),
+			removeMember(db(), t.owner, who, later(1000))
+		]);
+		expect(both).toContainEqual({ ok: true });
+		expect(both).toContainEqual({ ok: false, problem: 'That could not be found in your team.' });
+		const log = (await events(t.organizationId)).slice(before);
+		expect(log.map((e) => e.type)).toEqual(['member.removed']);
+	});
+
 	it('a direct share holds its role: inUse counts it and deleteRole is refused until it is gone', async () => {
 		const t = await team();
 		const viewer = (await t.role('Viewer')).id;

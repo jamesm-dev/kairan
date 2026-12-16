@@ -1,9 +1,11 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { SEVERAL_PEOPLE } from './agreeing.ts';
 
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
 
-// The three projects share one database and one address: every test makes its own email.
+// Every test makes its own email: each browser has its own database (playwright.config.ts), but tests
+// in one browser run side by side.
 const emailFor = (info: TestInfo) =>
 	`${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
 
@@ -60,6 +62,31 @@ async function signOut(page: Page) {
 	await panel.getByRole('button', { name: 'Sign out' }).click();
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
 }
+
+/**
+ * Posts straight to the sign-in page's `create` or `password` action, in that cookie jar, and answers
+ * the status: 200 for a new account, 303 for a sign-in, 400 for a refusal. Every email typed into the
+ * screens counts against the browser's one limit (LOOKUPS_PER_WINDOW), so tests whose subject is not
+ * the screens come in this way. A burst can still be told to wait a second: wait, then again.
+ */
+async function postSignin(
+	request: APIRequestContext,
+	action: 'create' | 'password',
+	form: Record<string, string>
+): Promise<number> {
+	const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:4173').origin;
+	for (let tries = 0; ; tries++) {
+		const response = await request.post(`/signin?/${action}`, {
+			form,
+			headers: { origin, accept: 'text/html' },
+			maxRedirects: 0
+		});
+		if (response.status() !== 429 || tries === 4) return response.status();
+		await new Promise((done) => setTimeout(done, 2000));
+	}
+}
+const newAccount = (request: APIRequestContext, email: string) =>
+	postSignin(request, 'create', { email, password: PASSWORD, confirm: PASSWORD });
 
 async function signIn(page: Page, email: string, password: string) {
 	await enterEmail(page, email);
@@ -313,6 +340,219 @@ test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon'
 	await enterEmail(page, emailFor(info));
 	await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
 	await check();
+});
+
+/**
+ * One new account per browser, used by the next three tests in turn: its team's key, then its
+ * password, then its deletion. Every account made counts against the browser's lookup limit
+ * (LOOKUPS_PER_WINDOW): one account does for the three.
+ */
+test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', () => {
+	test.describe.configure({ mode: 'serial', ...SEVERAL_PEOPLE });
+	const person = { email: '', password: PASSWORD };
+
+	test.beforeAll(async ({ playwright }, info) => {
+		person.email = emailFor(info);
+		person.password = PASSWORD;
+		const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+		try {
+			expect(await newAccount(request, person.email)).toBe(200);
+		} finally {
+			await request.dispose();
+		}
+	});
+
+	/** Signs this cookie jar in as the account, with its password of the moment. */
+	const signInByPost = async (request: APIRequestContext) =>
+		expect(await postSignin(request, 'password', person)).toBe(303);
+
+	test('TSK-78D964 a team owner saves, replaces and removes the team’s AI key, shown by its company and last four', async ({
+		page
+	}) => {
+		// Made up, and built in parts so that no line looks like a real key.
+		const claudeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
+		const openAiKey = (end: string) => ['sk', 'proj', `${'y'.repeat(40)}${end}`].join('-');
+		await signInByPost(page.request);
+		await page.goto('/account');
+		await page.waitForLoadState('networkidle');
+		// A row like the others: its buttons open a sheet with the companies and the one field.
+		const section = page.getByRole('region', { name: 'Your team’s AI key' });
+		await expect(section).toContainText('Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek');
+		await expect(section).toContainText('Nothing uses it yet.');
+		await expect(section.getByText('No key saved')).toBeVisible();
+		const sheet = page.locator('#team-key');
+		const company = (name: RegExp) => sheet.getByRole('radio', { name });
+		const save = async (key: string, opener: string, title: string, from?: RegExp) => {
+			const open = page.getByRole('dialog', { name: title });
+			if (!(await open.isVisible())) await section.getByRole('button', { name: opener }).click();
+			if (from) await company(from).check();
+			await open.getByLabel('API key').fill(key);
+			await open.getByRole('button', { name: 'Save key' }).click();
+			return open;
+		};
+
+		const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s AI key');
+		// A refusal keeps the sheet open, with the answer in it. Anthropic is chosen to begin with.
+		await expect(adding.getByRole('alert')).toContainText('does not look like an Anthropic key');
+		await expect(company(/^Anthropic \(Claude\)/)).toBeChecked();
+		await expect(sheet.getByRole('radio')).toHaveCount(6);
+		await save(claudeKey('AbC1'), 'Add key', 'Add your team’s AI key');
+		await expect(sheet).toBeHidden();
+		await expect(section.getByRole('status')).toHaveText('Key saved.');
+		await expect(section.getByText('An Anthropic key ending in AbC1')).toBeVisible();
+		await expect(section).toContainText('only once a model from Anthropic passes its clash test');
+		await expect(page.locator('#key')).toHaveValue('');
+
+		// Another company's key under the wrong name is caught, and the sheet stays on the company chosen.
+		const replacing = await save(
+			claudeKey('wXy3'),
+			'Replace key',
+			'Replace your team’s AI key',
+			/^OpenAI/
+		);
+		await expect(replacing.getByRole('alert')).toHaveText(
+			'That looks like an Anthropic key. Choose Anthropic (Claude), or paste your OpenAI key.'
+		);
+		await expect(company(/^OpenAI/)).toBeChecked();
+		await save(openAiKey('dEf2'), 'Replace key', 'Replace your team’s AI key');
+		await expect(sheet).toBeHidden();
+		await expect(section.getByText('An OpenAI key ending in dEf2')).toBeVisible();
+		// The page holds the company and the last four only, never the key.
+		await page.reload();
+		await expect(section.getByText('An OpenAI key ending in dEf2')).toBeVisible();
+		// The closed sheet waits on the saved key's company.
+		await expect(sheet.locator('input[name="provider"][value="openai"]')).toBeChecked();
+		const html = await page.content();
+		for (const key of [openAiKey('dEf2'), claudeKey('AbC1'), claudeKey('wXy3')])
+			expect(html).not.toContain(key);
+
+		await section.getByRole('button', { name: 'Remove key' }).click();
+		await expect(section.getByRole('status')).toHaveText('Key removed.');
+		await expect(section.getByText(/key ending in/)).toHaveCount(0);
+		await expect(section.getByRole('button', { name: 'Add key' })).toBeVisible();
+	});
+
+	test('TSK-E14BC4 the account page changes the password, and signs out every other browser', async ({
+		page,
+		browser
+	}, info) => {
+		await signInByPost(page.request);
+		const old = person.password;
+		const elsewhere = await browser.newContext({ ...info.project.use });
+		try {
+			const other = await elsewhere.newPage();
+			await signInByPost(other.request);
+			await other.goto('/account');
+			await expect(other.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+			await page.goto('/account');
+			// A row like the others, whose button opens a sheet with the three fields.
+			const row = page.getByRole('region', { name: 'Password' });
+			const sheet = page.getByRole('dialog', { name: 'Change your password' });
+			await expect(sheet).toBeHidden();
+			await page.waitForLoadState('networkidle');
+			await row.getByRole('button', { name: 'Change password' }).click();
+			await expect(sheet).toBeVisible();
+			const fill = async (current: string, next: string, again = next) => {
+				if (!(await sheet.isVisible()))
+					await row.getByRole('button', { name: 'Change password' }).click();
+				await sheet.getByLabel('Current password').fill(current);
+				await sheet.getByLabel('New password', { exact: true }).fill(next);
+				await sheet.getByLabel('Retype new password').fill(again);
+				await sheet.getByRole('button', { name: 'Change password' }).click();
+			};
+			const fresh = 'a changed long password';
+			await fill('not my password at all', fresh);
+			// A refusal keeps the sheet open, with the answer beside its field.
+			await expect(sheet.getByText('That is not your current password.')).toBeVisible();
+			await expect(sheet.getByLabel('Current password')).toHaveAttribute('aria-invalid', 'true');
+			await fill(old, fresh, 'something else entirely');
+			await expect(sheet.getByText('The two passwords are different.')).toBeVisible();
+
+			await untilNotSlowed(page, () => fill(old, fresh));
+			// Done: the sheet closes and the answer is on the page, under the row.
+			await expect(sheet).toBeHidden();
+			person.password = fresh;
+			await expect(row.getByRole('status')).toContainText('Your password is changed.');
+			// No password stays in the closed sheet once it is done.
+			for (const field of ['#current', '#password', '#confirm'])
+				await expect(page.locator(field)).toHaveValue('');
+
+			// The other browser is out; this one is still in.
+			await other.goto('/account');
+			await expect(other).toHaveURL(/\/signin/);
+			await page.goto('/account');
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+			// The old password opens nothing now; the new one does.
+			expect(
+				await postSignin(other.request, 'password', { email: person.email, password: old })
+			).toBe(400);
+			await signInByPost(other.request);
+		} finally {
+			await elsewhere.close();
+		}
+	});
+
+	test('TSK-0055CE the danger zone deletes the account once the password is given', async ({
+		page
+	}) => {
+		await signInByPost(page.request);
+		await page.goto('/account');
+		const danger = page.getByRole('region', { name: 'Danger zone' });
+		await expect(danger).toContainText('This cannot be undone.');
+		const sheet = page.getByRole('dialog', { name: 'Delete your account' });
+		await page.waitForLoadState('networkidle');
+		const remove = async (password: string) => {
+			if (!(await sheet.isVisible()))
+				await danger.getByRole('button', { name: 'Delete account' }).click();
+			await sheet.getByLabel('Your password, to confirm').fill(password);
+			await sheet.getByRole('button', { name: 'Delete my account' }).click();
+		};
+		await remove('not my password at all');
+		await expect(sheet.getByText('That is not your password.')).toBeVisible();
+		await expect(sheet.getByLabel('Your password, to confirm')).toHaveAttribute(
+			'aria-invalid',
+			'true'
+		);
+		// Closing the sheet deletes nothing.
+		await sheet.getByRole('button', { name: 'Close' }).click();
+		await expect(sheet).toBeHidden();
+		await page.reload();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+
+		await untilNotSlowed(page, () => remove(person.password));
+		await expect(page).toHaveURL(/\/$/);
+		await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+		await page.goto('/account');
+		await expect(page).toHaveURL(/\/signin/);
+		// Its email and password open nothing now. That the email can start again is in delete.test.ts.
+		expect(await postSignin(page.request, 'password', person)).toBe(400);
+	});
+});
+
+test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only an owner sees the key', async ({
+	page
+}) => {
+	expect(await postSignin(page.request, 'password', DEMO)).toBe(303);
+	await page.goto('/account');
+	const danger = page.getByRole('region', { name: 'Danger zone' });
+	await expect(danger).toContainText('others are in it. Remove them on the Team page first');
+	await expect(danger.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Your team’s AI key' })).toBeVisible();
+
+	await page.context().clearCookies();
+	const viewer = { email: 'viewer@kairan.test', password: DEMO.password };
+	expect(await postSignin(page.request, 'password', viewer)).toBe(303);
+	await page.goto('/account');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+	await expect(page.getByRole('region', { name: 'Your team’s AI key' })).toHaveCount(0);
+	// A member may go: the button is there. This test does not press it.
+	await expect(
+		page
+			.getByRole('region', { name: 'Danger zone' })
+			.getByRole('button', { name: 'Delete account' })
+	).toBeVisible();
 });
 
 test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({

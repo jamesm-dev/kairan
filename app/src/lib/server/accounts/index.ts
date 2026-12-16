@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { account, recoveryCode, session } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password.ts';
@@ -14,7 +14,9 @@ import {
 export type Account = { id: string; email: string };
 export const SESSION_COOKIE = 'kairan_session';
 export type NewSession = { token: string; expiresAt: Date };
-export type Problems = Partial<Record<'email' | 'password' | 'confirm' | 'code' | 'form', string>>;
+export type Problems = Partial<
+	Record<'email' | 'password' | 'confirm' | 'code' | 'current' | 'form', string>
+>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 30;
@@ -26,6 +28,7 @@ const CODE_LENGTH = 16;
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 const NO_MATCH = "That email and password don't match.";
+const SIGN_IN_AGAIN = 'Sign in again to change your password.';
 const NO_MATCH_CODE = "That email and recovery code don't match.";
 const EXISTS = 'There is already an account with this email. Enter its password.';
 
@@ -203,7 +206,12 @@ export async function recoverWithCode(
 	// Always spent, so the time taken does not tell whether the email or the code was right.
 	const passwordHash = await hashPassword(text(input.password));
 	const done = await db.transaction(async (tx) => {
-		const [row] = await tx.select().from(account).where(eq(account.email, checked.email));
+		// Locked: a deletion under way finishes first, and the account is then not found.
+		const [row] = await tx
+			.select()
+			.from(account)
+			.where(and(eq(account.email, checked.email), isNull(account.deletedAt)))
+			.for('update');
 		if (!row) return null;
 		// One statement: two requests with the same code cannot both get the row back.
 		const spent = await tx
@@ -243,7 +251,8 @@ export async function readSession(
 		.select({ expiresAt: session.expiresAt, id: account.id, email: account.email })
 		.from(session)
 		.innerJoin(account, eq(account.id, session.accountId))
-		.where(eq(session.id, id));
+		// A deleted account has no live session, even one a sign-in made while it was being deleted.
+		.where(and(eq(session.id, id), isNull(account.deletedAt)));
 	if (!row) return null;
 	if (row.expiresAt.getTime() <= now.getTime()) {
 		await db.delete(session).where(eq(session.id, id));
@@ -264,6 +273,55 @@ export async function signOut(db: Db, token: string): Promise<void> {
 	const raw = text(token);
 	if (raw === '') return;
 	await db.delete(session).where(eq(session.id, sha256(raw)));
+}
+
+/**
+ * A signed-in person's new password (ADR-0021 rule 1). Wrong current passwords count as wrong
+ * sign-ins do, so a stolen session cannot guess its way to the password. Every other browser is
+ * signed out; the one holding `keepToken` stays. Recovery codes are untouched.
+ */
+export async function changePassword(
+	db: Db,
+	accountId: string,
+	keepToken: string,
+	input: { current: string; password: string; confirm: string },
+	now: Date,
+	client: string
+): Promise<{ ok: true } | { ok: false; problems: Problems }> {
+	const current = text(input?.current);
+	const problems: Problems = checkNewPassword(input?.password, input?.confirm);
+	if (current === '') problems.current = 'Enter your current password.';
+	if (Object.keys(problems).length > 0) return { ok: false, problems };
+
+	const [row] = await db
+		.select()
+		.from(account)
+		.where(and(eq(account.id, accountId), isNull(account.deletedAt)));
+	if (!row) return formProblem(SIGN_IN_AGAIN);
+	const emailKey = counterKey('fail-email', row.email);
+	const clientKey = counterKey('fail-client', text(client));
+	// Claimed before any scrypt work: a burst of guesses cannot all get through.
+	const wait = await claimFailureTries(db, emailKey, clientKey, now);
+	if (wait > 0) return formProblem(tooManyTries(wait));
+	if (!(await verifyPassword(current, row.passwordHash))) {
+		return { ok: false, problems: { current: 'That is not your current password.' } };
+	}
+	await clearFailures(db, emailKey, clientKey);
+
+	const passwordHash = await hashPassword(text(input.password));
+	const keep = sha256(text(keepToken));
+	const changed = await db.transaction(async (tx) => {
+		// Waits for a deletion under way, then finds the account gone and changes nothing.
+		const updated = await tx
+			.update(account)
+			.set({ passwordHash })
+			.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+			.returning({ id: account.id });
+		if (updated.length === 0) return false;
+		await tx.delete(session).where(and(eq(session.accountId, accountId), ne(session.id, keep)));
+		return true;
+	});
+	return changed ? { ok: true } : formProblem(SIGN_IN_AGAIN);
 }
 
 export async function recoveryCodesLeft(db: Db, accountId: string): Promise<number> {

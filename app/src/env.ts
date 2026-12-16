@@ -9,6 +9,11 @@ export const variables = defineEnvVars({
 		// it outside development.
 		schema: (value) => value || undefined
 	},
+	TEAM_KEY_SECRET: {
+		description:
+			'Any long random text, at least 32 characters: it locks the Claude key each team owner saves (ADR-0021). Unset on the published site, no key can be saved. Changing it makes every saved key unreadable. Unset on a computer, a secret kept next to the local data stands in.',
+		schema: (value) => value || undefined
+	},
 	// The /management dashboard exists only outside the published site, and these are for tests.
 	MANAGEMENT_STATE: {
 		description:

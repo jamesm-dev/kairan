@@ -124,6 +124,10 @@ const USED_ONCE = 'This invite link has already been used. Ask for a new one.';
 const MOVED = 'invite-document-moved';
 /** Thrown inside a join when the link was withdrawn or ran out while it was on its way. */
 const GONE = 'invite-gone';
+/** Thrown inside a join when the account was deleted while it was on its way. */
+const ACCOUNT_GONE = 'account-gone';
+/** Thrown inside a removal when the person had already left: nothing to record. */
+class AlreadyLeft extends Error {}
 const INVITE_DAYS = 7;
 const MAX_NAME = 100;
 const BUILT_INS: { name: string; permissions: Permission[] }[] = [
@@ -897,6 +901,13 @@ export async function joinWithInvite(
 						: [])
 				],
 				async (tx) => {
+					// The account first, as deleting it takes it: an account deleted at this moment joins nothing.
+					const [me] = await tx
+						.select({ id: account.id })
+						.from(account)
+						.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+						.for('update');
+					if (!me) throw new Error(ACCOUNT_GONE);
 					// The invite's row, locked and read again: a withdrawal at this very moment either
 					// lands first, and this join is refused, or waits until the join is done.
 					const [live] = await tx
@@ -944,6 +955,8 @@ export async function joinWithInvite(
 				return problem('Joining did not work. Please try again.');
 			if (error instanceof Error && error.message === GONE)
 				return problem('This invite link no longer works. Ask for a new one.');
+			if (error instanceof Error && error.message === ACCOUNT_GONE)
+				return problem('Sign in first.');
 			if (!uniqueViolation(error)) throw error;
 			const which = constraintOf(error);
 			if (which === 'membership_team_label' && attempt < 4) continue;
@@ -1009,6 +1022,80 @@ export async function setMemberRole(
 }
 
 /**
+ * What ending a membership changes, inside a recorded change that `actor` makes in their own team: the
+ * membership ends, the person is signed out everywhere and taken out of every department, and their
+ * drafts of new documents and their direct shares there go. `events` grows by one entry for every share
+ * really withdrawn. Shared by the owner removing a member and a person deleting their account (ADR-0021).
+ */
+export async function endMembership(
+	tx: Db,
+	actor: Member,
+	person: { accountId: string; label: string },
+	now: Date,
+	events: NewEvent[]
+): Promise<void> {
+	const { organizationId } = actor;
+	await tx
+		.update(membership)
+		.set({ removedAt: now })
+		.where(
+			and(
+				eq(membership.organizationId, organizationId),
+				eq(membership.accountId, person.accountId),
+				isNull(membership.removedAt)
+			)
+		);
+	await tx.delete(session).where(eq(session.accountId, person.accountId));
+	const mine = tx
+		.select({ id: department.id })
+		.from(department)
+		.where(eq(department.organizationId, organizationId));
+	await tx
+		.delete(departmentMember)
+		.where(
+			and(
+				eq(departmentMember.accountId, person.accountId),
+				inArray(departmentMember.departmentId, mine)
+			)
+		);
+	// Their drafts of new documents in this team (ADR-0017): nothing of theirs waits for them.
+	await tx
+		.delete(newDraft)
+		.where(
+			and(eq(newDraft.accountId, person.accountId), eq(newDraft.organizationId, organizationId))
+		);
+	// Their direct shares go in the same change: a share must never outlive the membership.
+	const withdrawn = await tx
+		.delete(documentShare)
+		.where(
+			and(
+				eq(documentShare.accountId, person.accountId),
+				inArray(
+					documentShare.documentId,
+					tx
+						.select({ id: document.id })
+						.from(document)
+						.where(eq(document.organizationId, organizationId))
+				)
+			)
+		)
+		.returning({ documentId: documentShare.documentId, roleId: documentShare.roleId });
+	for (const share of withdrawn) {
+		const [held] = await tx.select({ name: role.name }).from(role).where(eq(role.id, share.roleId));
+		events.push({
+			...entry(actor, now, {
+				type: 'document.unshared',
+				before: `${person.label}: ${held?.name ?? ''}`,
+				after: null,
+				reason: null
+			}),
+			documentId: share.documentId,
+			organizationId
+		});
+	}
+}
+
+/**
  * Ends a membership (never the owner's), signs the person out everywhere, and takes them out of every
  * department, in one recorded change. Their label stays in the record.
  */
@@ -1038,72 +1125,24 @@ export async function removeMember(
 	];
 	try {
 		await record(db, events, async (tx) => {
-			await tx
-				.update(membership)
-				.set({ removedAt: now })
+			// Their membership, locked and read again: if they left or were removed a moment ago, there is
+			// nothing to remove, and the record must not say there was.
+			const [held] = await tx
+				.select({ id: membership.id })
+				.from(membership)
 				.where(
 					and(
 						eq(membership.organizationId, owner.organizationId),
 						eq(membership.accountId, person.accountId),
 						isNull(membership.removedAt)
 					)
-				);
-			await tx.delete(session).where(eq(session.accountId, person.accountId));
-			const mine = tx
-				.select({ id: department.id })
-				.from(department)
-				.where(eq(department.organizationId, owner.organizationId));
-			await tx
-				.delete(departmentMember)
-				.where(
-					and(
-						eq(departmentMember.accountId, person.accountId),
-						inArray(departmentMember.departmentId, mine)
-					)
-				);
-			// Their drafts of new documents in this team (ADR-0017): nothing of theirs waits for them.
-			await tx
-				.delete(newDraft)
-				.where(
-					and(
-						eq(newDraft.accountId, person.accountId),
-						eq(newDraft.organizationId, owner.organizationId)
-					)
-				);
-			// Their direct shares go in the same change: a share must never outlive the membership.
-			const withdrawn = await tx
-				.delete(documentShare)
-				.where(
-					and(
-						eq(documentShare.accountId, person.accountId),
-						inArray(
-							documentShare.documentId,
-							tx
-								.select({ id: document.id })
-								.from(document)
-								.where(eq(document.organizationId, owner.organizationId))
-						)
-					)
 				)
-				.returning({ documentId: documentShare.documentId, roleId: documentShare.roleId });
-			for (const share of withdrawn) {
-				const [held] = await tx
-					.select({ name: role.name })
-					.from(role)
-					.where(eq(role.id, share.roleId));
-				events.push({
-					...entry(owner, now, {
-						type: 'document.unshared',
-						before: `${person.label}: ${held?.name ?? ''}`,
-						after: null,
-						reason: null
-					}),
-					documentId: share.documentId,
-					organizationId: owner.organizationId
-				});
-			}
+				.for('update');
+			if (!held) throw new AlreadyLeft();
+			await endMembership(tx, owner, person, now, events);
 		});
 	} catch (error) {
+		if (error instanceof AlreadyLeft) return problem(NOT_FOUND);
 		if (uniqueViolation(error)) return problem('Try again.');
 		throw error;
 	}

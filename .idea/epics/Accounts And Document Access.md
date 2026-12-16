@@ -1,7 +1,7 @@
 ---
 title: Accounts And Document Access
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [epic, access]
 status: in-progress
 theme: People And Agents
@@ -28,12 +28,16 @@ People sign up, belong to a team, and reach only the documents their roles allow
 - [x] Every access change is an event: who was added or removed, and by whom — verified by team.test.ts and manage.test.ts (an event for every change, none for a refusal), b15dff9, 2026-12-16 (1 pt) ^tsk-c28f1a
 - [x] The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles — verified by team.test.ts (setMemberRole) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-0610ac
 - [x] The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label — verified by team.test.ts (removeMember) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-f90d18
+- [ ] A signed-in person changes their password on the Account page by giving the current one and the new one twice; their other browsers are signed out, this one stays signed in, their recovery codes keep working, and wrong tries are slowed as at sign-in (2 pts) ^tsk-e14bc4
+- [ ] A person deletes their account under Danger zone after typing their password: they are signed out everywhere, their sign-in, recovery codes, drafts and shares are gone, what they wrote stays in documents and the record under their label, and a team owner can do it only once nobody else is in the team (3 pts) ^tsk-0055ce
 
 ## Approach
 
 Passwords hashed with scrypt from `node:crypto`; server sessions in the database. One function answers "does this person hold this permission on this document", and every route and tool calls it.
 
 Access follows [[ADR-0013 Roles Are Sets Of Permissions]] (2026-12-15), which replaced ADR-0012 the same day: permissions in a table, roles as a team's named sets of them, three built-in roles that only grow, and the team owner managing the team until `team:` permissions exist. "Editor" and "approver" replace this epic's "contributor": only `doc:approve` counts in a round. Departments and direct shares build on this in [[Departments And Document Sharing]].
+
+Changing a password and deleting an account were added on 2026-12-17, at the owner's request: see [[ADR-0021 Password Changes Account Deletion And The Team Key]]. A deleted account is emptied, never removed, so the record stays whole.
 
 ## Dependencies
 

@@ -1,7 +1,7 @@
 ---
 title: Own AI Key Per Workspace
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-17
 tags: [epic, access]
 status: planned
 theme: People And Agents
@@ -25,6 +25,16 @@ An organization can run the mediator on its own AI account, on models that have 
 ## Approach
 
 Encryption as Payday does it: AES-256-GCM from `node:crypto` under a server secret. One interface, one adapter per provider.
+
+> [!note] Brought forward on 2026-12-17
+> At the owner's request, the first criterion is built in Phase 1: the team owner sets, replaces and
+> removes the team's Claude key on the Account page, Kairan's team owner standing for "an Admin". Nothing
+> uses the key until the mediator exists; the other three criteria stay in Phase 5. See
+> [[ADR-0021 Password Changes Account Deletion And The Team Key]].
+>
+> The same day the owner widened it: the key may be from Anthropic, OpenAI, Google, Mistral, xAI or
+> DeepSeek, chosen by the owner, and goes only to that company's own address. Each still waits for its
+> adapter and a passing score here. See [[ADR-0022 A Team AI Key From Six Companies]].
 
 ## Dependencies
 

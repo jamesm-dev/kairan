@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 30 ideas across 7 themes ·
-> 19 epics in 6 phases · 131 tasks, 64 done. Phases 0 and 1 are being built in `app/`.
+> 19 epics in 6 phases · 133 tasks, 64 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
@@ -28,7 +28,7 @@ status: active
 |---|---|---|---|
 | 0 | [[Walking Skeleton]] | 7 | 18 |
 | 0 | [[Clash Judgement Spike]] | 4 | 11 |
-| 1 | [[Accounts And Document Access]] | 11 | 33 |
+| 1 | [[Accounts And Document Access]] | 13 | 38 |
 | 1 | [[Departments And Document Sharing]] | 15 | 36 |
 | 1 | [[SOP Editor With Drafts]] | 14 | 43 |
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
@@ -108,6 +108,8 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0018 Activity Panel Approval Gate And Owner Edits]]
 - [[ADR-0019 How Rounds Go Out And Close]]
 - [[ADR-0020 Settling Same-Step Clashes]]
+- [[ADR-0021 Password Changes Account Deletion And The Team Key]]
+- [[ADR-0022 A Team AI Key From Six Companies]]
 
 ## Sessions
 

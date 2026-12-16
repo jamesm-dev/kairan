@@ -100,8 +100,12 @@ deadlines close, and any line can say why it says that.
 >   1 more task in [[Document Activity Panel]], 2 points.
 > - the title changed in the same place as the text (2026-12-16): 1 more task in
 >   [[Document Activity Panel]], 2 points.
+> - changing a password and deleting an account on the Account page (2026-12-17): 2 more tasks in
+>   [[Accounts And Document Access]], 5 points; and, for team owners, the team's own Claude key, the
+>   first task of [[Own AI Key Per Workspace]], built early but still counted in Phase 5. See
+>   [[ADR-0021 Password Changes Account Deletion And The Team Key]].
 >
-> Phase 1 went from 73 points to 209. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 214. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

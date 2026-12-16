@@ -24,6 +24,8 @@
 		| 'activity'
 		| 'expand'
 		| 'key'
+		| 'lock'
+		| 'trash'
 		| 'pencil';
 </script>
 
@@ -104,6 +106,15 @@
 	{:else if name === 'key'}
 		<circle cx="8" cy="15.5" r="4" />
 		<path d="M11 12.5L19.5 4M16 7.5l3 3" />
+	{:else if name === 'lock'}
+		<rect x="5" y="10.5" width="14" height="10" rx="2" />
+		<path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />
+		<path d="M12 14.5v2.5" />
+	{:else if name === 'trash'}
+		<path d="M4.5 6.5h15" />
+		<path d="M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5" />
+		<path d="M6.5 6.5l.8 12.1A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-1.9l.8-12.1" />
+		<path d="M10.5 10.5v6M13.5 10.5v6" />
 	{:else if name === 'pencil'}
 		<path d="M4.5 19.5l.9-4L16 4.9a1.8 1.8 0 0 1 2.5 0l.6.6a1.8 1.8 0 0 1 0 2.5L8.5 18.6z" />
 		<path d="M14 7l3 3" />
