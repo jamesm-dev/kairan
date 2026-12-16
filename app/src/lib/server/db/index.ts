@@ -27,9 +27,14 @@ async function open(url: string): Promise<Opened> {
 	throw new Error('DATABASE_URL must be a postgres:// address.');
 }
 
+/** Where the data lives, as `getDb()` reads it: undefined when unset outside development. */
+export function databaseUrl(): string | undefined {
+	return DATABASE_URL?.trim() || (dev ? DEV_DATABASE : undefined);
+}
+
 /** The one connection for this process, opened on first use. */
 export async function getDb(): Promise<Db> {
-	const url = DATABASE_URL?.trim() || (dev ? DEV_DATABASE : undefined);
+	const url = databaseUrl();
 	if (!url) throw new Error('DATABASE_URL is not set: refusing to guess where the data lives.');
 	holder.__kairanDb ??= open(url).catch((error: unknown) => {
 		// Let the next call try again rather than keeping a failure for the life of the process.

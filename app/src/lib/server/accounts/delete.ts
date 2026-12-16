@@ -1,0 +1,174 @@
+/**
+ * Deleting one's own account (ADR-0021 rules 2 to 4, TSK-0055CE). The account is emptied, never removed:
+ * the record points at it, and what the person wrote stays there under their label.
+ */
+import { and, count, eq, isNull, ne } from 'drizzle-orm';
+import { record, type NewEvent } from '#lib/server/db/record.ts';
+import {
+	account,
+	draft,
+	invite,
+	membership,
+	newDraft,
+	recoveryCode,
+	session,
+	teamKey
+} from '#lib/server/db/schema.ts';
+import type { Db } from '#lib/server/db/types.ts';
+import { endMembership, memberOf, type Member } from '#lib/server/team/index.ts';
+import type { Problems } from './index.ts';
+import { verifyPassword } from './password.ts';
+import { clearFailures, claimFailureTries, counterKey, tooManyTries } from './slowdown.ts';
+
+/** Thrown inside the change to undo all of it, with the words to show instead. */
+class Refused extends Error {
+	constructor(readonly problem: string) {
+		super(problem);
+	}
+}
+const GONE = 'Sign in again to delete your account.';
+const CHANGED = 'Your team changed just now. Please try again.';
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+const formProblem = (form: string) => ({ ok: false as const, problems: { form } as Problems });
+
+/** What stands in for the email of a deleted account: never an address, so nobody can sign in with it. */
+export const deletedEmail = (accountId: string) => `deleted:${accountId}`;
+
+/** Why a team owner cannot delete their account yet, or null when they can. */
+export async function ownerMustWait(
+	db: Db,
+	accountId: string,
+	member: Member | null
+): Promise<string | null> {
+	if (!member?.isOwner) return null;
+	const [others] = await db
+		.select({ n: count() })
+		.from(membership)
+		.where(
+			and(
+				eq(membership.organizationId, member.organizationId),
+				isNull(membership.removedAt),
+				ne(membership.accountId, accountId)
+			)
+		);
+	if ((others?.n ?? 0) === 0) return null;
+	return `You own the team “${member.teamName}”, and others are in it. Remove them on the Team page first: handing a team to someone else is not built yet.`;
+}
+
+/**
+ * Deletes the signed-in person's account after checking their password, counted as a sign-in is. Every
+ * session ends, this one too: the caller clears the cookie.
+ */
+export async function deleteAccount(
+	db: Db,
+	accountId: string,
+	input: { password: string },
+	now: Date,
+	client: string
+): Promise<{ ok: true } | { ok: false; problems: Problems }> {
+	const password = text(input?.password);
+	if (password === '') return { ok: false, problems: { current: 'Enter your password.' } };
+	const [row] = await db
+		.select()
+		.from(account)
+		.where(and(eq(account.id, accountId), isNull(account.deletedAt)));
+	if (!row) return formProblem(GONE);
+
+	const emailKey = counterKey('fail-email', row.email);
+	const clientKey = counterKey('fail-client', text(client));
+	// Claimed before any scrypt work: a burst of guesses cannot all get through.
+	const wait = await claimFailureTries(db, emailKey, clientKey, now);
+	if (wait > 0) return formProblem(tooManyTries(wait));
+	if (!(await verifyPassword(password, row.passwordHash))) {
+		return { ok: false, problems: { current: 'That is not your password.' } };
+	}
+	await clearFailures(db, emailKey, clientKey);
+
+	const member = await memberOf(db, accountId);
+	const waitFor = await ownerMustWait(db, accountId, member);
+	if (waitFor) return formProblem(waitFor);
+
+	const emptied = async (tx: Db) => {
+		await tx.delete(draft).where(eq(draft.accountId, accountId));
+		await tx.delete(newDraft).where(eq(newDraft.accountId, accountId));
+		await tx.delete(session).where(eq(session.accountId, accountId));
+		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
+		await tx
+			.update(account)
+			.set({ email: deletedEmail(accountId), passwordHash: '', deletedAt: now })
+			.where(eq(account.id, accountId));
+	};
+	// The account's row, locked and read again: a second request at this moment waits, then finds the
+	// account gone and records nothing.
+	const stillHere = async (tx: Db) => {
+		const [live] = await tx
+			.select({ id: account.id })
+			.from(account)
+			.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+			.for('update');
+		if (!live) throw new Refused(GONE);
+	};
+
+	try {
+		// Someone in no team has nothing in any record: the account is only emptied.
+		if (!member) {
+			await db.transaction(async (tx) => {
+				await stillHere(tx);
+				// Nor did they join one since: that would need a team of their own, and a record of it.
+				if (await memberOf(tx, accountId)) throw new Refused(CHANGED);
+				await emptied(tx);
+			});
+			return { ok: true };
+		}
+
+		const said = (type: string, before: string | null, reason: string | null): NewEvent => ({
+			type,
+			actorLabel: member.label,
+			viaAgent: false,
+			at: now,
+			before,
+			after: null,
+			reason,
+			organizationId: member.organizationId
+		});
+		// The list grows inside the change, as when the owner removes a member: one entry for every invite
+		// link and key a departing owner leaves behind, and for every share withdrawn.
+		const events = [said('member.left', member.label, 'Deleted their account.')];
+		await record(db, events, async (tx) => {
+			await stillHere(tx);
+			// Their membership, locked: if the owner removed them a moment ago, start again from the top.
+			const [held] = await tx
+				.select({ id: membership.id })
+				.from(membership)
+				.where(and(eq(membership.accountId, accountId), isNull(membership.removedAt)))
+				.for('update');
+			if (!held) throw new Refused(CHANGED);
+			if (member.isOwner) {
+				// The links first, then the count: a join at this very moment either lands before the links
+				// are withdrawn, and is counted, or finds its link withdrawn (joinWithInvite locks the link).
+				const withdrawn = await tx
+					.update(invite)
+					.set({ withdrawnAt: now })
+					.where(and(eq(invite.organizationId, member.organizationId), isNull(invite.withdrawnAt)))
+					.returning({ id: invite.id });
+				const waitFor = await ownerMustWait(tx, accountId, member);
+				if (waitFor) throw new Refused(waitFor);
+				for (let i = 0; i < withdrawn.length; i++)
+					events.push(said('invite.withdrawn', null, null));
+				// The team's Claude key is paid for by its owner: nobody is left to answer for it.
+				const key = await tx
+					.delete(teamKey)
+					.where(eq(teamKey.organizationId, member.organizationId))
+					.returning({ id: teamKey.organizationId });
+				if (key.length > 0) events.push(said('key.removed', null, null));
+			}
+			await endMembership(tx, member, { accountId, label: member.label }, now, events);
+			await emptied(tx);
+		});
+		return { ok: true };
+	} catch (error) {
+		if (error instanceof Refused) return formProblem(error.problem);
+		throw error;
+	}
+}

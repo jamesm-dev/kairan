@@ -1009,6 +1009,80 @@ export async function setMemberRole(
 }
 
 /**
+ * What ending a membership changes, inside a recorded change that `actor` makes in their own team: the
+ * membership ends, the person is signed out everywhere and taken out of every department, and their
+ * drafts of new documents and their direct shares there go. `events` grows by one entry for every share
+ * really withdrawn. Shared by the owner removing a member and a person deleting their account (ADR-0021).
+ */
+export async function endMembership(
+	tx: Db,
+	actor: Member,
+	person: { accountId: string; label: string },
+	now: Date,
+	events: NewEvent[]
+): Promise<void> {
+	const { organizationId } = actor;
+	await tx
+		.update(membership)
+		.set({ removedAt: now })
+		.where(
+			and(
+				eq(membership.organizationId, organizationId),
+				eq(membership.accountId, person.accountId),
+				isNull(membership.removedAt)
+			)
+		);
+	await tx.delete(session).where(eq(session.accountId, person.accountId));
+	const mine = tx
+		.select({ id: department.id })
+		.from(department)
+		.where(eq(department.organizationId, organizationId));
+	await tx
+		.delete(departmentMember)
+		.where(
+			and(
+				eq(departmentMember.accountId, person.accountId),
+				inArray(departmentMember.departmentId, mine)
+			)
+		);
+	// Their drafts of new documents in this team (ADR-0017): nothing of theirs waits for them.
+	await tx
+		.delete(newDraft)
+		.where(
+			and(eq(newDraft.accountId, person.accountId), eq(newDraft.organizationId, organizationId))
+		);
+	// Their direct shares go in the same change: a share must never outlive the membership.
+	const withdrawn = await tx
+		.delete(documentShare)
+		.where(
+			and(
+				eq(documentShare.accountId, person.accountId),
+				inArray(
+					documentShare.documentId,
+					tx
+						.select({ id: document.id })
+						.from(document)
+						.where(eq(document.organizationId, organizationId))
+				)
+			)
+		)
+		.returning({ documentId: documentShare.documentId, roleId: documentShare.roleId });
+	for (const share of withdrawn) {
+		const [held] = await tx.select({ name: role.name }).from(role).where(eq(role.id, share.roleId));
+		events.push({
+			...entry(actor, now, {
+				type: 'document.unshared',
+				before: `${person.label}: ${held?.name ?? ''}`,
+				after: null,
+				reason: null
+			}),
+			documentId: share.documentId,
+			organizationId
+		});
+	}
+}
+
+/**
  * Ends a membership (never the owner's), signs the person out everywhere, and takes them out of every
  * department, in one recorded change. Their label stays in the record.
  */
@@ -1037,72 +1111,7 @@ export async function removeMember(
 		}
 	];
 	try {
-		await record(db, events, async (tx) => {
-			await tx
-				.update(membership)
-				.set({ removedAt: now })
-				.where(
-					and(
-						eq(membership.organizationId, owner.organizationId),
-						eq(membership.accountId, person.accountId),
-						isNull(membership.removedAt)
-					)
-				);
-			await tx.delete(session).where(eq(session.accountId, person.accountId));
-			const mine = tx
-				.select({ id: department.id })
-				.from(department)
-				.where(eq(department.organizationId, owner.organizationId));
-			await tx
-				.delete(departmentMember)
-				.where(
-					and(
-						eq(departmentMember.accountId, person.accountId),
-						inArray(departmentMember.departmentId, mine)
-					)
-				);
-			// Their drafts of new documents in this team (ADR-0017): nothing of theirs waits for them.
-			await tx
-				.delete(newDraft)
-				.where(
-					and(
-						eq(newDraft.accountId, person.accountId),
-						eq(newDraft.organizationId, owner.organizationId)
-					)
-				);
-			// Their direct shares go in the same change: a share must never outlive the membership.
-			const withdrawn = await tx
-				.delete(documentShare)
-				.where(
-					and(
-						eq(documentShare.accountId, person.accountId),
-						inArray(
-							documentShare.documentId,
-							tx
-								.select({ id: document.id })
-								.from(document)
-								.where(eq(document.organizationId, owner.organizationId))
-						)
-					)
-				)
-				.returning({ documentId: documentShare.documentId, roleId: documentShare.roleId });
-			for (const share of withdrawn) {
-				const [held] = await tx
-					.select({ name: role.name })
-					.from(role)
-					.where(eq(role.id, share.roleId));
-				events.push({
-					...entry(owner, now, {
-						type: 'document.unshared',
-						before: `${person.label}: ${held?.name ?? ''}`,
-						after: null,
-						reason: null
-					}),
-					documentId: share.documentId,
-					organizationId: owner.organizationId
-				});
-			}
-		});
+		await record(db, events, (tx) => endMembership(tx, owner, person, now, events));
 	} catch (error) {
 		if (uniqueViolation(error)) return problem('Try again.');
 		throw error;

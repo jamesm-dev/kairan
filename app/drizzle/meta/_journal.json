@@ -71,6 +71,13 @@
       "when": 1797438359354,
       "tag": "0009_clashes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797446804676,
+      "tag": "0010_accounts_deleted_and_team_key",
+      "breakpoints": true
     }
   ]
 }

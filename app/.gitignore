@@ -28,5 +28,6 @@ test-results
 # Local database, test and measurement output
 /.pglite
 /.pglite.lock
+/.pglite.secret
 /reports
 /playwright-report

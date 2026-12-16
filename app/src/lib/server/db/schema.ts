@@ -129,7 +129,10 @@ export const account = kairan.table(
 		id: uuid('id').primaryKey().defaultRandom(),
 		email: text('email').notNull(),
 		passwordHash: text('password_hash').notNull(),
-		createdAt: instant('created_at').notNull()
+		createdAt: instant('created_at').notNull(),
+		// Set when the person deleted their account (ADR-0021): the row stays for the record to point at,
+		// emptied of its email and password.
+		deletedAt: instant('deleted_at')
 	},
 	(t) => [uniqueIndex('account_email').on(t.email)]
 );
@@ -182,6 +185,20 @@ export const organization = kairan.table('organization', {
 	createdAt: instant('created_at').notNull(),
 	// The approval gate for the documents in no department (ADR-0018). Off: a change is official at once.
 	gated: boolean('gated').notNull().default(false)
+});
+
+/**
+ * A team's own Claude key (ADR-0021 rule 5), one per team. `sealed` is the key locked with AES-256-GCM
+ * under TEAM_KEY_SECRET and bound to the team: the readable key is never stored, and only its last four
+ * characters are kept to show which one it is.
+ */
+export const teamKey = kairan.table('team_key', {
+	organizationId: uuid('organization_id')
+		.primaryKey()
+		.references(() => organization.id),
+	sealed: text('sealed').notNull(),
+	lastFour: text('last_four').notNull(),
+	setAt: instant('set_at').notNull()
 });
 
 /** The fixed list of things a role can allow. Rows are inserted by a migration, with the code that checks them. */

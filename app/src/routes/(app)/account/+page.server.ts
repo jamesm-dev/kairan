@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { deleteAccount, ownerMustWait } from '#lib/server/accounts/delete.ts';
 import {
 	changePassword,
 	recoveryCodesLeft,
@@ -7,10 +8,20 @@ import {
 	type Problems
 } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { clearSessionCookie } from '#lib/server/session-cookie.ts';
+import { memberOf } from '#lib/server/team/index.ts';
+import { keyLock } from '#lib/server/team/key-secret.ts';
+import { removeTeamKey, setTeamKey, teamKeyStatus } from '#lib/server/team/key.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** What an action answers. It never carries a password back: only where it was and what to fix. */
-export type Answer = { where: 'password'; problems?: Problems; saved?: true };
+/**
+ * What an action answers. It never carries a password or a key back: only where it was and what to
+ * fix, or what was done.
+ */
+export type Answer =
+	| { where: 'password'; problems?: Problems; saved?: true }
+	| { where: 'delete'; problems: Problems }
+	| { where: 'key'; problem?: string; done?: 'saved' | 'removed' };
 
 const field = (data: FormData, name: string) => {
 	const value = data.get(name);
@@ -21,7 +32,15 @@ const statusOf = (problems: Problems) => (problems.form?.startsWith('Too many') 
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.account) redirect(303, resolve('/signin'));
-	return { codesLeft: await recoveryCodesLeft(await getDb(), locals.account.id) };
+	const db = await getDb();
+	const id = locals.account.id;
+	const key = await teamKeyStatus(db, id);
+	return {
+		codesLeft: await recoveryCodesLeft(db, id),
+		// For a team owner only: the key's last four, and whether this site can save one at all.
+		key: key && { ...key, ready: (await keyLock()) !== null },
+		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id))
+	};
 };
 
 export const actions = {
@@ -48,5 +67,50 @@ export const actions = {
 			} satisfies Answer);
 		}
 		return { where: 'password', saved: true } satisfies Answer;
+	},
+
+	delete: async (event) => {
+		const account = event.locals.account;
+		if (!account) redirect(303, resolve('/signin'));
+		const data = await event.request.formData();
+		const result = await deleteAccount(
+			await getDb(),
+			account.id,
+			{ password: field(data, 'password') },
+			new Date(),
+			event.getClientAddress()
+		);
+		if (!result.ok) {
+			return fail(statusOf(result.problems), {
+				where: 'delete',
+				problems: result.problems
+			} satisfies Answer);
+		}
+		// Every session ended with the account; this browser forgets its own too.
+		clearSessionCookie(event.cookies);
+		redirect(303, resolve('/'));
+	},
+
+	key: async (event) => {
+		const account = event.locals.account;
+		if (!account) redirect(303, resolve('/signin'));
+		const data = await event.request.formData();
+		const result = await setTeamKey(
+			await getDb(),
+			account.id,
+			{ key: field(data, 'key') },
+			await keyLock(),
+			new Date()
+		);
+		if (!result.ok) return fail(400, { where: 'key', problem: result.problem } satisfies Answer);
+		return { where: 'key', done: 'saved' } satisfies Answer;
+	},
+
+	removeKey: async (event) => {
+		const account = event.locals.account;
+		if (!account) redirect(303, resolve('/signin'));
+		const result = await removeTeamKey(await getDb(), account.id, new Date());
+		if (!result.ok) return fail(400, { where: 'key', problem: result.problem } satisfies Answer);
+		return { where: 'key', done: 'removed' } satisfies Answer;
 	}
 } satisfies Actions;

@@ -2,7 +2,17 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
-	import { input, panelTitle, problemBox, savedBox, soft, solid } from '#lib/ui/styles.ts';
+	import Day from '#lib/ui/Day.svelte';
+	import {
+		dangerSm,
+		dangerSolid,
+		input,
+		panelTitle,
+		problemBox,
+		savedBox,
+		soft,
+		solid
+	} from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import { oneAtATime } from '../team/submit.svelte.ts';
 	import type { PageProps } from './$types';
@@ -11,7 +21,11 @@
 	let { data, form }: PageProps = $props();
 	const CODES = 10;
 	const { submit, ...busy } = oneAtATime();
+	const keyForm = oneAtATime();
+	const leaving = oneAtATime();
 	const problems = $derived(form?.where === 'password' ? (form.problems ?? {}) : {});
+	const keyAnswer = $derived(form?.where === 'key' ? form : null);
+	const deleteProblems = $derived(form?.where === 'delete' ? form.problems : {});
 </script>
 
 <svelte:head>
@@ -96,6 +110,67 @@
 		</form>
 	</section>
 
+	{#if data.key}
+		<section class="space-y-3" aria-labelledby="key-heading">
+			<h2 id="key-heading" class={panelTitle}>Your team’s Claude key</h2>
+			<p class="max-w-prose text-mute">
+				Kairan will check changes for clashes with your team’s own Claude key, paid by your team.
+				Nothing uses it yet. It is stored locked, and shown here only by its last four characters.
+			</p>
+			{#if keyAnswer?.done === 'saved'}
+				<p role="status" class={savedBox}>Key saved.</p>
+			{:else if keyAnswer?.done === 'removed'}
+				<p role="status" class={savedBox}>Key removed.</p>
+			{:else if keyAnswer?.problem}
+				<p role="alert" class={problemBox}>{keyAnswer.problem}</p>
+			{/if}
+			{#if data.key.status}
+				<TileRow icon="key" title="A key ending in {data.key.status.lastFour}">
+					Saved on <Day at={data.key.status.setAt} />.
+					{#snippet action()}
+						<form method="POST" action="?/removeKey" use:enhance={keyForm.submit}>
+							<button class={dangerSm} type="submit" disabled={keyForm.pending}>
+								Remove key
+							</button>
+						</form>
+					{/snippet}
+				</TileRow>
+			{/if}
+			{#if data.key.ready}
+				<form
+					method="POST"
+					action="?/key"
+					use:enhance={keyForm.submit}
+					novalidate
+					class="max-w-md space-y-4"
+				>
+					<fieldset disabled={keyForm.pending} class="min-w-0 space-y-4">
+						<div>
+							<label for="key">{data.key.status ? 'New Claude API key' : 'Claude API key'}</label>
+							<input
+								class={input}
+								id="key"
+								name="key"
+								type="password"
+								autocomplete="off"
+								spellcheck="false"
+								aria-describedby="key-hint"
+							/>
+							<p id="key-hint" class="mt-1 text-sm text-mute">
+								It starts with sk-ant-. Make one at console.anthropic.com.
+							</p>
+						</div>
+						<button class={solid} type="submit">
+							{data.key.status ? 'Replace key' : 'Save key'}
+						</button>
+					</fieldset>
+				</form>
+			{:else}
+				<p class="text-mute">Saving a key is not switched on for this site yet.</p>
+			{/if}
+		</section>
+	{/if}
+
 	<section class="space-y-3" aria-labelledby="codes-heading">
 		<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
 		<CodesLeft left={data.codesLeft} />
@@ -120,5 +195,49 @@
 				</form>
 			{/snippet}
 		</TileRow>
+	</section>
+
+	<section class="space-y-3" aria-labelledby="danger-heading">
+		<h2 id="danger-heading" class="{panelTitle} text-red">Danger zone</h2>
+		<p class="max-w-prose text-mute">
+			Deleting your account signs you out everywhere and removes your sign-in, your private drafts
+			and your recovery codes. What you wrote stays in your team’s documents and history, shown as a
+			former member. This cannot be undone.
+		</p>
+		{#if data.ownerMustWait}
+			<p class={problemBox}>{data.ownerMustWait}</p>
+		{:else}
+			<form
+				method="POST"
+				action="?/delete"
+				use:enhance={leaving.submit}
+				novalidate
+				class="max-w-md space-y-4"
+			>
+				<fieldset disabled={leaving.pending} class="min-w-0 space-y-4">
+					{#if deleteProblems.form}
+						<p role="alert" class={problemBox}>{deleteProblems.form}</p>
+					{/if}
+					<div>
+						<label for="delete-password">Your password, to confirm</label>
+						<input
+							class={input}
+							id="delete-password"
+							name="password"
+							type="password"
+							autocomplete="current-password"
+							aria-invalid={deleteProblems.current ? 'true' : undefined}
+							aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
+						/>
+						{#if deleteProblems.current}
+							<p id="delete-password-error" class="mt-1 text-sm text-red">
+								{deleteProblems.current}
+							</p>
+						{/if}
+					</div>
+					<button class={dangerSolid} type="submit">Delete my account</button>
+				</fieldset>
+			</form>
+		{/if}
 	</section>
 </div>

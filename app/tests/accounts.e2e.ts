@@ -363,6 +363,94 @@ test('TSK-E14BC4 the account page changes the password, and signs out every othe
 	}
 });
 
+test('TSK-0055CE the danger zone deletes the account once the password is given, and frees the email', async ({
+	page
+}, info) => {
+	const email = emailFor(info);
+	await createAccount(page, email);
+	await page.goto('/account');
+	const danger = page.getByRole('region', { name: 'Danger zone' });
+	await expect(danger).toContainText('This cannot be undone.');
+	const remove = async (password: string) => {
+		await danger.getByLabel('Your password, to confirm').fill(password);
+		await danger.getByRole('button', { name: 'Delete my account' }).click();
+	};
+	await remove('not my password at all');
+	await expect(danger.getByText('That is not your password.')).toBeVisible();
+	await expect(danger.getByLabel('Your password, to confirm')).toHaveAttribute(
+		'aria-invalid',
+		'true'
+	);
+
+	await untilNotSlowed(page, () => remove(PASSWORD));
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await page.goto('/account');
+	await expect(page).toHaveURL(/\/signin/);
+	// The email belongs to nobody now: it can start again, as a new person.
+	await enterEmail(page, email);
+	await expect(page.getByText(`No account for ${email} yet.`)).toBeVisible();
+});
+
+test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only an owner sees the key', async ({
+	page
+}) => {
+	await untilNotSlowed(page, () => signIn(page, DEMO.email, DEMO.password));
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await page.goto('/account');
+	const danger = page.getByRole('region', { name: 'Danger zone' });
+	await expect(danger).toContainText('others are in it. Remove them on the Team page first');
+	await expect(danger.getByRole('button', { name: 'Delete my account' })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toBeVisible();
+
+	await signOut(page);
+	await untilNotSlowed(page, () => signIn(page, 'viewer@kairan.test', DEMO.password));
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await page.goto('/account');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
+	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toHaveCount(0);
+	// A member may go: the form is there. This test does not press it.
+	await expect(
+		page
+			.getByRole('region', { name: 'Danger zone' })
+			.getByRole('button', { name: 'Delete my account' })
+	).toBeVisible();
+});
+
+test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude key, shown by its last four', async ({
+	page
+}, info) => {
+	// Made up, and built in parts so that no line looks like a real key.
+	const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
+	await createAccount(page, emailFor(info));
+	await page.goto('/account');
+	const section = page.getByRole('region', { name: 'Your team’s Claude key' });
+	await expect(section).toContainText('Nothing uses it yet.');
+	const save = async (key: string, button: string) => {
+		await section.getByLabel(/Claude API key/).fill(key);
+		await section.getByRole('button', { name: button }).click();
+	};
+
+	await save('my-password-is-not-a-key', 'Save key');
+	await expect(section.getByRole('alert')).toContainText('does not look like a Claude API key');
+	await save(fakeKey('AbC1'), 'Save key');
+	await expect(section.getByRole('status')).toHaveText('Key saved.');
+	await expect(section.getByText('A key ending in AbC1')).toBeVisible();
+	await expect(section.getByLabel('New Claude API key')).toHaveValue('');
+
+	await save(fakeKey('dEf2'), 'Replace key');
+	await expect(section.getByText('A key ending in dEf2')).toBeVisible();
+	// The page holds the last four only, never the key.
+	await page.reload();
+	await expect(section.getByText('A key ending in dEf2')).toBeVisible();
+	expect(await page.content()).not.toContain(fakeKey('dEf2'));
+
+	await section.getByRole('button', { name: 'Remove key' }).click();
+	await expect(section.getByRole('status')).toHaveText('Key removed.');
+	await expect(section.getByText(/A key ending in/)).toHaveCount(0);
+	await expect(section.getByRole('button', { name: 'Save key' })).toBeVisible();
+});
+
 test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({
 	page
 }, info) => {

@@ -51,7 +51,8 @@ Where the secret that locks a team's key lives:
 3. What the person wrote stays in documents and in the record, under their label. Every team they
    left records it, as `member.left`.
 4. **A team owner** can delete their account only once nobody else is in their team. The team then stays,
-   with its documents and record, and nobody can reach it. Erasing it waits for
+   with its documents and record, and nobody can reach it. Its invite links are withdrawn, and its
+   Claude key, which the owner paid for, is removed with the account. Erasing the rest waits for
    [[Compliance Exports And Erasure]].
 5. **A team's own Claude key** is set, replaced and removed by the team owner only. It is locked with
    AES-256-GCM from `node:crypto` under `TEAM_KEY_SECRET`, with the team's id bound in, and shown only by
