@@ -22,7 +22,7 @@ Merged into develop through pull requests #10 to #25, on 16 and 17 December. Git
 - Approval the team owner switches on for a department or the whole team: a change waits 48 hours for answers, silence counts as agreeing, more than half objecting sends it back, and the Dashboard lists what waits for you — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
 - Two waiting changes to the same step are settled under Conflicts: keep yours, accept the other's or write a combined version, and the team owner settles a tie — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
 - Calmer Dashboard, Account and Team pages, like the documents list; no task in the plan
-- On Supabase: migration 0008 (approval) since 2026-12-16, with the owner's yes. Migration 0009 (Conflicts) waits for it.
+- On Supabase, each with the owner's yes: migration 0008 (approval) on 2026-12-16, and 0009 (Conflicts) on 2026-12-17, four new empty columns
 
 ## 2026-12-16
 
