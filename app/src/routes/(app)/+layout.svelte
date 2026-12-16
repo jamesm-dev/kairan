@@ -37,7 +37,8 @@
 
 		<Sidebar email={data.account.email} initial={data.sidebar} />
 
-		<main class="vt-page min-w-0 flex-1">
+		<!-- A page with the activity panel docked beside it (ADR-0018) leaves it room from xl up. -->
+		<main class="vt-page min-w-0 flex-1 xl:has-[.activity[data-docked=true]]:pr-88">
 			<div class={container}>{@render children()}</div>
 		</main>
 	</div>

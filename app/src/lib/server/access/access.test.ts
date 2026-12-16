@@ -457,6 +457,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 				return (await listDocumentsFor(own.db, row!.id)).map((d) => d.title);
 			};
 			const all = [
+				'New starter checklist',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
@@ -472,12 +473,14 @@ describe('TSK-D158DB who may do what with a document', () => {
 				'Discount approvals'
 			]);
 			expect(await titles('editor@kairan.test')).toEqual([
+				'New starter checklist',
 				'Holiday requests',
 				'Expense claims',
 				'Office opening hours',
 				'Discount approvals'
 			]);
 			expect(await titles('approver@kairan.test')).toEqual([
+				'New starter checklist',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
@@ -491,7 +494,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 				.where(eq(account.email, 'demo@kairan.test'));
 			const listed = await listDocumentsFor(own.db, lister!.id);
 			expect(listed.every((d) => d.id !== DEMO_DOCUMENT_ID)).toBe(true);
-			expect(listed[0]).toMatchObject({ steps: 3 });
+			expect(listed[0]).toMatchObject({ steps: 16 });
 			expect(await listDocumentsFor(own.db, 'nope')).toEqual([]);
 		} finally {
 			await own.close();

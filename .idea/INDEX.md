@@ -9,12 +9,12 @@ status: active
 # Idea Vault
 
 > [!abstract] State
-> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 29 ideas across 7 themes ·
-> 18 epics in 6 phases · 115 tasks, 41 done. Phases 0 and 1 are being built in `app/`.
+> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 30 ideas across 7 themes ·
+> 19 epics in 6 phases · 126 tasks, 41 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
-- [[Agreeing On Changes]] — Teams keep several versions of one document because there is no light way to turn many edits into one agreed text. *(6 ideas, 6 committed)*
+- [[Agreeing On Changes]] — Teams keep several versions of one document because there is no light way to turn many edits into one agreed text. *(7 ideas, 7 committed)*
 - [[Catching Clashes]] — Nobody is told when someone else contradicts them, so the disagreement surfaces later as a mistake. *(4 ideas, 4 committed)*
 - [[Knowing Why]] — A document says what to do but not why, so the same argument returns every few months. *(2 ideas, 2 committed)*
 - [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(5 ideas, 5 committed)*
@@ -32,8 +32,9 @@ status: active
 | 1 | [[Departments And Document Sharing]] | 15 | 36 |
 | 1 | [[SOP Editor With Drafts]] | 14 | 43 |
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
-| 1 | [[Approval Rounds]] | 7 | 23 |
+| 1 | [[Approval Rounds]] | 9 | 28 |
 | 1 | [[Decision Record Beside The Document]] | 4 | 13 |
+| 1 | [[Document Activity Panel]] | 9 | 28 |
 | 2 | [[Clash Check On Submit]] | 6 | 18 |
 | 2 | [[Settling A Clash]] | 6 | 19 |
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |
@@ -54,6 +55,7 @@ status: active
 - [[Batched Approval With Deadlines]] → [[Approval Rounds]], Phase 1
 - [[Silence Counts As Yes]] → [[Approval Rounds]], Phase 1
 - [[Majority Objection Sends It Back]] → [[Approval Rounds]], Phase 1
+- [[Activity Panel Beside The Document]] → [[Document Activity Panel]], Phase 1
 - [[Owner Gating And Overrides]] → [[Gated Documents And Overrides]], Phase 4
 - [[Reopen With A Reason]] → [[Reopening Approved Lines]], Phase 4
 - [[Contradiction Detection]] → [[Clash Judgement Spike]], Phase 0
@@ -103,10 +105,12 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0015 One House Style For Documents]]
 - [[ADR-0016 Choosing Who Sees A New Document]]
 - [[ADR-0017 Importing Files Into New Drafts]]
+- [[ADR-0018 Activity Panel Approval Gate And Owner Edits]]
 
 ## Sessions
 
 - [[2026-12-15 Brainstorm - Kairan From The Spec]]
 - [[2026-12-15 Brainstorm - Documents As Markdown Files]]
+- [[2026-12-16 Brainstorm - Document Activity Panel]]
 
 How this folder works: [[README]]

@@ -4,21 +4,31 @@
 	import { beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { previewReach } from '#lib/access/reach.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import EditorPane from '#lib/ui/EditorPane.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import ReachBadges from '#lib/ui/ReachBadges.svelte';
+	import { reachBadges } from '#lib/ui/reach-badges.ts';
+	import ReachPeople from '#lib/ui/ReachPeople.svelte';
 	import {
 		buttonLg,
+		buttonSm,
 		card,
+		chip,
+		dangerSm,
 		ghost,
 		ghostLg,
 		ghostSm,
 		input,
+		label,
 		panelText,
 		problemBox,
+		selectSm,
 		solid,
-		solidLg
+		solidLg,
+		solidSm
 	} from '#lib/ui/styles.ts';
 	import { oneAtATime } from '../../team/submit.svelte.ts';
 	import type { Permission } from '#lib/permissions.ts';
@@ -27,9 +37,11 @@
 	/**
 	 * A new document, laid out like a document: the same bar on top with who will see it, the title as
 	 * its heading (typed in place), then the Markdown. A floating bar holds Preview, Cancel and Create.
-	 * Who will see it is chosen in a drawer opened by the dashed "+" (ADR-0016): the whole team or some
-	 * departments, people outside those departments, and, for the team owner, people from outside the
-	 * team, whose invite links are shown once the document exists. What is typed saves itself as a
+	 * Who will see it is chosen as on a document's own page (ADR-0016): the dashed "+" opens the drawer,
+	 * with its departments (none ticked: the whole team) and everyone who will see it, worked out as the
+	 * document's page will list them; Share opens the sheet, for people outside those departments and,
+	 * for the team owner, people from outside the team, whose invite links are shown once the document
+	 * exists. What is typed saves itself as a
 	 * private draft a moment after each change and when the page is left (ADR-0017), so a person can
 	 * close it and continue later from "Your drafts".
 	 */
@@ -54,19 +66,13 @@
 	let text = $derived(refused?.text ?? opened?.text ?? '');
 	// The draft this page saves into: made by the first save, then kept in the address (?draft=…).
 	let draftId = $derived<string | null>(refused?.draft || opened?.id || null);
-	let place = $derived<'team' | 'departments'>(
-		refused?.place ?? (places.team ? 'team' : 'departments')
-	);
 	let picked = $derived<string[]>(
 		refused?.departments ?? (places.team ? [] : places.departments.slice(0, 1).map((d) => d.id))
 	);
-	let shares = $derived<Record<string, string>>(
-		Object.fromEntries((refused?.shares ?? []).map((s) => [s.accountId, s.roleId]))
-	);
+	let shares = $derived<{ accountId: string; roleId: string }[]>(refused?.shares ?? []);
 	let invites = $derived<{ email: string; roleId: string }[]>(
 		refused?.invites?.length ? refused.invites : [{ email: '', roleId: viewer?.id ?? '' }]
 	);
-	let find = $state('');
 	let preview = $state(false);
 	let mounted = $state(false);
 
@@ -218,70 +224,102 @@
 					: ''
 	);
 
-	const chosen = $derived(
-		place === 'team' ? [] : places.departments.filter((d) => picked.includes(d.id))
-	);
+	const chosen = $derived(places.departments.filter((d) => picked.includes(d.id)));
+	// No department ticked: open to the whole team, when the creator's team role allows that.
+	const open = $derived(chosen.length === 0);
+	const nobody = $derived(open && !places.team);
 	const holding = (departmentIds: string[]) => chosen.find((d) => departmentIds.includes(d.id));
 	/** What the creator can do on it: a role they give may allow nothing more (the owner excepted). */
 	const mine = $derived(new Set(chosen.flatMap((d) => d.permissions)));
 	const givable = (permissions: Permission[]) =>
 		places.isOwner || permissions.every((p) => mine.has(p));
+	// A share is for someone outside its departments; open to the whole team, there is nobody to add.
 	const shareable = $derived(
-		place === 'team' ? [] : places.people.filter((p) => !holding(p.departmentIds))
+		open ? [] : places.people.filter((p) => !p.you && !holding(p.departmentIds))
 	);
-	const found = $derived(
-		shareable.filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase()))
-	);
-	const roleOf = (accountId: string) => {
-		const given = places.roles.find((r) => r.id === shares[accountId]);
-		return given && givable(given.permissions) ? given : null;
-	};
-	const sharedWith = $derived(
-		shareable.flatMap((p) => {
-			const given = roleOf(p.accountId);
-			return given ? [{ ...p, role: given.name }] : [];
+	/** The shares that apply to what is ticked now, in the order they were given. */
+	const given = $derived(
+		shares.flatMap((s) => {
+			const person = shareable.find((p) => p.accountId === s.accountId);
+			const role = places.roles.find((r) => r.id === s.roleId);
+			return person && role && givable(role.permissions) ? [{ person, role }] : [];
 		})
+	);
+	const unshared = $derived(
+		shareable.filter((p) => !given.some((g) => g.person.accountId === p.accountId))
 	);
 	const invited = $derived(invites.filter((i) => i.email.trim() !== ''));
 	const roleName = (id: string) => places.roles.find((r) => r.id === id)?.name ?? '';
 
-	/** Everyone the bar shows, in order: the place, then people, then invitations. */
-	const badges = $derived([
-		...(place === 'team'
-			? [{ name: 'Whole team', kind: 'team' as const, line: 'Everyone, each by their team role' }]
-			: chosen.map((d) => ({
-					name: d.name,
-					kind: 'department' as const,
-					line: 'Its members, by the department’s role'
-				}))),
-		...sharedWith.map((p) => ({
-			name: p.name,
-			kind: 'person' as const,
-			line: `Shared: ${p.role}`
-		})),
-		...invited.map((i) => ({
-			name: i.email.trim(),
-			kind: 'person' as const,
-			line: `Invited: ${roleName(i.roleId)}`
-		}))
-	]);
+	/** Everyone who will see it once it exists: the list its page will show, worked out the same way. */
+	const people = $derived(
+		nobody
+			? []
+			: previewReach({
+					departments: chosen.map((d) => ({
+						id: d.id,
+						name: d.name,
+						role: { name: d.roleName, permissions: d.permissions }
+					})),
+					members: places.people,
+					shares: given.map((g) => ({
+						accountId: g.person.accountId,
+						role: { name: g.role.name, permissions: g.role.permissions }
+					}))
+				})
+	);
+	/** The bar: as on the document, then the people invited, who see it once they join. */
+	const everyone = $derived(
+		reachBadges(
+			nobody ? [] : open ? 'team' : chosen,
+			people,
+			invited.map((i, n) => ({
+				key: `invite:${n}`,
+				name: i.email.trim(),
+				kind: 'person' as const,
+				lines: [`Invited: ${roleName(i.roleId)}`]
+			}))
+		)
+	);
+	const list = (parts: string[]) =>
+		new Intl.ListFormat('en', { type: 'conjunction' }).format(parts);
 	const summary = $derived.by(() => {
-		if (place === 'team') return 'Whole team';
+		if (nobody) return 'nobody yet';
+		if (open) return 'Whole team';
 		const names = chosen.map((d) => d.name);
-		const others = sharedWith.length + invited.length;
+		const others = given.length + invited.length;
 		if (others > 0) names.push(`${others} ${others === 1 ? 'person' : 'people'}`);
-		return names.length === 0
-			? 'nobody yet'
-			: names.length === 1
-				? names[0]!
-				: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+		return list(names);
 	});
-	const SHOWN = 3;
 
 	function pick(id: string, on: boolean) {
 		picked = on ? [...picked, id] : picked.filter((p) => p !== id);
-		if (on) place = 'departments';
 	}
+
+	// The Share sheet's form: whom to add, and with which role (Viewer unless changed).
+	let adding = $state('');
+	let addingRole = $state('');
+	const toShare = $derived(
+		unshared.some((p) => p.accountId === adding) ? adding : (unshared[0]?.accountId ?? '')
+	);
+	const roleToGive = $derived(
+		places.roles.some((r) => r.id === addingRole && givable(r.permissions))
+			? addingRole
+			: (viewer?.id ?? '')
+	);
+	function give() {
+		if (!toShare || !roleToGive) return;
+		shares = [
+			...shares.filter((s) => s.accountId !== toShare),
+			{ accountId: toShare, roleId: roleToGive }
+		];
+	}
+	const withdraw = (accountId: string) => {
+		shares = shares.filter((s) => s.accountId !== accountId);
+	};
+	const change = (accountId: string, roleId: string) => {
+		shares = shares.map((s) => (s.accountId === accountId ? { ...s, roleId } : s));
+	};
 
 	// Copying needs script: the button appears only once there is some.
 	let copied = $state('');
@@ -291,11 +329,11 @@
 	}
 
 	const DRAWER = 'place-drawer';
+	const SHEET = 'share-sheet';
 	const close =
 		'relative inline-flex size-9 items-center justify-center rounded-lg text-mute transition-colors duration-150 before:absolute before:-inset-1 before:content-[""] hover:bg-soft hover:text-ink [&_svg]:size-5';
-	const choice =
-		'-mx-3 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-150 hover:bg-soft';
-	const heading = 'font-sans text-sm font-semibold';
+	const heading = 'font-sans text-base font-semibold';
+	const sectionTitle = 'font-sans text-sm font-semibold text-mute';
 </script>
 
 <svelte:head>
@@ -348,46 +386,26 @@
 {:else}
 	<form method="POST" action="?/create" use:enhance={submit}>
 		<DocumentBar current="New document">
-			<span class="group relative flex [&>*+*]:-ml-1.5">
-				{#each badges.slice(0, SHOWN) as badge (badge.kind + badge.name)}
-					<Avatar name={badge.name} kind={badge.kind} stacked />
-				{/each}
-				{#if badges.length > SHOWN}
-					<span
-						aria-hidden="true"
-						class="relative inline-flex size-8 items-center justify-center rounded-full bg-soft text-xs font-semibold ring-2 ring-paper"
-					>
-						+{badges.length - SHOWN}
-					</span>
-				{/if}
-				<!-- A card on hover. Decoration: the drawer says the same in words. -->
-				<span
-					aria-hidden="true"
-					class="pointer-events-none absolute top-full right-0 z-40 mt-2 w-max max-w-72 translate-y-1 space-y-1.5 rounded-lg bg-ink px-3.5 py-2.5 text-left text-xs leading-relaxed text-paper opacity-0 shadow-pop transition duration-150 group-hover:translate-y-0 group-hover:opacity-100"
+			<div class="flex items-center gap-2.5">
+				<ReachBadges {everyone} />
+				<button
+					type="button"
+					popovertarget={DRAWER}
+					aria-label="Who can see this: {summary}"
+					class="relative inline-flex size-8 flex-none items-center justify-center rounded-full border-[1.5px] border-dashed border-mute text-mute transition-colors duration-150 before:absolute before:-inset-1.5 before:content-[''] hover:border-ink hover:text-ink [&_svg]:size-4"
 				>
-					{#each badges as badge (badge.kind + badge.name)}
-						<span class="block">
-							<span class="block font-semibold">{badge.name}</span>
-							<span class="block opacity-75">{badge.line}</span>
-						</span>
-					{:else}
-						<span class="block">Nobody yet: pick a department.</span>
-					{/each}
-				</span>
-			</span>
-			<button
-				type="button"
-				popovertarget={DRAWER}
-				aria-label="Who can see this: {summary}"
-				class="relative inline-flex size-8 flex-none items-center justify-center rounded-full border-[1.5px] border-dashed border-mute text-mute transition-colors duration-150 before:absolute before:-inset-1.5 before:content-[''] hover:border-ink hover:text-ink [&_svg]:size-4"
-			>
-				<Icon name="plus" />
-			</button>
+					<Icon name="plus" />
+				</button>
+				<button type="button" popovertarget={SHEET} class="{solidSm} ml-1">Share</button>
+			</div>
 		</DocumentBar>
 
 		{#if draftId}
 			<input type="hidden" name="draft" value={draftId} />
 		{/if}
+		{#each given as g (g.person.accountId)}
+			<input type="hidden" name="share:{g.person.accountId}" value={g.role.id} />
+		{/each}
 		{#if data.missing}
 			<p role="status" class="mb-6 rounded-xl bg-soft px-4 py-3 text-sm leading-relaxed">
 				That draft is gone: it was created or discarded. This is a new, empty page.
@@ -463,7 +481,7 @@
 
 		<div popover id={DRAWER} class="drawer" aria-labelledby="place-heading">
 			<div class="flex flex-none items-center justify-between gap-4 border-b border-line px-6 py-4">
-				<h2 id="place-heading" class="font-sans text-base font-semibold">Who can see this</h2>
+				<h2 id="place-heading" class={heading}>Who can see this</h2>
 				<button
 					type="button"
 					popovertarget={DRAWER}
@@ -474,135 +492,191 @@
 					<Icon name="close" />
 				</button>
 			</div>
-			<div class="flex-1 space-y-9 overflow-y-auto px-6 pt-6 pb-10">
-				<p class="text-sm leading-relaxed text-mute">
+
+			<div class="flex-1 overflow-y-auto pb-8">
+				<p class="px-6 pt-5 text-sm leading-relaxed text-mute">
+					{#if nobody}
+						Pick at least one department.
+					{:else if open}
+						Open to the whole team, each person by their team role.
+					{:else}
+						People in {list(chosen.map((d) => d.name))}{given.length
+							? ', the people it is shared with'
+							: ''} and the team owner.
+					{/if}
 					{places.isOwner
-						? 'Choose who reads it and works on it. You can change this later on the document.'
-						: 'Choose who reads it and works on it. Once it is created, only the team owner can change this.'}
+						? 'You can change this later on the document.'
+						: 'Once it is created, only the team owner can change this.'}
 				</p>
 
-				<fieldset class="space-y-1">
-					<legend class="{heading} mb-2">Where it lives</legend>
-					{#if places.team}
-						<label class={choice}>
-							<input
-								type="radio"
-								name="place"
-								value="team"
-								bind:group={place}
-								class="size-4 accent-current"
-							/>
-							<Avatar name="Whole team" kind="team" size="sm" />
-							<span class="flex-1">
-								<span class="block text-sm">Whole team</span>
-								<span class="block text-xs text-mute">Everyone, each by their team role</span>
-							</span>
-						</label>
-						<label class={choice}>
-							<input
-								type="radio"
-								name="place"
-								value="departments"
-								bind:group={place}
-								class="size-4 accent-current"
-							/>
-							<span class="inline-flex size-7 items-center justify-center rounded-md bg-soft">
-								<Icon name="document" />
-							</span>
-							<span class="flex-1">
-								<span class="block text-sm">Only some departments</span>
-								<span class="block text-xs text-mute">
-									Their members, the people you add below, and the team owner
-								</span>
-							</span>
-						</label>
-					{:else}
-						<input type="hidden" name="place" value="departments" />
-					{/if}
-				</fieldset>
-
 				{#if places.departments.length > 0}
-					<fieldset class="space-y-1" aria-describedby="departments-note">
-						<legend class="{heading} mb-1">Departments</legend>
-						<p id="departments-note" class="mb-2 text-xs text-mute">
-							{places.isOwner
-								? 'Pick one or more. Each department’s members get its role.'
-								: 'Your departments that can edit. Pick one or more.'}
-						</p>
-						{#each places.departments as d (d.id)}
-							<label class={choice}>
-								<input
-									type="checkbox"
-									name="department"
-									value={d.id}
-									checked={place === 'departments' && picked.includes(d.id)}
-									onchange={(e) => pick(d.id, e.currentTarget.checked)}
-									class="size-4 accent-current"
-								/>
-								<Avatar name={d.name} kind="department" size="sm" />
-								<span class="flex-1 text-sm">{d.name}</span>
-							</label>
-						{/each}
-					</fieldset>
+					<div class="px-6 pt-7">
+						<fieldset class="space-y-1.5" aria-describedby="departments-note">
+							<legend class={sectionTitle}>Departments</legend>
+							<p id="departments-note" class="pb-2 text-xs text-mute">
+								{places.team
+									? 'Tick none to open it to the whole team.'
+									: 'Your departments that can edit. Pick one or more.'}
+							</p>
+							{#each places.departments as d (d.id)}
+								<label
+									class="-mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-soft"
+								>
+									<input
+										type="checkbox"
+										name="department"
+										value={d.id}
+										checked={picked.includes(d.id)}
+										onchange={(e) => pick(d.id, e.currentTarget.checked)}
+										class="size-4 accent-current"
+									/>
+									<Avatar name={d.name} kind="department" size="sm" />
+									<span class="flex-1 text-sm">{d.name}</span>
+									<span class={chip}>{d.roleName}</span>
+								</label>
+							{/each}
+						</fieldset>
+					</div>
 				{/if}
 
-				{#if mounted}
-					<section class="space-y-2" aria-labelledby="people-heading">
-						<h3 id="people-heading" class={heading}>Also share with</h3>
-						{#if place === 'team'}
-							<p class="text-sm text-mute">Everyone in the team can already read it.</p>
-						{:else if chosen.length === 0}
-							<p class="text-sm text-mute">Pick a department first.</p>
-						{:else if shareable.length === 0}
-							<p class="text-sm text-mute">Everyone in your team is in those departments.</p>
+				<ReachPeople {people} empty="Nobody yet: pick a department." />
+
+				<div class="px-6 pt-8">
+					<button
+						type="button"
+						popovertarget={DRAWER}
+						popovertargetaction="hide"
+						class="{solid} w-full"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div popover id={SHEET} class="sheet" aria-labelledby="share-heading">
+			<div
+				aria-hidden="true"
+				class="mx-auto mt-2 h-1 w-10 flex-none rounded-full bg-edge sm:hidden"
+			></div>
+			<div class="flex flex-none items-center justify-between gap-4 border-b border-line px-6 py-4">
+				<h2 id="share-heading" class="{heading} min-w-0 truncate">
+					Share “{title.trim() || 'Untitled'}”
+				</h2>
+				<button
+					type="button"
+					popovertarget={SHEET}
+					popovertargetaction="hide"
+					aria-label="Close"
+					class={close}
+				>
+					<Icon name="close" />
+				</button>
+			</div>
+
+			<div class="flex-1 space-y-7 overflow-y-auto px-6 pt-6 pb-8">
+				{#if open}
+					<div class="space-y-4">
+						<p class="text-sm text-mute">
+							{nobody
+								? 'Pick a department first, then share it with people outside it.'
+								: 'It is open to the whole team. Place it in a department first to share it with one person outside it.'}
+						</p>
+						<button type="button" popovertarget={DRAWER} class={buttonSm}>
+							Choose departments
+						</button>
+					</div>
+				{:else if !mounted}
+					<p class="text-sm text-mute">
+						Sharing with one person needs JavaScript. Turn it on, or create the document first.
+					</p>
+				{:else}
+					{#if unshared.length > 0}
+						<div
+							role="group"
+							aria-label="Share"
+							class="grid grid-cols-[1fr_auto] items-end gap-3 sm:grid-cols-[1fr_9rem_auto]"
+						>
+							<div class="col-span-2 sm:col-span-1">
+								<label class={label} for="share-person">Person</label>
+								<select
+									class={input}
+									id="share-person"
+									value={toShare}
+									onchange={(e) => (adding = e.currentTarget.value)}
+								>
+									{#each unshared as person (person.accountId)}
+										<option value={person.accountId}>{person.name}</option>
+									{/each}
+								</select>
+							</div>
+							<div>
+								<label class={label} for="share-role">Role</label>
+								<select
+									class={input}
+									id="share-role"
+									value={roleToGive}
+									onchange={(e) => (addingRole = e.currentTarget.value)}
+								>
+									{#each places.roles as r (r.id)}
+										<option value={r.id} disabled={!givable(r.permissions)}>{r.name}</option>
+									{/each}
+								</select>
+							</div>
+							<button class={solid} type="button" onclick={give}>Give access</button>
+						</div>
+					{:else if shareable.length === 0}
+						<p class="text-sm text-mute">
+							Everyone in your team is in {list(chosen.map((d) => d.name))}.
+						</p>
+					{:else}
+						<p class="text-sm text-mute">Everyone outside its departments has it now.</p>
+					{/if}
+
+					<div class="space-y-4">
+						<h3 class={sectionTitle}>Shared with</h3>
+						{#if given.length === 0}
+							<p class="text-sm text-mute">Nobody outside its departments yet.</p>
 						{:else}
-							<p class="text-xs text-mute">
-								People outside {chosen.map((d) => d.name).join(', ')}.
-							</p>
-							{#if shareable.length > 6}
-								<label class="sr-only" for="find-person">Find a person</label>
-								<input
-									id="find-person"
-									class="{input} mt-1"
-									type="search"
-									placeholder="Find a person"
-									bind:value={find}
-									autocomplete="off"
-								/>
-							{/if}
-							<ul role="list" class="space-y-1">
-								{#each found as person (person.accountId)}
-									<li class="-mx-3 flex min-h-12 items-center gap-3 rounded-xl px-3 hover:bg-soft">
-										<Avatar name={person.name} size="sm" />
-										<label class="min-w-0 flex-1 truncate text-sm" for="share-{person.accountId}">
-											{person.name}
-										</label>
-										<select
-											id="share-{person.accountId}"
-											name="share:{person.accountId}"
-											value={roleOf(person.accountId)?.id ?? ''}
-											onchange={(e) =>
-												(shares = { ...shares, [person.accountId]: e.currentTarget.value })}
-											class="min-h-10 rounded-lg bg-soft px-2 text-sm"
-										>
-											<option value="">Not shared</option>
-											{#each places.roles as r (r.id)}
-												<option value={r.id} disabled={!givable(r.permissions)}>{r.name}</option>
-											{/each}
-										</select>
+							<ul role="list" class="space-y-5">
+								{#each given as g (g.person.accountId)}
+									<li class="space-y-2.5">
+										<div class="flex items-center gap-3.5">
+											<Avatar name={g.person.name} />
+											<span class="min-w-0 flex-1 truncate text-sm font-medium">
+												{g.person.name}
+											</span>
+											<button
+												class={dangerSm}
+												type="button"
+												onclick={() => withdraw(g.person.accountId)}
+											>
+												Withdraw <span class="sr-only">share with {g.person.name}</span>
+											</button>
+										</div>
+										<div class="pl-11">
+											<select
+												class={selectSm}
+												aria-label="Role for {g.person.name}"
+												value={g.role.id}
+												onchange={(e) => change(g.person.accountId, e.currentTarget.value)}
+											>
+												{#each places.roles as r (r.id)}
+													<option value={r.id} disabled={!givable(r.permissions)}>{r.name}</option>
+												{/each}
+											</select>
+										</div>
 									</li>
-								{:else}
-									<li class="text-sm text-mute">Nobody is called that.</li>
 								{/each}
 							</ul>
 						{/if}
-					</section>
+					</div>
 				{/if}
 
 				{#if places.isOwner && viewer}
 					<section class="space-y-3" aria-labelledby="invite-heading">
 						<div>
-							<h3 id="invite-heading" class={heading}>Invite someone new</h3>
+							<h3 id="invite-heading" class={sectionTitle}>Invite someone new</h3>
 							<p class="mt-1 text-xs leading-relaxed text-mute">
 								Once it is created, you get a link to send each person. Kairan sends no email.
 							</p>
@@ -624,7 +698,7 @@
 												j === i ? { ...r, email: e.currentTarget.value } : r
 											))}
 									/>
-									<label class="sr-only" for="invite-role-{i}">Role</label>
+									<label class="sr-only" for="invite-role-{i}">Invite as</label>
 									<select
 										id="invite-role-{i}"
 										name="invite-role"
@@ -642,7 +716,7 @@
 								</div>
 								{#if row.email.trim() !== ''}
 									<p class="text-xs leading-relaxed text-mute">
-										{place === 'team'
+										{open
 											? `They join your team as ${roleName(row.roleId).toLowerCase()}, so they can ${roleName(row.roleId) === 'Editor' ? 'edit' : 'read'} every document open to the whole team.`
 											: `They join your team as a viewer, with this document shared as ${roleName(row.roleId).toLowerCase()}.`}
 									</p>
@@ -663,7 +737,7 @@
 
 				<button
 					type="button"
-					popovertarget={DRAWER}
+					popovertarget={SHEET}
 					popovertargetaction="hide"
 					class="{solid} w-full"
 				>

@@ -20,7 +20,8 @@
 		| 'document-link'
 		| 'download'
 		| 'upload'
-		| 'search';
+		| 'search'
+		| 'activity';
 </script>
 
 <script lang="ts">
@@ -92,6 +93,9 @@
 	{:else if name === 'search'}
 		<circle cx="11" cy="11" r="6" />
 		<path d="M15.5 15.5L20 20" />
+	{:else if name === 'activity'}
+		<rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+		<path d="M14.5 4.5v15M17 8.5h1M17 11.5h1" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}

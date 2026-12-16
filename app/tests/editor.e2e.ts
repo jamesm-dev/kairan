@@ -38,12 +38,16 @@ async function windowFor(browser: Browser, who: Person, info: TestInfo): Promise
 const unique = (info: TestInfo) => `E2E ${info.project.name} ${Date.now()}`;
 const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
 
-/** Chooses who will see a new document, in the drawer the dashed "+" opens: the whole team, or one department. */
+/**
+ * Chooses who will see a new document, in the drawer the dashed "+" opens: the whole team (no department
+ * ticked), or one department (each is named with its role, "HR Editor").
+ */
 async function chooseWhoSees(page: Page, place: string) {
 	await page.getByRole('button', { name: /^Who can see this:/ }).click();
 	const drawer = page.locator('#place-drawer');
-	if (place === 'Whole team') await drawer.getByRole('radio', { name: /^Whole team/ }).check();
-	else await drawer.getByRole('checkbox', { name: place, exact: true }).check();
+	if (place === 'Whole team') {
+		for (const box of await drawer.getByRole('checkbox').all()) await box.uncheck();
+	} else await drawer.getByRole('checkbox', { name: new RegExp(`^${place} `) }).check();
 	await drawer.getByRole('button', { name: 'Done' }).click();
 	await expect(page.getByRole('button', { name: `Who can see this: ${place}` })).toBeVisible();
 }
@@ -52,9 +56,9 @@ async function chooseWhoSees(page: Page, place: string) {
 async function createDocument(page: Page, title: string, text = OFFICIAL): Promise<string> {
 	await page.goto('/documents/new');
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Title').fill(title);
+	await page.getByLabel('Title', { exact: true }).fill(title);
 	await chooseWhoSees(page, 'Whole team');
-	await page.getByLabel('Markdown').fill(text);
+	await page.getByLabel('Markdown', { exact: true }).fill(text);
 	await page.getByRole('button', { name: 'Create document' }).click();
 	await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -86,27 +90,28 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await page.goto('/documents');
 		await page.getByRole('link', { name: 'New document' }).click();
 		await expect(page).toHaveURL(/\/documents\/new$/);
-		// Laid out like a document: the same bar, no Share, the title as the heading.
+		// Laid out like a document: the same bar, with Share, the title as the heading.
 		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
 			'New document'
 		);
-		await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		// Preview shows the document as it will look; Write goes back to the text.
-		await page.getByLabel('Markdown').fill('## Preview heading');
+		await page.getByLabel('Markdown', { exact: true }).fill('## Preview heading');
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await expect(
 			page
 				.getByRole('region', { name: 'Preview' })
 				.getByRole('heading', { name: 'Preview heading' })
 		).toBeVisible();
-		await expect(page.getByLabel('Markdown')).toBeHidden();
+		await expect(page.getByLabel('Markdown', { exact: true })).toBeHidden();
 		await page.getByRole('button', { name: 'Write', exact: true }).click();
-		await expect(page.getByLabel('Markdown')).toBeVisible();
+		await expect(page.getByLabel('Markdown', { exact: true })).toBeVisible();
 		const title = unique(info);
 		await createDocument(page, title);
-		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Start');
-		await expect(page.getByRole('listitem').filter({ hasText: 'First step' })).toBeVisible();
+		// The document's own heading; the activity panel beside it has one too.
+		await expect(page.getByRole('heading', { level: 2, name: 'Start', exact: true })).toBeVisible();
+		await expect(page.getByRole('listitem').filter({ hasText: /^First step$/ })).toBeVisible();
 	});
 
 	test('a document made inside a department is seen by that department', async ({ page }, info) => {
@@ -115,9 +120,9 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await page.goto('/documents/new');
 		await page.waitForLoadState('networkidle');
 		const title = unique(info);
-		await page.getByLabel('Title').fill(title);
+		await page.getByLabel('Title', { exact: true }).fill(title);
 		await chooseWhoSees(page, 'HR');
-		await page.getByLabel('Markdown').fill(OFFICIAL);
+		await page.getByLabel('Markdown', { exact: true }).fill(OFFICIAL);
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 		await expect(page.getByRole('button', { name: /^Who can see this: HR/ })).toBeVisible();
@@ -129,12 +134,12 @@ test.describe('TSK-FA09F5 making a document', () => {
 		const title = unique(info);
 		await createDocument(page, title);
 		await page.goto('/documents/new');
-		await page.getByLabel('Title').fill(title);
-		await page.getByLabel('Markdown').fill('Kept text');
+		await page.getByLabel('Title', { exact: true }).fill(title);
+		await page.getByLabel('Markdown', { exact: true }).fill('Kept text');
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page.getByRole('alert')).toContainText('There is already a document called');
-		await expect(page.getByLabel('Markdown')).toHaveValue('Kept text');
-		await expect(page.getByLabel('Title')).toHaveValue(title);
+		await expect(page.getByLabel('Markdown', { exact: true })).toHaveValue('Kept text');
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
 	});
 });
 
@@ -148,30 +153,51 @@ test.describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who
 		await page.goto('/documents/new');
 		await page.waitForLoadState('networkidle');
 		const title = unique(info);
-		await page.getByLabel('Title').fill(title);
-		await page.getByLabel('Markdown').fill(OFFICIAL);
+		await page.getByLabel('Title', { exact: true }).fill(title);
+		await page.getByLabel('Markdown', { exact: true }).fill(OFFICIAL);
 
-		await page.getByRole('button', { name: /^Who can see this:/ }).click();
+		const whoSees = page.getByRole('button', { name: /^Who can see this:/ });
+		await whoSees.click();
 		const drawer = page.locator('#place-drawer');
-		await expect(drawer.getByRole('radio', { name: /^Whole team/ })).toBeChecked();
-		await expect(drawer.getByText('Everyone in the team can already read it.')).toBeVisible();
-		// The team owner may place it in any department.
-		await drawer.getByRole('checkbox', { name: 'HR', exact: true }).check();
-		await expect(drawer.getByRole('radio', { name: /^Only some departments/ })).toBeChecked();
+		const people = drawer.getByRole('list', { name: 'People who can see this' });
+		const listed = (email: string) => people.getByRole('listitem').filter({ hasText: email });
+		// Nothing ticked: open to the whole team, everyone listed by their team role.
+		await expect(drawer.getByRole('checkbox', { checked: true })).toHaveCount(0);
+		await expect(
+			drawer.getByText('Open to the whole team, each person by their team role.')
+		).toBeVisible();
+		await expect(listed(EMAILS.viewer)).toContainText('via Team role: Viewer');
+		// The team owner may place it in any department; the list follows, as the document will show it.
+		await drawer.getByRole('checkbox', { name: /^HR / }).check();
+		await expect(listed(EMAILS.editor)).toContainText('via HR:');
+		await expect(listed(EMAILS.viewer)).toHaveCount(0);
+		await drawer.getByRole('button', { name: 'Done' }).click();
+
+		// Share, as on a document: one person outside HR, with a role.
+		await page.getByRole('button', { name: 'Share', exact: true }).click();
+		const sheet = page.locator('#share-sheet');
+		const person = sheet.getByLabel('Person', { exact: true });
 		// HR's own members are not offered: they have it already.
-		await expect(drawer.getByLabel(EMAILS.editor, { exact: true })).toHaveCount(0);
-		await drawer.getByLabel(EMAILS.viewer, { exact: true }).selectOption({ label: 'Editor' });
+		await expect(person.locator('option', { hasText: EMAILS.editor })).toHaveCount(0);
+		await person.selectOption({ label: EMAILS.viewer });
+		await sheet.getByLabel('Role', { exact: true }).selectOption({ label: 'Editor' });
+		await sheet.getByRole('button', { name: 'Give access' }).click();
+		await expect(sheet.getByLabel(`Role for ${EMAILS.viewer}`)).toBeVisible();
 
 		const newcomer = `e2e-${Date.now()}@example.test`;
-		await drawer.getByLabel('Email', { exact: true }).fill(newcomer);
-		await drawer.getByLabel('Role', { exact: true }).selectOption({ label: 'Editor' });
+		await sheet.getByLabel('Email', { exact: true }).fill(newcomer);
+		await sheet.getByLabel('Invite as', { exact: true }).selectOption({ label: 'Editor' });
 		await expect(
-			drawer.getByText('They join your team as a viewer, with this document shared as editor.')
+			sheet.getByText('They join your team as a viewer, with this document shared as editor.')
 		).toBeVisible();
-		await drawer.getByRole('button', { name: 'Done' }).click();
+		await sheet.getByRole('button', { name: 'Done' }).click();
 		await expect(
 			page.getByRole('button', { name: 'Who can see this: HR and 2 people' })
 		).toBeVisible();
+		await whoSees.click();
+		await expect(listed(EMAILS.viewer)).toContainText('via Shared: Editor');
+		const foretold = await people.innerText();
+		await drawer.getByRole('button', { name: 'Done' }).click();
 
 		await page.getByRole('button', { name: 'Create document' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -180,6 +206,13 @@ test.describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who
 		await page.getByRole('link', { name: 'Open the document' }).click();
 		await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
 		const documentPath = new URL(page.url()).pathname;
+		// The document's own drawer lists exactly who the new page said would see it.
+		await page.getByRole('button', { name: /^Who can see this:/ }).click();
+		const shown = page
+			.locator('#reach-drawer')
+			.getByRole('list', { name: 'People who can see this' });
+		await expect(shown).toBeVisible();
+		await expect.poll(() => shown.innerText()).toBe(foretold);
 
 		// The person shared with can edit it.
 		const viewer = await windowFor(browser, 'viewer', info);
@@ -217,7 +250,7 @@ test.describe('TSK-04D774 a draft survives, with a live preview', () => {
 		await signInAs(page, 'editor');
 		await page.goto(`/documents/${HOLIDAY_ID}/edit`);
 		await page.waitForLoadState('networkidle');
-		const box = page.getByLabel('Markdown');
+		const box = page.getByLabel('Markdown', { exact: true });
 		const preview = page.getByRole('region', { name: 'Preview' });
 		if (info.project.name === 'laptop') {
 			await expect(box).toBeVisible();
@@ -249,7 +282,7 @@ test.describe('TSK-04D774 a draft survives, with a live preview', () => {
 		await expect(page).toHaveURL(new RegExp(`/documents/${id}/edit$`));
 		await page.waitForLoadState('networkidle');
 		await expect(savedLine(page, 'Not saved yet')).toBeVisible();
-		const box = page.getByLabel('Markdown');
+		const box = page.getByLabel('Markdown', { exact: true });
 		await expect(box).toHaveValue(OFFICIAL);
 
 		await box.fill(`${OFFICIAL}\nA draft line.\n`);
@@ -285,12 +318,14 @@ test.describe('TSK-5C9359 a draft is private', () => {
 			const id = await createDocument(owner, unique(info));
 			await owner.goto(`/documents/${id}/edit`);
 			await owner.waitForLoadState('networkidle');
-			await owner.getByLabel('Markdown').fill('Only the owner may read this draft.');
+			await owner
+				.getByLabel('Markdown', { exact: true })
+				.fill('Only the owner may read this draft.');
 			await owner.getByRole('button', { name: 'Save draft' }).click();
 			await expect(savedLine(owner, /Draft saved/)).toBeVisible();
 
 			await approver.goto(`/documents/${id}/edit`);
-			await expect(approver.getByLabel('Markdown')).toHaveValue(OFFICIAL);
+			await expect(approver.getByLabel('Markdown', { exact: true })).toHaveValue(OFFICIAL);
 			await expect(approver.getByText('Not saved yet').filter({ visible: true })).toBeVisible();
 			await approver.goto(`/documents/${id}`);
 			await expect(approver.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
@@ -332,7 +367,9 @@ test.describe('TSK-FF980F reviewing and submitting', () => {
 
 		await page.goto(`/documents/${id}/edit`);
 		await page.waitForLoadState('networkidle');
-		await page.getByLabel('Markdown').fill('## Start\n\n1. First step\n2. Second step, changed\n');
+		await page
+			.getByLabel('Markdown', { exact: true })
+			.fill('## Start\n\n1. First step\n2. Second step, changed\n');
 		await page.getByRole('button', { name: 'Review changes' }).click();
 		await expect(page).toHaveURL(new RegExp(`/documents/${id}/edit/review$`));
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes');
@@ -353,7 +390,7 @@ test.describe('TSK-FF980F reviewing and submitting', () => {
 		await page.getByLabel('Why are you making this change?').fill('The second step was unclear');
 		await page.getByRole('button', { name: 'Submit changes' }).click();
 		await expect(page).toHaveURL(new RegExp(`/documents/${id}$`));
-		await expect(page.getByText('Second step, changed')).toBeVisible();
+		await expect(page.getByText('Second step, changed', { exact: true })).toBeVisible();
 		expect(await entries(page)).toBe(before + 1);
 		// The draft became the official text: nothing left to continue.
 		await expect(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
@@ -381,7 +418,7 @@ test.describe('TSK-8EBA87 TSK-C70D31 the toolbar and [[ suggestions', () => {
 		await signInAs(page, 'editor');
 		await page.goto(`/documents/${HOLIDAY_ID}/edit`);
 		await page.waitForLoadState('networkidle');
-		return { box: page.getByLabel('Markdown'), problems };
+		return { box: page.getByLabel('Markdown', { exact: true }), problems };
 	}
 	const select = (box: ReturnType<Page['getByLabel']>, from: number, to: number) =>
 		box.evaluate((el: HTMLTextAreaElement, [a, b]) => el.setSelectionRange(a!, b!), [from, to]);
@@ -492,8 +529,8 @@ test('TSK-B3A525 the preview of a new document has the "Kairan style" switch, an
 	await page.goto('/documents/new');
 	await page.waitForLoadState('networkidle');
 	const title = `E2E look ${info.project.name} ${Date.now()}`;
-	await page.getByLabel('Title').fill(title);
-	const box = page.getByLabel('Markdown');
+	await page.getByLabel('Title', { exact: true }).fill(title);
+	const box = page.getByLabel('Markdown', { exact: true });
 	await box.fill('1. One\n   1. Under it');
 
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -507,6 +544,6 @@ test('TSK-B3A525 the preview of a new document has the "Kairan style" switch, an
 
 	await page.getByRole('button', { name: 'Write', exact: true }).click();
 	await expect(box).toHaveValue('1. One\n   1. Under it');
-	await expect(page.getByLabel('Title')).toHaveValue(title);
+	await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
 	expect(problems).toEqual([]);
 });

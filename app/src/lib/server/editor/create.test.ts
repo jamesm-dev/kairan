@@ -1,7 +1,8 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAccount } from '#lib/server/accounts/index.ts';
-import { permissionsOn } from '#lib/server/access/index.ts';
+import { previewReach } from '#lib/access/reach.ts';
+import { openDocument, permissionsOn } from '#lib/server/access/index.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	documentDepartment,
@@ -116,7 +117,11 @@ describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who sees
 		const forEditor = await createPlaces(db(), w.e);
 		expect(forEditor.isOwner).toBe(false);
 		expect(forEditor.roles.map((r) => r.name)).toEqual(['Viewer', 'Editor']);
-		expect(forEditor.people.map((p) => p.accountId).sort()).toEqual([w.A.owner, w.v, w.x].sort());
+		// Everyone, themselves too, so the drawer can list who will see it; they share with the others.
+		expect(forEditor.people.filter((p) => p.you).map((p) => p.accountId)).toEqual([w.e]);
+		expect(forEditor.people.map((p) => p.accountId).sort()).toEqual(
+			[w.A.owner, w.e, w.v, w.x].sort()
+		);
 		const v = forEditor.people.find((p) => p.accountId === w.v)!;
 		expect(v.name).toBe(await labelOf(w.v));
 		expect(v.departmentIds).toEqual([w.hr]);
@@ -374,5 +379,76 @@ describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who sees
 			)
 		).toBe(0);
 		expect((await permissionsOn(db(), person, made.id)).has('doc:edit')).toBe(true);
+	});
+
+	describe('the new-document drawer foretells the list the document then shows', () => {
+		/** What the create page's drawer lists for these choices, from createPlaces alone. */
+		const foretold = async (
+			actor: string,
+			departmentIds: string[],
+			shares: { accountId: string; roleId: string }[] = []
+		) => {
+			const places = await createPlaces(db(), actor);
+			return previewReach({
+				departments: places.departments
+					.filter((d) => departmentIds.includes(d.id))
+					.map((d) => ({
+						id: d.id,
+						name: d.name,
+						role: { name: d.roleName, permissions: d.permissions }
+					})),
+				members: places.people,
+				shares: shares.map((s) => {
+					const role = places.roles.find((r) => r.id === s.roleId)!;
+					return {
+						accountId: s.accountId,
+						role: { name: role.name, permissions: role.permissions }
+					};
+				})
+			});
+		};
+		const same = async (
+			actor: string,
+			title: string,
+			departmentIds: string[],
+			shares: { accountId: string; roleId: string }[] = []
+		) => {
+			const before = await foretold(actor, departmentIds, shares);
+			const made = await createDocument(db(), actor, input(title, { departmentIds, shares }), at());
+			if (!made.ok) throw new Error(made.problem);
+			const shown = (await openDocument(db(), actor, made.id))!.reach.people;
+			expect(before).toEqual(shown);
+			return shown;
+		};
+
+		it('open to the whole team: everyone by their team role, the owner first', async () => {
+			const shown = await same(w.e, 'Foretold team', []);
+			expect(shown[0]).toMatchObject({ accountId: w.A.owner, isOwner: true });
+			expect(shown.find((p) => p.you)).toMatchObject({ via: ['Team role: Editor'] });
+			// Everyone in the team, including people other tests let in.
+			expect(shown.length).toBeGreaterThanOrEqual(4);
+		});
+
+		it('in one department, with a share: its members, the person shared with, the owner', async () => {
+			const viewer = await w.A.roleId('Viewer');
+			const shown = await same(w.e, 'Foretold HR', [w.hr], [{ accountId: w.x, roleId: viewer }]);
+			expect(shown.map((p) => p.via)).toContainEqual(['Shared: Viewer']);
+		});
+
+		it('in two departments: a member of both is listed once, through each', async () => {
+			const shown = await same(w.e, 'Foretold two', [w.hr, w.sales]);
+			expect(shown.find((p) => p.you)!.via).toEqual(['HR: Editor', 'Sales: Editor']);
+		});
+
+		it('made by the team owner, who sees emails, with a share as editor', async () => {
+			const editor = await w.A.roleId('Editor');
+			const shown = await same(
+				w.A.owner,
+				'Foretold by the owner',
+				[w.sales],
+				[{ accountId: w.v, roleId: editor }]
+			);
+			expect(shown.every((p) => p.name.endsWith('@example.com'))).toBe(true);
+		});
 	});
 });

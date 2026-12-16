@@ -167,7 +167,7 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 		refused(await createDocument(db(), 'nope', ok, T0), NOT_FOUND);
 		refused(
 			await createDocument(db(), w.v, ok, T0),
-			'You cannot make a document for the whole team.'
+			'Pick at least one department: your role cannot open a document to the whole team.'
 		);
 		// Not in the department, in a department whose role cannot edit, another team's, not an id.
 		for (const departmentId of [w.ops, w.sales, '00000000-0000-4000-8000-00000000dead', 'nope'])

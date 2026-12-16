@@ -74,7 +74,7 @@ deadlines close, and any line can say why it says that.
 
 **Epics.** [[Accounts And Document Access]] · [[Departments And Document Sharing]] ·
 [[SOP Editor With Drafts]] · [[Downloads And Obsidian Vaults]] · [[Approval Rounds]] ·
-[[Decision Record Beside The Document]]
+[[Decision Record Beside The Document]] · [[Document Activity Panel]]
 
 > [!note] Grown on 2026-12-15
 > The owner added to this phase, the same day:
@@ -92,8 +92,12 @@ deadlines close, and any line can say why it says that.
 >   [[ADR-0016 Choosing Who Sees A New Document]].
 > - importing files, and new documents that save themselves as drafts (2026-12-16): 3 more tasks in
 >   SOP Editor With Drafts, 10 points. See [[ADR-0017 Importing Files Into New Drafts]].
+> - a panel beside each document with Pending, Conflicts and History shown old against new, owner
+>   edits, same-step clashes, and an approval gate the team owner switches on (2026-12-16): 9 tasks
+>   in the new epic [[Document Activity Panel]] and 2 more in Approval Rounds, 33 points. See
+>   [[ADR-0018 Activity Panel Approval Gate And Owner Edits]].
 >
-> Phase 1 went from 73 points to 172. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 205. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**
@@ -112,7 +116,8 @@ and clicking step 2 shows why."
 > - The editor grows into a word processor. Early sign: anyone asks for a rich text library.
 > - Time bugs around deadlines and time zones. Early sign: a test that passes only at some hours.
 
-**Non-goals.** The mediator, agents, owners and gating, email.
+**Non-goals.** The mediator, agents, owners of single documents and their gating (Phase 4), email. The
+team owner's gate and owner edits are in, since 2026-12-16.
 
 ---
 

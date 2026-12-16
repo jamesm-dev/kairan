@@ -2,13 +2,21 @@
  * Who may do what with a document (ADR-0013 rules 4, 5, 8, 11). The ONLY place that decides: routes (and
  * later agent tools) ask it; nothing else reads document_department, document_share or role_permission to
  * decide access. Membership is looked up at call time, so a role change, a department change or a removal
- * applies at the person's next request (rule 12). One internal combine() serves permissionsOn and the reach
- * list: no second copy of the rules.
+ * applies at the person's next request (rule 12). One combine() (lib/access/reach.ts) adds grants up for permissionsOn, the reach
+ * list and the new-document preview: no second copy of the rules.
  */
 import { and, asc, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import { render, type SafeHtml } from '#lib/documents/markdown/index.ts';
-import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
+import {
+	combine,
+	inOrder,
+	natural,
+	type Grant,
+	type ReachPerson,
+	type Source
+} from '#lib/access/reach.ts';
+import type { Permission } from '#lib/permissions.ts';
 import {
 	department,
 	departmentMember,
@@ -34,18 +42,6 @@ import {
 const isId = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-
-type Source = 'team' | 'department' | 'share' | 'owner';
-type Grant = {
-	documentId: string;
-	accountId: string;
-	createdAt: Date;
-	source: Source;
-	/** The department's name for a department grant. */
-	via: string | null;
-	roleName: string | null;
-	permission: string;
-};
 
 /**
  * Every grant there is, one row for each permission each source gives, in ONE query. Every join pins the
@@ -169,48 +165,6 @@ function grantRows(db: Db, only: { accountId?: string; documentId?: string }): P
 	return unionAll(team, inDepartment, shared, owning);
 }
 
-type Combined = { permissions: Set<Permission>; via: string[]; createdAt: Date };
-
-/** The ONE place the grants add up (rule 8). Keys are `documentId|accountId`. */
-function combine(rows: Grant[]): Map<string, Combined & { documentId: string; accountId: string }> {
-	const order: Record<Source, number> = { team: 0, department: 1, share: 2, owner: 3 };
-	const found = new Map<string, Combined & { documentId: string; accountId: string }>();
-	const wording = new Map<string, { rank: number; text: string }[]>();
-	for (const row of rows) {
-		const key = `${row.documentId}|${row.accountId}`;
-		let one = found.get(key);
-		if (!one) {
-			one = {
-				documentId: row.documentId,
-				accountId: row.accountId,
-				createdAt: row.createdAt,
-				permissions: new Set(),
-				via: []
-			};
-			found.set(key, one);
-			wording.set(key, []);
-		}
-		if ((PERMISSIONS as readonly string[]).includes(row.permission))
-			one.permissions.add(row.permission as Permission);
-		const text =
-			row.source === 'team'
-				? `Team role: ${row.roleName}`
-				: row.source === 'department'
-					? `${row.via}: ${row.roleName}`
-					: row.source === 'share'
-						? `Shared: ${row.roleName}`
-						: 'Team owner';
-		const list = wording.get(key)!;
-		if (!list.some((w) => w.text === text)) list.push({ rank: order[row.source], text });
-	}
-	for (const [key, one] of found)
-		one.via = wording
-			.get(key)!
-			.sort((a, b) => a.rank - b.rank || a.text.localeCompare(b.text))
-			.map((w) => w.text);
-	return found;
-}
-
 /**
  * The UNION (rule 8) of:
  *  - the person's team role — only when the document is in no department (rule 5);
@@ -260,17 +214,7 @@ export async function readableDocumentIds(db: Db, accountId: string): Promise<st
 		.map((c) => c.documentId);
 }
 
-export type ReachPerson = {
-	accountId: string;
-	/** The member's email when the viewer is the team owner; their label ("Member 3") for everyone else. */
-	name: string;
-	you: boolean;
-	isOwner: boolean;
-	/** What they can do here, in PERMISSIONS order. Never empty: only people who can read are listed. */
-	permissions: Permission[];
-	/** Each source in words: 'Team role: Viewer' | 'HR: Editor' | 'Shared: Viewer' | 'Team owner'. */
-	via: string[];
-};
+export type { ReachPerson };
 
 export type DocumentReach = {
 	/** 'team' = in no department, open to the whole team by team role. */
@@ -301,8 +245,6 @@ export type DocumentPage = {
 	reach: DocumentReach;
 };
 
-const inOrder = (permissions: Set<Permission>) => PERMISSIONS.filter((p) => permissions.has(p));
-const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
 const BUILT_IN_ORDER = ['Viewer', 'Editor', 'Approver'];
 
 /** Who reaches a document and how; the owner also gets the forms. Only called once the viewer can read it. */

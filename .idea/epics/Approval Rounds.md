@@ -1,7 +1,7 @@
 ---
 title: Approval Rounds
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [epic, agreeing]
 status: planned
 theme: Agreeing On Changes
@@ -24,10 +24,12 @@ Submitted changes go out together with a deadline, people agree or object, and t
 - [ ] More than half objecting sends the change back to its author; exactly half does not (2 pts) ^tsk-d9fe79
 - [ ] Objections and their reasons show beside an approved change (2 pts) ^tsk-a9f569
 - [ ] A round closes on time with nobody on the site, and closing it twice changes nothing, proven by a test with a controlled clock (5 pts) ^tsk-8f9b55
+- [ ] The team owner switches the approval gate on for a department or for the whole team's open documents; it is off by default, off means a submitted change is official at once, a document in several departments is gated if any of them is, and each switch is recorded (3 pts) ^tsk-cb387d
+- [ ] A change revised after people answered asks them again, and the reason given for the revision shows with it (2 pts) ^tsk-870788
 
 ## Approach
 
-The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]] and [[ADR-0007 Deadlines Close On Schedule And On Read]].
+Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]] and [[ADR-0007 Deadlines Close On Schedule And On Read]].
 
 ## Dependencies
 
@@ -40,4 +42,5 @@ The rules are pure functions over a clock, the involved people and their answers
 
 - Theme: [[Agreeing On Changes]]
 - From: [[Batched Approval With Deadlines]] · [[Silence Counts As Yes]] · [[Majority Objection Sends It Back]]
+- Shown in: [[Document Activity Panel]] (Pending and Conflicts)
 - Phase: 1, in [[ROADMAP]]

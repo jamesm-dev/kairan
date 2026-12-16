@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { PERMISSION_VERBS } from '#lib/permissions.ts';
 	import type { DocumentReach } from '#lib/server/access/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import ReachBadges from '#lib/ui/ReachBadges.svelte';
+	import { reachBadges } from '#lib/ui/reach-badges.ts';
+	import ReachPeople from '#lib/ui/ReachPeople.svelte';
 	import {
 		buttonSm,
 		chip,
@@ -51,58 +53,9 @@
 		if (reach.shares.length > 0) parts.push(plural(reach.shares.length, 'person', 'people'));
 		return list(parts);
 	});
-	const verbs = (permissions: (keyof typeof PERMISSION_VERBS)[]) =>
-		'Can ' + permissions.map((p) => PERMISSION_VERBS[p].toLocaleLowerCase('en')).join(', ');
-
-	// The bar shows the departments (or the whole team), then the people: seven badges at most (three on
-	// a phone, where the bar is narrow), then one more circle counting the rest.
-	const MOST = 7;
-	const MOST_ON_PHONE = 3;
-	type Badge = {
-		key: string;
-		name: string;
-		kind: 'person' | 'department' | 'team';
-		lines: string[];
-	};
-	const groups: Badge[] = $derived(
-		reach.scope === 'team'
-			? [
-					{
-						key: 'team',
-						name: 'Whole team',
-						kind: 'team',
-						lines: ['Each person by their team role']
-					}
-				]
-			: reach.departments.map((d) => ({
-					key: d.id,
-					name: d.name,
-					kind: 'department',
-					lines: [`Department · ${d.roleName}`]
-				}))
+	const everyone = $derived(
+		reachBadges(reach.scope === 'team' ? 'team' : reach.departments, reach.people)
 	);
-	const everyone: Badge[] = $derived([
-		...groups,
-		...reach.people.map((p): Badge => ({
-			key: p.accountId,
-			name: p.you ? `${p.name} (you)` : p.name,
-			kind: 'person',
-			lines: [p.via.join(', ')]
-		}))
-	]);
-	const shown = $derived(everyone.slice(0, MOST));
-	// The rest, by name, on the count's card: a few names, then how many more.
-	const restOf = (rest: Badge[], key: string): Badge => ({
-		key,
-		name: `${rest.length} more`,
-		kind: 'person',
-		lines: [
-			...rest.slice(0, 5).map((b) => b.name),
-			...(rest.length > 5 ? [`and ${rest.length - 5} more`] : [])
-		]
-	});
-	const rest = $derived(everyone.slice(MOST));
-	const restOnPhone = $derived(everyone.slice(MOST_ON_PHONE));
 
 	const manage = $derived(reach.manage);
 	// After a warning the same ticks come back, so the person still sees what they chose.
@@ -139,42 +92,8 @@
 	{/if}
 {/snippet}
 
-{#snippet badge(item: Badge, count?: number, only = '')}
-	<span class="group relative {only}">
-		{#if count}
-			<span
-				class="inline-flex size-8 items-center justify-center rounded-full bg-soft text-xs font-semibold text-mute ring-2 ring-paper"
-			>
-				+{count}
-			</span>
-		{:else}
-			<Avatar name={item.name} kind={item.kind} stacked />
-		{/if}
-		<!-- A card on hover. Decoration: the drawer says the same in words. -->
-		<span
-			aria-hidden="true"
-			class="pointer-events-none absolute top-full right-0 z-40 mt-2 w-max max-w-64 translate-y-1 rounded-lg bg-ink px-3.5 py-2.5 text-left text-xs leading-relaxed text-paper opacity-0 shadow-pop transition duration-150 group-hover:translate-y-0 group-hover:opacity-100"
-		>
-			<span class="block font-semibold">{item.name}</span>
-			{#each item.lines as line, i (i)}<span class="block opacity-75">{line}</span>{/each}
-		</span>
-	</span>
-{/snippet}
-
 <div class="flex items-center gap-2.5">
-	<span class="flex items-center [&>*+*]:-ml-1.5">
-		{#each shown as item, i (item.key)}{@render badge(
-				item,
-				0,
-				i < MOST_ON_PHONE ? '' : 'max-sm:hidden'
-			)}{/each}
-		{#if restOnPhone.length > 0}
-			{@render badge(restOf(restOnPhone, 'rest-phone'), restOnPhone.length, 'sm:hidden')}
-		{/if}
-		{#if rest.length > 0}
-			{@render badge(restOf(rest, 'rest'), rest.length, 'max-sm:hidden')}
-		{/if}
-	</span>
+	<ReachBadges {everyone} />
 	<button
 		type="button"
 		popovertarget={DRAWER}
@@ -275,23 +194,7 @@
 			</ul>
 		{/if}
 
-		<h3 class={sectionTitle}>People · {reach.people.length}</h3>
-		<ul role="list" aria-label="People who can see this" class="space-y-1 px-4">
-			{#each reach.people as person (person.accountId)}
-				<li class="flex items-center gap-3.5 rounded-lg px-2 py-2.5">
-					<Avatar name={person.name} />
-					<span class="min-w-0 flex-1">
-						<span class="block truncate text-sm font-medium">
-							{person.name}{#if person.you}&nbsp;<span class="font-normal text-mute">
-									(you)
-								</span>{/if}
-						</span>
-						<span class="block truncate text-xs text-mute">via {person.via.join(', ')}</span>
-					</span>
-					<span class="flex-none text-xs text-mute">{verbs(person.permissions)}</span>
-				</li>
-			{/each}
-		</ul>
+		<ReachPeople people={reach.people} />
 	</div>
 </div>
 

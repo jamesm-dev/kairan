@@ -26,6 +26,8 @@ describe('TSK-F8D735 the demo documents are Markdown', () => {
 		const owner = await idOf(DEMO_ACCOUNT.email);
 		const listed = await listDocumentsFor(opened.db, owner);
 		expect(listed.map((d) => [d.id, d.title, d.steps])).toEqual([
+			// Written three weeks back, so first; five people changed it since (history.test.ts).
+			[doc(107), 'New starter checklist', 16],
 			[doc(101), 'Holiday requests', 3],
 			[doc(102), 'Price list', 3],
 			[doc(103), 'Expense claims', 3],

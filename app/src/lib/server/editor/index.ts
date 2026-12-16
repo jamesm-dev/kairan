@@ -31,6 +31,7 @@ import {
 	type BlockKind,
 	type Change
 } from '#lib/documents/markdown/index.ts';
+import { natural } from '#lib/access/reach.ts';
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
 import { checkEmail } from '#lib/server/accounts/index.ts';
 import { linkTargets, permissionsOn } from '#lib/server/access/index.ts';
@@ -46,6 +47,7 @@ import {
 	invite,
 	membership,
 	newDraft,
+	organization,
 	role,
 	rolePermission,
 	section
@@ -73,12 +75,22 @@ export type CreatePlaces = {
 	 * Where they may place it, by name, with what each department's role allows: the departments they
 	 * are in whose role holds doc:edit; the team owner, every department.
 	 */
-	departments: { id: string; name: string; permissions: Permission[] }[];
+	departments: { id: string; name: string; roleName: string; permissions: Permission[] }[];
 	/**
-	 * Active members other than themselves, to share with: named by email for the team owner and by
-	 * label for everyone else. `departmentIds` holds only departments listed above.
+	 * The team's active members, themselves too (`you`), in label order, as the document's "Who can
+	 * see this" list orders them: named by email for the team owner and by label for everyone else.
+	 * They share with the others. `departmentIds` holds only departments listed above. `teamRole`,
+	 * what an open-to-the-team document gives them, only when `team` is true and the role reads:
+	 * what any reader of such a document already sees in its list.
 	 */
-	people: { accountId: string; name: string; departmentIds: string[] }[];
+	people: {
+		accountId: string;
+		name: string;
+		you: boolean;
+		isOwner: boolean;
+		teamRole: { name: string; permissions: Permission[] } | null;
+		departmentIds: string[];
+	}[];
 	/** Viewer, then Editor. */
 	roles: ShareRole[];
 	/** Only the team owner invites people from outside the team. */
@@ -245,8 +257,14 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 		.from(departmentMember)
 		.where(eq(departmentMember.accountId, actorId));
 	const all = await db
-		.select({ id: department.id, name: department.name, roleId: department.roleId })
+		.select({
+			id: department.id,
+			name: department.name,
+			roleId: department.roleId,
+			roleName: role.name
+		})
 		.from(department)
+		.innerJoin(role, and(eq(role.id, department.roleId), eq(role.organizationId, orgId)))
 		.where(eq(department.organizationId, orgId))
 		.orderBy(asc(department.name), asc(department.id));
 	// The team owner places documents anywhere (ADR-0013 rule 11); everyone else in their own
@@ -257,7 +275,12 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 				member.isOwner ||
 				(mine.some((m) => m.departmentId === d.id) && permissionsOf(d.roleId).includes('doc:edit'))
 		)
-		.map((d) => ({ id: d.id, name: d.name, permissions: permissionsOf(d.roleId) }));
+		.map((d) => ({
+			id: d.id,
+			name: d.name,
+			roleName: d.roleName,
+			permissions: permissionsOf(d.roleId)
+		}));
 	if (!team && departments.length === 0) return none;
 
 	const roles = (
@@ -270,12 +293,29 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 		.sort((a, b) => SHAREABLE_ROLES.indexOf(a.name) - SHAREABLE_ROLES.indexOf(b.name))
 		.map((r) => ({ ...r, permissions: permissionsOf(r.id) }));
 
-	const members = await db
-		.select({ accountId: membership.accountId, label: membership.label, email: account.email })
-		.from(membership)
-		.innerJoin(account, eq(account.id, membership.accountId))
-		.where(and(eq(membership.organizationId, orgId), isNull(membership.removedAt)))
-		.orderBy(asc(membership.joinedAt), asc(membership.label));
+	const [owning] = await db
+		.select({ ownerId: organization.ownerAccountId })
+		.from(organization)
+		.where(eq(organization.id, orgId));
+	// Team roles by name, only when the document may be open to the whole team.
+	const teamRoles = team
+		? await db
+				.select({ id: role.id, name: role.name })
+				.from(role)
+				.where(eq(role.organizationId, orgId))
+		: [];
+	const members = (
+		await db
+			.select({
+				accountId: membership.accountId,
+				label: membership.label,
+				email: account.email,
+				roleId: membership.roleId
+			})
+			.from(membership)
+			.innerJoin(account, eq(account.id, membership.accountId))
+			.where(and(eq(membership.organizationId, orgId), isNull(membership.removedAt)))
+	).sort((a, b) => natural(a.label, b.label));
 	const placeIds = departments.map((d) => d.id);
 	const memberships = placeIds.length
 		? await db
@@ -286,17 +326,26 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 				.from(departmentMember)
 				.where(inArray(departmentMember.departmentId, placeIds))
 		: [];
-	const people = members
-		.filter((m) => m.accountId !== actorId)
-		.map((m) => ({
+	const people = members.map((m) => {
+		const isOwner = m.accountId === owning?.ownerId;
+		const teamRole = teamRoles.find((r) => r.id === m.roleId);
+		const allows = teamRole ? permissionsOf(teamRole.id) : [];
+		return {
 			accountId: m.accountId,
 			// As on every page: the team owner sees emails, everyone else labels.
 			name: member.isOwner ? m.email : m.label,
+			you: m.accountId === actorId,
+			isOwner,
+			teamRole:
+				teamRole && allows.includes('doc:read')
+					? { name: teamRole.name, permissions: allows }
+					: null,
 			// Only the departments this person could choose: nothing about the rest of the team.
 			departmentIds: memberships
 				.filter((d) => d.accountId === m.accountId)
 				.map((d) => d.departmentId)
-		}));
+		};
+	});
 	return { team, departments, people, roles, isOwner: member.isOwner };
 }
 
@@ -304,7 +353,7 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
  * A new document in the actor's team (ADR-0016), with who sees it:
  * - `departmentIds` empty → the whole team (needs CreatePlaces.team); else each one of
  *   CreatePlaces.departments, and it is placed in all of them.
- * - `shares`: people of CreatePlaces.people outside those departments, each with a role of
+ * - `shares`: people of CreatePlaces.people (themselves excepted) outside those departments, each with a role of
  *   CreatePlaces.roles. Only when it is in departments. A creator who is not the team owner gives no
  *   role holding a permission that none of the chosen departments gives them.
  * - `invites` (team owner only): emails from outside the team, each with one of those roles. Each
@@ -330,7 +379,10 @@ export async function createDocument(
 	const chosen = idList(input?.departmentIds);
 	if (chosen === null) return problem(NOT_FOUND);
 	if (chosen.length === 0) {
-		if (!places.team) return problem('You cannot make a document for the whole team.');
+		if (!places.team)
+			return problem(
+				'Pick at least one department: your role cannot open a document to the whole team.'
+			);
 	}
 	const placed: CreatePlaces['departments'] = [];
 	for (const id of chosen) {
@@ -350,7 +402,7 @@ export async function createDocument(
 	if (shareInput.length > 0 && placed.length === 0) return problem(OPEN_TO_TEAM);
 	const shares: { person: CreatePlaces['people'][number]; role: ShareRole }[] = [];
 	for (const raw of shareInput) {
-		const person = places.people.find((p) => p.accountId === raw?.accountId);
+		const person = places.people.find((p) => p.accountId === raw?.accountId && !p.you);
 		const given = places.roles.find((r) => r.id === raw?.roleId);
 		if (!person || !given) return problem(NOT_FOUND);
 		if (shares.some((s) => s.person.accountId === person.accountId))

@@ -29,6 +29,7 @@ const EXAMPLE = { id: '00000000-0000-4000-8000-000000000001', title: 'New hire o
 /** Titles each person sees on the lists. Board meeting notes is left out: one test changes who sees it. */
 const LISTS: Record<Person, string[]> = {
 	owner: [
+		'New starter checklist',
 		'Holiday requests',
 		'Price list',
 		'Expense claims',
@@ -36,8 +37,15 @@ const LISTS: Record<Person, string[]> = {
 		'Discount approvals'
 	],
 	viewer: ['Price list', 'Expense claims', 'Office opening hours', 'Discount approvals'],
-	editor: ['Holiday requests', 'Expense claims', 'Office opening hours', 'Discount approvals'],
+	editor: [
+		'New starter checklist',
+		'Holiday requests',
+		'Expense claims',
+		'Office opening hours',
+		'Discount approvals'
+	],
 	approver: [
+		'New starter checklist',
 		'Holiday requests',
 		'Price list',
 		'Expense claims',
@@ -384,7 +392,7 @@ test.describe('TSK-8A66A7 who can see a document, on the document', () => {
 		await summary.click();
 		await expect(
 			page.getByRole('list', { name: 'People who can see this' }).getByRole('listitem')
-		).toHaveCount(4);
+		).toHaveCount(7);
 	});
 });
 
