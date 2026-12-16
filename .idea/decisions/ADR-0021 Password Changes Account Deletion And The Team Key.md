@@ -74,5 +74,6 @@ Where the secret that locks a team's key lives:
 
 ## Related
 
+- Rule 5 amended by: [[ADR-0022 A Team AI Key From Six Companies]] (the key may be from Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek, the company bound into the lock)
 - Builds on: [[ADR-0003 Password Sign-In And Invite Links]] · [[ADR-0005 One Event Log With Current-State Tables]] · [[ADR-0013 Roles Are Sets Of Permissions]]
 - Epics: [[Accounts And Document Access]] · [[Own AI Key Per Workspace]]

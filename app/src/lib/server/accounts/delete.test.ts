@@ -212,7 +212,9 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		if (!open.ok) throw new Error(open.problem);
 		const lock = lockFrom('a test secret that is long enough to lock with');
 		const key = ['sk', 'ant', 'api03', 'x'.repeat(44)].join('-');
-		expect(await setTeamKey(db(), t.owner.id, { key }, lock, T0)).toEqual({ ok: true });
+		expect(await setTeamKey(db(), t.owner.id, { provider: 'anthropic', key }, lock, T0)).toEqual({
+			ok: true
+		});
 		const before = (await events(t.organizationId)).length;
 		expect(
 			await deleteAccount(db(), t.owner.id, { password: PASSWORD }, later(1000), 'c-o')
@@ -225,7 +227,8 @@ describe('TSK-0055CE deleting one’s own account', () => {
 			'invite.withdrawn',
 			'key.removed'
 		]);
-		// The key they paid for goes with them: nobody is left to answer for it.
+		// The key they paid for goes with them: nobody is left to answer for it. The record says whose.
+		expect(log.at(-1)).toMatchObject({ before: 'anthropic', after: null });
 		expect(await db().$count(teamKey, eq(teamKey.organizationId, t.organizationId))).toBe(0);
 		expect(
 			await db().$count(
@@ -300,7 +303,7 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		const before = (await events(t.organizationId)).length;
 		await Promise.all([
 			deleteAccount(db(), t.owner.id, { password: PASSWORD }, later(1000), 'c-k'),
-			setTeamKey(db(), t.owner.id, { key }, lock, later(1000))
+			setTeamKey(db(), t.owner.id, { provider: 'anthropic', key }, lock, later(1000))
 		]);
 		expect(await db().$count(teamKey, eq(teamKey.organizationId, t.organizationId))).toBe(0);
 		// Whichever came first, the record never has a key added after the owner left.

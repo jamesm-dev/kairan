@@ -109,6 +109,7 @@ None. Everything in the spec's v1 list is committed.
 - [[ADR-0019 How Rounds Go Out And Close]]
 - [[ADR-0020 Settling Same-Step Clashes]]
 - [[ADR-0021 Password Changes Account Deletion And The Team Key]]
+- [[ADR-0022 A Team AI Key From Six Companies]]
 
 ## Sessions
 

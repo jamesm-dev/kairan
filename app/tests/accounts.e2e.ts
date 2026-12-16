@@ -366,47 +366,69 @@ test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', 
 	const signInByPost = async (request: APIRequestContext) =>
 		expect(await postSignin(request, 'password', person)).toBe(303);
 
-	test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude key, shown by its last four', async ({
+	test('TSK-78D964 a team owner saves, replaces and removes the team’s AI key, shown by its company and last four', async ({
 		page
 	}) => {
 		// Made up, and built in parts so that no line looks like a real key.
-		const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
+		const claudeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
+		const openAiKey = (end: string) => ['sk', 'proj', `${'y'.repeat(40)}${end}`].join('-');
 		await signInByPost(page.request);
 		await page.goto('/account');
 		await page.waitForLoadState('networkidle');
-		// A row like the others: its buttons open a sheet with the one field.
-		const section = page.getByRole('region', { name: 'Your team’s Claude key' });
+		// A row like the others: its buttons open a sheet with the companies and the one field.
+		const section = page.getByRole('region', { name: 'Your team’s AI key' });
+		await expect(section).toContainText('Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek');
 		await expect(section).toContainText('Nothing uses it yet.');
 		await expect(section.getByText('No key saved')).toBeVisible();
 		const sheet = page.locator('#team-key');
-		const save = async (key: string, opener: string, title: string) => {
+		const company = (name: RegExp) => sheet.getByRole('radio', { name });
+		const save = async (key: string, opener: string, title: string, from?: RegExp) => {
 			const open = page.getByRole('dialog', { name: title });
 			if (!(await open.isVisible())) await section.getByRole('button', { name: opener }).click();
-			await open.getByLabel('Claude API key').fill(key);
+			if (from) await company(from).check();
+			await open.getByLabel('API key').fill(key);
 			await open.getByRole('button', { name: 'Save key' }).click();
 			return open;
 		};
 
-		const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s Claude key');
-		// A refusal keeps the sheet open, with the answer in it.
-		await expect(adding.getByRole('alert')).toContainText('does not look like a Claude API key');
-		await save(fakeKey('AbC1'), 'Add key', 'Add your team’s Claude key');
+		const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s AI key');
+		// A refusal keeps the sheet open, with the answer in it. Anthropic is chosen to begin with.
+		await expect(adding.getByRole('alert')).toContainText('does not look like an Anthropic key');
+		await expect(company(/^Anthropic \(Claude\)/)).toBeChecked();
+		await expect(sheet.getByRole('radio')).toHaveCount(6);
+		await save(claudeKey('AbC1'), 'Add key', 'Add your team’s AI key');
 		await expect(sheet).toBeHidden();
 		await expect(section.getByRole('status')).toHaveText('Key saved.');
-		await expect(section.getByText('A key ending in AbC1')).toBeVisible();
+		await expect(section.getByText('An Anthropic key ending in AbC1')).toBeVisible();
+		await expect(section).toContainText('only once a model from Anthropic passes its clash test');
 		await expect(page.locator('#key')).toHaveValue('');
 
-		await save(fakeKey('dEf2'), 'Replace key', 'Replace your team’s Claude key');
+		// Another company's key under the wrong name is caught, and the sheet stays on the company chosen.
+		const replacing = await save(
+			claudeKey('wXy3'),
+			'Replace key',
+			'Replace your team’s AI key',
+			/^OpenAI/
+		);
+		await expect(replacing.getByRole('alert')).toHaveText(
+			'That looks like an Anthropic key. Choose Anthropic (Claude), or paste your OpenAI key.'
+		);
+		await expect(company(/^OpenAI/)).toBeChecked();
+		await save(openAiKey('dEf2'), 'Replace key', 'Replace your team’s AI key');
 		await expect(sheet).toBeHidden();
-		await expect(section.getByText('A key ending in dEf2')).toBeVisible();
-		// The page holds the last four only, never the key.
+		await expect(section.getByText('An OpenAI key ending in dEf2')).toBeVisible();
+		// The page holds the company and the last four only, never the key.
 		await page.reload();
-		await expect(section.getByText('A key ending in dEf2')).toBeVisible();
-		expect(await page.content()).not.toContain(fakeKey('dEf2'));
+		await expect(section.getByText('An OpenAI key ending in dEf2')).toBeVisible();
+		// The closed sheet waits on the saved key's company.
+		await expect(sheet.locator('input[name="provider"][value="openai"]')).toBeChecked();
+		const html = await page.content();
+		for (const key of [openAiKey('dEf2'), claudeKey('AbC1'), claudeKey('wXy3')])
+			expect(html).not.toContain(key);
 
 		await section.getByRole('button', { name: 'Remove key' }).click();
 		await expect(section.getByRole('status')).toHaveText('Key removed.');
-		await expect(section.getByText(/A key ending in/)).toHaveCount(0);
+		await expect(section.getByText(/key ending in/)).toHaveCount(0);
 		await expect(section.getByRole('button', { name: 'Add key' })).toBeVisible();
 	});
 
@@ -517,14 +539,14 @@ test('TSK-0055CE TSK-78D964 an owner with others in the team must wait, and only
 	const danger = page.getByRole('region', { name: 'Danger zone' });
 	await expect(danger).toContainText('others are in it. Remove them on the Team page first');
 	await expect(danger.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
-	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Your team’s AI key' })).toBeVisible();
 
 	await page.context().clearCookies();
 	const viewer = { email: 'viewer@kairan.test', password: DEMO.password };
 	expect(await postSignin(page.request, 'password', viewer)).toBe(303);
 	await page.goto('/account');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
-	await expect(page.getByRole('region', { name: 'Your team’s Claude key' })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Your team’s AI key' })).toHaveCount(0);
 	// A member may go: the button is there. This test does not press it.
 	await expect(
 		page

@@ -31,6 +31,10 @@ Encryption as Payday does it: AES-256-GCM from `node:crypto` under a server secr
 > removes the team's Claude key on the Account page, Kairan's team owner standing for "an Admin". Nothing
 > uses the key until the mediator exists; the other three criteria stay in Phase 5. See
 > [[ADR-0021 Password Changes Account Deletion And The Team Key]].
+>
+> The same day the owner widened it: the key may be from Anthropic, OpenAI, Google, Mistral, xAI or
+> DeepSeek, chosen by the owner, and goes only to that company's own address. Each still waits for its
+> adapter and a passing score here. See [[ADR-0022 A Team AI Key From Six Companies]].
 
 ## Dependencies
 

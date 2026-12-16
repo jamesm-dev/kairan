@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { keyName, PROVIDERS, providerOf } from '#lib/ai-providers.ts';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import Day from '#lib/ui/Day.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
@@ -25,6 +26,10 @@
 	 */
 	let { data, form }: PageProps = $props();
 	const CODES = 10;
+	/** "Anthropic, OpenAI, … or DeepSeek". */
+	const COMPANIES = `${PROVIDERS.slice(0, -1)
+		.map((p) => p.name)
+		.join(', ')} or ${PROVIDERS.at(-1)?.name}`;
 	const PASSWORD_SHEET = 'change-password';
 	const DELETE_SHEET = 'delete-account';
 	const KEY_SHEET = 'team-key';
@@ -38,6 +43,11 @@
 	const passwordSaved = $derived(form?.where === 'password' && form.saved === true);
 	const keySaved = $derived(form?.where === 'key' && form.saved === true);
 	const keyProblem = $derived(form?.where === 'key' ? form.problem : undefined);
+	/** Whose the saved key is, and which company the sheet opens on: the one just refused, or the saved one. */
+	const keyFrom = $derived(providerOf(data.key?.status?.provider));
+	const keyChoice = $derived(
+		(form?.where === 'key' ? form.chosen : undefined) ?? keyFrom?.id ?? 'anthropic'
+	);
 	const keyRemoved = $derived(form?.where === 'removeKey' && form.removed === true);
 	const removeProblem = $derived(form?.where === 'removeKey' ? form.problem : undefined);
 	const deleteProblems = $derived(form?.where === 'delete' ? form.problems : {});
@@ -48,6 +58,16 @@
 	});
 	$effect(() => {
 		if (keySaved && keySheet?.matches(':popover-open')) keySheet.hidePopover();
+	});
+	// A refused key: back to its field, whose answer is right under it. Browsers leave the sheet scrolled
+	// differently after an answer, and the answer must not be out of sight. Every answer is a new `form`;
+	// the field takes focus only once its fieldset is no longer disabled for the request.
+	$effect(() => {
+		if (form?.where !== 'key' || !form.problem || keySave.pending) return;
+		if (!keySheet?.matches(':popover-open')) return;
+		const field = keySheet.querySelector<HTMLInputElement>('#key');
+		field?.focus();
+		keySheet.querySelector('#key-error')?.scrollIntoView({ block: 'nearest' });
 	});
 </script>
 
@@ -105,17 +125,21 @@
 
 	{#if data.key}
 		<section class="space-y-3" aria-labelledby="key-heading">
-			<h2 id="key-heading" class={panelTitle}>Your team’s Claude key</h2>
-			{#if data.key.status}
-				<TileRow icon="key" title="A key ending in {data.key.status.lastFour}" action={keyActions}>
-					Saved on <Day at={data.key.status.setAt} />. Kairan will check changes for clashes with
-					it; nothing uses it yet.
+			<h2 id="key-heading" class={panelTitle}>Your team’s AI key</h2>
+			{#if data.key.status && keyFrom}
+				<TileRow
+					icon="key"
+					title="{keyName(keyFrom)} ending in {data.key.status.lastFour}"
+					action={keyActions}
+				>
+					Saved on <Day at={data.key.status.setAt} />. Kairan will use it only once a model from
+					{keyFrom.name} passes its clash test; nothing uses it yet.
 				</TileRow>
 			{:else}
 				<TileRow icon="key" title="No key saved" action={data.key.ready ? keyActions : undefined}>
 					{#if data.key.ready}
-						Kairan will check changes for clashes with your team’s own Claude key, paid by your
-						team. Nothing uses it yet.
+						Your team can bring its own key from {COMPANIES}, paid by your team. Kairan will use it
+						only once a model from that company passes its clash test. Nothing uses it yet.
 					{:else}
 						Saving a key is not switched on for this site yet.
 					{/if}
@@ -190,57 +214,56 @@
 		novalidate
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<fieldset
-			disabled={busy.pending}
-			class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
-		>
-			{#if problems.form}
-				<p role="alert" class={problemBox}>{problems.form}</p>
-			{/if}
-			<div>
-				<label for="current">Current password</label>
-				<input
-					class={input}
-					id="current"
-					name="current"
-					type="password"
-					autocomplete="current-password"
-					aria-invalid={problems.current ? 'true' : undefined}
-					aria-describedby={problems.current ? 'current-error' : undefined}
-				/>
-				{@render error('current')}
-			</div>
-			<div>
-				<label for="password">New password</label>
-				<input
-					class={input}
-					id="password"
-					name="password"
-					type="password"
-					autocomplete="new-password"
-					aria-invalid={problems.password ? 'true' : undefined}
-					aria-describedby={problems.password ? 'password-error' : 'password-hint'}
-				/>
-				{#if problems.password}
-					{@render error('password')}
-				{:else}
-					<p id="password-hint" class="mt-1 text-sm text-mute">At least 12 characters.</p>
+		<div class="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+			<fieldset disabled={busy.pending} class="min-w-0 space-y-4">
+				{#if problems.form}
+					<p role="alert" class={problemBox}>{problems.form}</p>
 				{/if}
-			</div>
-			<div>
-				<label for="confirm">Retype new password</label>
-				<input
-					class={input}
-					id="confirm"
-					name="confirm"
-					type="password"
-					autocomplete="new-password"
-					aria-invalid={problems.confirm ? 'true' : undefined}
-					aria-describedby={problems.confirm ? 'confirm-error' : undefined}
-				/>
-				{@render error('confirm')}
-			</div>
-		</fieldset>
+				<div>
+					<label for="current">Current password</label>
+					<input
+						class={input}
+						id="current"
+						name="current"
+						type="password"
+						autocomplete="current-password"
+						aria-invalid={problems.current ? 'true' : undefined}
+						aria-describedby={problems.current ? 'current-error' : undefined}
+					/>
+					{@render error('current')}
+				</div>
+				<div>
+					<label for="password">New password</label>
+					<input
+						class={input}
+						id="password"
+						name="password"
+						type="password"
+						autocomplete="new-password"
+						aria-invalid={problems.password ? 'true' : undefined}
+						aria-describedby={problems.password ? 'password-error' : 'password-hint'}
+					/>
+					{#if problems.password}
+						{@render error('password')}
+					{:else}
+						<p id="password-hint" class="mt-1 text-sm text-mute">At least 12 characters.</p>
+					{/if}
+				</div>
+				<div>
+					<label for="confirm">Retype new password</label>
+					<input
+						class={input}
+						id="confirm"
+						name="confirm"
+						type="password"
+						autocomplete="new-password"
+						aria-invalid={problems.confirm ? 'true' : undefined}
+						aria-describedby={problems.confirm ? 'confirm-error' : undefined}
+					/>
+					{@render error('confirm')}
+				</div>
+			</fieldset>
+		</div>
 		<div class="flex-none border-t border-line px-6 py-4">
 			<button class="{solidLg} w-full" type="submit" disabled={busy.pending}>
 				Change password
@@ -252,7 +275,7 @@
 {#if data.key?.ready}
 	<Sheet
 		id={KEY_SHEET}
-		title={data.key.status ? 'Replace your team’s Claude key' : 'Add your team’s Claude key'}
+		title={data.key.status ? 'Replace your team’s AI key' : 'Add your team’s AI key'}
 		line="It is stored locked, and shown only by its last four characters."
 		reopen={keyProblem !== undefined}
 		bind:sheet={keySheet}
@@ -264,30 +287,54 @@
 			novalidate
 			class="flex min-h-0 flex-1 flex-col"
 		>
-			<fieldset
-				disabled={keySave.pending}
-				class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
-			>
-				{#if keyProblem}
-					<p role="alert" class={problemBox}>{keyProblem}</p>
-				{/if}
-				<div>
-					<label for="key">Claude API key</label>
-					<input
-						class={input}
-						id="key"
-						name="key"
-						type="password"
-						autocomplete="off"
-						spellcheck="false"
-						aria-invalid={keyProblem ? 'true' : undefined}
-						aria-describedby="key-hint"
-					/>
-					<p id="key-hint" class="mt-1 text-sm text-mute">
-						It starts with sk-ant-. Make one at console.anthropic.com.
-					</p>
-				</div>
-			</fieldset>
+			<div class="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+				<fieldset disabled={keySave.pending} class="min-w-0 space-y-4">
+					<fieldset>
+						<legend class="mb-3 font-sans text-sm font-semibold">The company it is from</legend>
+						<div class="grid gap-2 sm:grid-cols-2">
+							{#each PROVIDERS as p (p.id)}
+								<label
+									class="flex cursor-pointer items-start gap-3 rounded-xl bg-soft px-4 py-3 ring-1 ring-transparent transition duration-150 hover:ring-line has-checked:bg-hi has-checked:ring-mute"
+								>
+									<input
+										type="radio"
+										name="provider"
+										value={p.id}
+										checked={p.id === keyChoice}
+										class="mt-1 size-4 flex-none accent-current"
+									/>
+									<span class="min-w-0">
+										<span class="block text-sm font-semibold">{p.label}</span>
+										<span class="block text-xs leading-relaxed break-words text-mute">
+											{p.console}{p.starts ? ` · starts with ${p.starts}` : ''}
+										</span>
+									</span>
+								</label>
+							{/each}
+						</div>
+					</fieldset>
+					<div>
+						<label for="key">API key</label>
+						<input
+							class={input}
+							id="key"
+							name="key"
+							type="password"
+							autocomplete="off"
+							spellcheck="false"
+							aria-invalid={keyProblem ? 'true' : undefined}
+							aria-describedby={keyProblem ? 'key-error key-hint' : 'key-hint'}
+						/>
+						{#if keyProblem}
+							<p id="key-error" role="alert" class="mt-1 text-sm text-red">{keyProblem}</p>
+						{/if}
+						<p id="key-hint" class="mt-1 text-sm text-mute">
+							Paste it as the company’s console shows it. Kairan sends text only to that company’s
+							own address.
+						</p>
+					</div>
+				</fieldset>
+			</div>
 			<div class="flex-none border-t border-line px-6 py-4">
 				<button class="{solidLg} w-full" type="submit" disabled={keySave.pending}>Save key</button>
 			</div>
@@ -309,40 +356,39 @@
 			novalidate
 			class="flex min-h-0 flex-1 flex-col"
 		>
-			<fieldset
-				disabled={leaving.pending}
-				class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
-			>
-				<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
-					<li>You are signed out of every browser, this one too.</li>
-					<li>
-						Your sign-in, recovery codes and private drafts are removed, and you leave your team.
-					</li>
-					<li>
-						What you wrote stays in your team’s documents and history, shown as a former member.
-					</li>
-				</ul>
-				{#if deleteProblems.form}
-					<p role="alert" class={problemBox}>{deleteProblems.form}</p>
-				{/if}
-				<div>
-					<label for="delete-password">Your password, to confirm</label>
-					<input
-						class={input}
-						id="delete-password"
-						name="password"
-						type="password"
-						autocomplete="current-password"
-						aria-invalid={deleteProblems.current ? 'true' : undefined}
-						aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
-					/>
-					{#if deleteProblems.current}
-						<p id="delete-password-error" class="mt-1 text-sm text-red">
-							{deleteProblems.current}
-						</p>
+			<div class="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+				<fieldset disabled={leaving.pending} class="min-w-0 space-y-4">
+					<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
+						<li>You are signed out of every browser, this one too.</li>
+						<li>
+							Your sign-in, recovery codes and private drafts are removed, and you leave your team.
+						</li>
+						<li>
+							What you wrote stays in your team’s documents and history, shown as a former member.
+						</li>
+					</ul>
+					{#if deleteProblems.form}
+						<p role="alert" class={problemBox}>{deleteProblems.form}</p>
 					{/if}
-				</div>
-			</fieldset>
+					<div>
+						<label for="delete-password">Your password, to confirm</label>
+						<input
+							class={input}
+							id="delete-password"
+							name="password"
+							type="password"
+							autocomplete="current-password"
+							aria-invalid={deleteProblems.current ? 'true' : undefined}
+							aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
+						/>
+						{#if deleteProblems.current}
+							<p id="delete-password-error" class="mt-1 text-sm text-red">
+								{deleteProblems.current}
+							</p>
+						{/if}
+					</div>
+				</fieldset>
+			</div>
 			<div class="flex-none border-t border-line px-6 py-4">
 				<button class="{dangerSolidLg} w-full" type="submit" disabled={leaving.pending}>
 					Delete my account

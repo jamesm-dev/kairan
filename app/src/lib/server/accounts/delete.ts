@@ -156,12 +156,12 @@ export async function deleteAccount(
 				if (waitFor) throw new Refused(waitFor);
 				for (let i = 0; i < withdrawn.length; i++)
 					events.push(said('invite.withdrawn', null, null));
-				// The team's Claude key is paid for by its owner: nobody is left to answer for it.
-				const key = await tx
+				// The team's AI key is paid for by its owner: nobody is left to answer for it.
+				const [key] = await tx
 					.delete(teamKey)
 					.where(eq(teamKey.organizationId, member.organizationId))
-					.returning({ id: teamKey.organizationId });
-				if (key.length > 0) events.push(said('key.removed', null, null));
+					.returning({ provider: teamKey.provider });
+				if (key) events.push(said('key.removed', key.provider, null));
 			}
 			await endMembership(tx, member, { accountId, label: member.label }, now, events);
 			await emptied(tx);

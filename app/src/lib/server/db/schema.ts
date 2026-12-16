@@ -188,18 +188,29 @@ export const organization = kairan.table('organization', {
 });
 
 /**
- * A team's own Claude key (ADR-0021 rule 5), one per team. `sealed` is the key locked with AES-256-GCM
- * under TEAM_KEY_SECRET and bound to the team: the readable key is never stored, and only its last four
- * characters are kept to show which one it is.
+ * A team's own AI key (ADR-0021 rule 5, ADR-0022), one per team, from one of the companies in
+ * `#lib/ai-providers.ts`. `sealed` is the key locked with AES-256-GCM under TEAM_KEY_SECRET and bound to
+ * the team and the company: the readable key is never stored, and only its last four characters are
+ * kept to show which one it is.
  */
-export const teamKey = kairan.table('team_key', {
-	organizationId: uuid('organization_id')
-		.primaryKey()
-		.references(() => organization.id),
-	sealed: text('sealed').notNull(),
-	lastFour: text('last_four').notNull(),
-	setAt: instant('set_at').notNull()
-});
+export const teamKey = kairan.table(
+	'team_key',
+	{
+		organizationId: uuid('organization_id')
+			.primaryKey()
+			.references(() => organization.id),
+		provider: text('provider').notNull(),
+		sealed: text('sealed').notNull(),
+		lastFour: text('last_four').notNull(),
+		setAt: instant('set_at').notNull()
+	},
+	(t) => [
+		check(
+			'team_key_provider',
+			sql`${t.provider} in ('anthropic', 'openai', 'google', 'mistral', 'xai', 'deepseek')`
+		)
+	]
+);
 
 /** The fixed list of things a role can allow. Rows are inserted by a migration, with the code that checks them. */
 export const permission = kairan.table('permission', {

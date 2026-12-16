@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { providerOf, type ProviderId } from '#lib/ai-providers.ts';
 import { deleteAccount, ownerMustWait } from '#lib/server/accounts/delete.ts';
 import {
 	changePassword,
@@ -16,12 +17,12 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * What an action answers. It never carries a password or a key back: only where it was and what to
- * fix, or what was done.
+ * fix, or what was done. A refused key brings back the company chosen, so the sheet opens on it again.
  */
 export type Answer =
 	| { where: 'password'; problems?: Problems; saved?: true }
 	| { where: 'delete'; problems: Problems }
-	| { where: 'key'; problem?: string; saved?: true }
+	| { where: 'key'; problem?: string; chosen?: ProviderId; saved?: true }
 	| { where: 'removeKey'; problem?: string; removed?: true };
 
 const field = (data: FormData, name: string) => {
@@ -38,7 +39,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const key = await teamKeyStatus(db, id);
 	return {
 		codesLeft: await recoveryCodesLeft(db, id),
-		// For a team owner only: the key's last four, and whether this site can save one at all.
+		// For a team owner only: whose key, its last four, and whether this site can save one at all.
 		key: key && { ...key, ready: (await keyLock()) !== null },
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id))
 	};
@@ -99,11 +100,14 @@ export const actions = {
 		const result = await setTeamKey(
 			await getDb(),
 			account.id,
-			{ key: field(data, 'key') },
+			{ provider: field(data, 'provider'), key: field(data, 'key') },
 			await keyLock(),
 			new Date()
 		);
-		if (!result.ok) return fail(400, { where: 'key', problem: result.problem } satisfies Answer);
+		if (!result.ok) {
+			const chosen = providerOf(field(data, 'provider'))?.id;
+			return fail(400, { where: 'key', problem: result.problem, chosen } satisfies Answer);
+		}
 		return { where: 'key', saved: true } satisfies Answer;
 	},
 
