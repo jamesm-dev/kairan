@@ -13,7 +13,7 @@
 	 * Open space and soft tiles, like a document's page.
 	 */
 	let { data }: PageProps = $props();
-	const { answer, back } = $derived(data.waiting);
+	const { answer, settle, back } = $derived(data.waiting);
 </script>
 
 <svelte:head>
@@ -39,7 +39,7 @@
 		</section>
 	{/if}
 
-	{#if answer.length > 0 || back.length > 0}
+	{#if answer.length > 0 || settle.length > 0 || back.length > 0}
 		<section class="space-y-3" aria-labelledby="waiting-heading">
 			<h2 id="waiting-heading" class={panelTitle}>Waiting for you</h2>
 			<ul role="list" class="space-y-1">
@@ -52,6 +52,17 @@
 						>
 							{doc.changes === 1 ? '1 change waits' : `${doc.changes} changes wait`} for your answer,
 							until <Moment at={doc.deadline} />
+						</TileRow>
+					</li>
+				{/each}
+				{#each settle as doc (doc.id)}
+					<li>
+						<TileRow
+							icon="activity"
+							title={doc.title}
+							href={resolve('/(app)/documents/[id]/activity', { id: doc.id })}
+						>
+							{doc.clashes === 1 ? '1 conflict' : `${doc.clashes} conflicts`} for you to settle
 						</TileRow>
 					</li>
 				{/each}

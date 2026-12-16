@@ -27,14 +27,28 @@ import {
 } from 'drizzle-orm';
 import { compareText, diffBudget, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
-import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
+import {
+	account,
+	document,
+	event,
+	membership,
+	organization,
+	submission
+} from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { answersGiven, type AnswerShown } from '#lib/server/rounds/answers.ts';
-import { CHANGE_AGREED, CHANGE_BACK, QUIET_EVENTS } from '#lib/server/rounds/events.ts';
+import {
+	CHANGE_AGREED,
+	CHANGE_BACK,
+	CLASH_ACCEPTED,
+	CLASH_SETTLED,
+	QUIET_EVENTS
+} from '#lib/server/rounds/events.ts';
 
 export type HistoryStep = {
-	kind: 'edited' | 'added' | 'removed' | 'moved' | 'title';
+	/** 'version': the version of a step that a clash was settled with, which is not official yet. */
+	kind: 'edited' | 'added' | 'removed' | 'moved' | 'title' | 'version';
 	lines: DiffLine[];
 	/** For a move: the step's place before and after, counted from 1, headings included. */
 	from?: number;
@@ -187,6 +201,8 @@ function titleOf(rows: Row[]): string {
 	const count = (type: string) => rows.filter((r) => r.type === type && !r.quiet).length;
 	if (count('document.created') > 0) return 'Created it';
 	if (count(CHANGE_BACK) > 0) return 'Asked for a change that was sent back';
+	if (count(CLASH_SETTLED) > 0) return 'Settled a clash over a step';
+	if (count(CLASH_ACCEPTED) > 0) return 'Accepted another version of a step';
 	const edits = rows.filter((r) => r.type === 'section.edited' && !r.quiet);
 	const onlyNumbers = edits.length > 0 && edits.every((r) => r.numbers);
 	const parts = stepsInWords(
@@ -257,6 +273,28 @@ async function sourcesOfMoves(
 		if (source) out.set(row.id, source.id);
 	}
 	return out;
+}
+
+/** Who wrote each of these changes, as their label in the team. */
+async function authorsOf(
+	db: Db,
+	organizationId: string,
+	submissionIds: string[]
+): Promise<Map<string, string>> {
+	if (submissionIds.length === 0) return new Map();
+	const rows = await db
+		.select({ id: submission.id, label: membership.label })
+		.from(submission)
+		.innerJoin(
+			membership,
+			and(
+				eq(membership.accountId, submission.accountId),
+				eq(membership.organizationId, organizationId)
+			)
+		)
+		.where(inArray(submission.id, submissionIds))
+		.orderBy(asc(membership.joinedAt));
+	return new Map(rows.map((r) => [r.id, r.label]));
 }
 
 /** The older page an "Older changes" link asks for: a place in the document's own log. Null for the newest. */
@@ -410,6 +448,9 @@ export async function documentHistory(
 			notes: inOrder.filter((r) => NOTE_TYPES.includes(r.type)).slice(0, NOTES_SHOWN),
 			renamed: inOrder.filter((r) => r.type === 'document.renamed').slice(0, 1),
 			back: inOrder.filter((r) => r.type === CHANGE_BACK).slice(0, 1),
+			versions: inOrder
+				.filter((r) => r.type === CLASH_ACCEPTED || r.type === CLASH_SETTLED)
+				.slice(0, 1),
 			// What people said is kept with the change they were asked about, and frozen once it is settled.
 			asked:
 				inOrder.find((r) => r.type === CHANGE_AGREED || r.type === CHANGE_BACK)?.submissionId ??
@@ -422,6 +463,11 @@ export async function documentHistory(
 		plan.flatMap((p) => (p.asked ? [p.asked] : [])),
 		(label) => ({ who: nameOf(label), you: label === myLabel })
 	);
+	const authors = await authorsOf(
+		db,
+		doc.organizationId,
+		plan.flatMap((p) => p.versions.flatMap((r) => r.submissionId ?? []))
+	);
 	const moves = plan.flatMap((p) =>
 		p.shownSteps
 			.filter((r) => r.type === 'section.moved' && r.sectionId)
@@ -429,7 +475,9 @@ export async function documentHistory(
 	);
 	const sources = await sourcesOfMoves(db, documentId, moves);
 	const text = await textOf(db, documentId, [
-		...plan.flatMap((p) => [...p.shownSteps, ...p.notes, ...p.renamed, ...p.back].map((r) => r.id)),
+		...plan.flatMap((p) =>
+			[...p.shownSteps, ...p.notes, ...p.renamed, ...p.back, ...p.versions].map((r) => r.id)
+		),
 		...sources.values()
 	]);
 	const none: Text = { before: null, after: null, partial: false };
@@ -441,6 +489,14 @@ export async function documentHistory(
 		for (const r of p.renamed) {
 			const t = text.get(r.id) ?? none;
 			steps.push({ kind: 'title', lines: compareText(t.before, t.after, budget) });
+		}
+		for (const r of p.versions) {
+			const t = text.get(r.id) ?? none;
+			steps.push({
+				kind: 'version',
+				lines: compareText(t.before, t.after, budget),
+				...(t.partial ? { partial: true } : {})
+			});
 		}
 		for (const r of p.shownSteps) {
 			if (r.type === 'section.moved') {
@@ -488,6 +544,15 @@ export async function documentHistory(
 		for (const r of p.back) {
 			const why = WHY_BACK[text.get(r.id)?.after ?? ''];
 			if (why) notes.push(why);
+		}
+		for (const r of p.versions) {
+			const author = authors.get(r.submissionId ?? '');
+			if (author)
+				notes.push(
+					author === myLabel
+						? 'Your version was taken.'
+						: `The version of ${nameOf(author)} was taken.`
+				);
 		}
 		return {
 			at: first.at,

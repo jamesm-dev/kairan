@@ -168,8 +168,8 @@ const heading = (text: string): Part => ({ kind: 'heading', text });
 const step = (text: string): Part => ({ kind: 'step', text });
 
 /**
- * A long HR document that five people and the owner changed over three weeks, for its History, with three
- * changes still waiting (ADR-0018 rule 8).
+ * A long HR document that five people and the owner changed over three weeks, for its History, with four
+ * changes still waiting, two of which clash over one step (ADR-0018 rule 8).
  */
 export const ACTIVITY_DOCUMENT = { id: doc(107), title: 'New starter checklist' };
 const ACTIVITY_START: Part[] = [
@@ -340,7 +340,19 @@ const ACTIVITY: Moment[] = [
 		hoursAgo: 2.5,
 		objects: 'Two weeks is too early: the start date often still moves.'
 	},
-	// A second one that day, so it waits for the next round to go out.
+	// Who objected says what they want instead: the two clash over the step until one of them is taken.
+	{
+		email: 'trainer@kairan.test',
+		hoursAgo: 2.25,
+		reason: 'One week is enough: the supplier keeps two laptops ready for us.',
+		change: (p) =>
+			reword(
+				p,
+				'Order the laptop; only the sales team gets a phone',
+				'Order the laptop one week ahead; only the sales team gets a phone'
+			)
+	},
+	// Another one that day: like the one before, it waits for the next round to go out.
 	{
 		email: 'lead@kairan.test',
 		hoursAgo: 2,

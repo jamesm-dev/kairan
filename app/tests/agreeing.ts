@@ -1,0 +1,118 @@
+import {
+	expect,
+	test,
+	type APIResponse,
+	type Browser,
+	type Page,
+	type TestInfo
+} from '@playwright/test';
+
+/** What the tests of waiting changes and of clashes both do: people, a document with the gate on, a change. */
+const PASSWORD = 'demo-password';
+export const OWNER = 'demo@kairan.test';
+export const WRITER = 'writer@kairan.test';
+export const LEAD = 'lead@kairan.test';
+export const APPROVER = 'approver@kairan.test';
+export const VIEWER = 'viewer@kairan.test';
+export const CHECKLIST = '/documents/00000000-0000-4000-8000-000000000107';
+const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
+
+const originOf = (info: TestInfo) =>
+	new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
+
+/** Straight to the password step: no email lookup, which is rate-limited. */
+export async function signInAs(page: Page, email: string, info = test.info()) {
+	const response = await page.request.post('/signin?/password', {
+		form: { email, password: PASSWORD },
+		headers: { origin: originOf(info) }
+	});
+	expect(response.ok()).toBe(true);
+}
+
+export async function windowFor(browser: Browser, email: string, info: TestInfo, script = true) {
+	const context = await browser.newContext({ ...info.project.use, javaScriptEnabled: script });
+	const page = await context.newPage();
+	await signInAs(page, email, info);
+	return page;
+}
+
+/** Sends a form as the browser would, without the page. */
+export const send = (page: Page, to: string, form: Record<string, string>, info = test.info()) =>
+	page.request.post(to, {
+		form,
+		headers: { origin: originOf(info), accept: 'text/html' },
+		maxRedirects: 0
+	});
+const landsOn = (response: APIResponse) =>
+	new URL(response.headers()['location'] ?? '', response.url()).pathname;
+
+const unique = (info: TestInfo) =>
+	`E2E gate ${info.project.name} ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const card = (owner: Page, name: string) => owner.getByRole('region', { name, exact: true });
+export const gateOf = (owner: Page, name: string) =>
+	card(owner, name).getByRole('switch', { name: 'Changes need approval' });
+
+/** A department whose people approve, with these people in it. The owner stays outside it. */
+export async function makeDepartment(owner: Page, people: string[], role = 'Approver') {
+	const name = unique(test.info());
+	await owner.goto('/team/departments');
+	const roleId = await owner
+		.locator('#new-dep-role option', { hasText: new RegExp(`^${role}$`) })
+		.getAttribute('value');
+	expect((await send(owner, '/team/departments?/create', { name, role: roleId! })).ok()).toBe(true);
+	await owner.goto('/team/departments');
+	const heading = await card(owner, name).getByRole('heading', { level: 2 }).getAttribute('id');
+	const id = heading!.replace(/^dep-/, '');
+	for (const email of people) {
+		const account = await card(owner, name)
+			.locator(`#add-${id} option`, { hasText: email })
+			.getAttribute('value');
+		const added = await send(owner, '/team/departments?/add', {
+			department: id,
+			account: account!
+		});
+		expect(added.ok()).toBe(true);
+	}
+	// Safari: leaving while the page's scripts still load makes SvelteKit load the page again.
+	await owner.waitForLoadState('networkidle');
+	return { name, id };
+}
+
+/** A new document in that department. */
+export async function makeDocument(owner: Page, department: string) {
+	const title = unique(test.info());
+	const made = await send(owner, '/documents/new?/create', { title, text: OFFICIAL, department });
+	const path = landsOn(made);
+	expect(path, await made.text()).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
+	return { title, path };
+}
+
+/** A document where changes wait for the writer, the lead and the approver. */
+export async function gatedDocument(owner: Page) {
+	const department = await makeDepartment(owner, [WRITER, LEAD, APPROVER]);
+	const on = { department: department.id, to: 'on' };
+	expect((await send(owner, '/team/departments?/gate', on)).ok()).toBe(true);
+	return { department, ...(await makeDocument(owner, department.id)) };
+}
+
+/** Writes a draft over what is in the editor and sends it, as a person does. */
+export async function submit(page: Page, from: string, to: string, reason: string, button: string) {
+	const box = page.getByLabel('Markdown', { exact: true });
+	await page.waitForLoadState('networkidle');
+	const text = await box.inputValue();
+	expect(text).toContain(from);
+	await box.fill(text.replace(from, to));
+	await page.getByRole('button', { name: 'Review changes' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes');
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('textbox').fill(reason);
+	await page.getByRole('button', { name: button }).click();
+}
+
+export const waiting = (page: Page) => page.getByRole('list', { name: 'Waiting changes' });
+export const answers = (page: Page) => page.getByRole('list', { name: 'Answers' });
+export const history = (page: Page) =>
+	page.getByRole('list', { name: 'Changes, newest first' }).locator(':scope > li');
+export const noSideways = (page: Page) =>
+	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -39,6 +39,8 @@ import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { isId } from '#lib/server/team/index.ts';
 import { answersGiven, type AnswerShown } from './answers.ts';
+import { clashesOn, waitsFor } from './clash.ts';
+import { clashesShown, type ClashShown } from './conflicts.ts';
 import { answersOf, gateOf, labelsOf, lastRoundOf, waitingOn, type Gate } from './index.ts';
 import { fingerprints, stillFits } from './merge.ts';
 
@@ -65,6 +67,10 @@ export type PendingChange = {
 	renumbered: number;
 	/** A step it changes is not what it was, shown or not. */
 	since: Since | null;
+	/** Another waiting change says something else about a step of it: neither counts until that is settled. */
+	clashes: boolean;
+	/** Agreed to already, and only its clash keeps it from being official. `late`: its time to answer is up. */
+	held: 'answered' | 'late' | null;
 	/** When it goes out, while it waits for its round; then until when people answer. One of the two. */
 	goesOut: Date | null;
 	deadline: Date | null;
@@ -79,7 +85,7 @@ export type PendingChange = {
 export type BackChange = {
 	id: string;
 	at: Date;
-	why: 'objected' | 'changed' | 'taken' | 'long';
+	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled';
 	wants: string;
 	reason: string;
 	steps: PendingStep[];
@@ -102,6 +108,13 @@ export type DocumentPending = {
 	count: number;
 	forYou: number;
 	back: BackChange[];
+	/** Where waiting changes say different things about one step, the first CLASHES_SHOWN of them. */
+	clashes: ClashShown[];
+	/** All there are, and how many of them wait for the reader. */
+	clashCount: number;
+	clashesForYou: number;
+	/** The reader may write here, so also a version that combines others. */
+	writes: boolean;
 };
 
 export const PENDING_SHOWN = 20;
@@ -248,13 +261,17 @@ async function changedBy(
  * Everything that waits on the document, as this person may see it: the changes with their answers so
  * far, and their own that went back to them. `budget`: what the page may spend on comparing, shared with
  * its History. `only`: one change, with every step of it in full. Call `catchUp` first, so nothing shown
- * as waiting is past its time.
+ * as waiting is past its time, unless a clash holds it.
  */
 export async function documentPending(
 	db: Db,
 	viewerId: string,
 	documentId: string,
-	{ budget = diffBudget(), only }: { budget?: DiffBudget; only?: string } = {}
+	{
+		budget = diffBudget(),
+		only,
+		now = new Date()
+	}: { budget?: DiffBudget; only?: string; now?: Date } = {}
 ): Promise<DocumentPending | null> {
 	const permissions = await permissionsOn(db, viewerId, documentId);
 	if (!permissions.has('doc:read')) return null;
@@ -293,6 +310,7 @@ export async function documentPending(
 		)
 		.orderBy(sql`${submission.settledAt} desc`)
 		.limit(BACK_SHOWN);
+	const writes = permissions.has('doc:edit');
 	if (waiting.length === 0 && back.length === 0)
 		return {
 			title: doc.title,
@@ -302,7 +320,11 @@ export async function documentPending(
 			waiting: [],
 			count: 0,
 			forYou: 0,
-			back: []
+			back: [],
+			clashes: [],
+			clashCount: 0,
+			clashesForYou: 0,
+			writes
 		};
 
 	const answers = await answersOf(
@@ -314,11 +336,16 @@ export async function documentPending(
 			? answers.filter((a) => a.accountId === viewerId).map((a) => [a.submissionId, a])
 			: []
 	);
-	const unanswered = (id: string) => mine.get(id)?.answer === null;
+	// One that a clash holds past its time takes no answers any more.
+	const late = (w: { heldAt: Date | null; deadline: Date | null }) =>
+		w.heldAt !== null && w.deadline !== null && w.deadline <= now;
+	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !late(w);
 	const shown = waiting
 		.filter((w) => only === undefined || w.id === only)
-		.sort((a, b) => Number(unanswered(b.id)) - Number(unanswered(a.id)))
+		.sort((a, b) => Number(unanswered(b)) - Number(unanswered(a)))
 		.slice(0, PENDING_SHOWN);
+	const clashes = await clashesOn(db, documentId, waiting);
+	const clashing = new Set(clashes.flatMap((c) => c.sides.map((s) => s.change.id)));
 
 	const emails = manages
 		? new Map(
@@ -335,14 +362,14 @@ export async function documentPending(
 		: new Map<string, string>();
 	const labels = await labelsOf(db, doc.organizationId, [
 		viewerId,
-		...shown.map((s) => s.accountId)
+		...shown.map((s) => s.accountId),
+		...clashes.flatMap((c) => c.sides.map((s) => s.change.accountId))
 	]);
 	const myLabel = labels.get(viewerId);
 	const name = (label: string) => ({ who: emails.get(label) ?? label, you: label === myLabel });
 
-	const current = new Map(
-		(await sectionsOf(db, documentId)).map((s) => [s.id, fingerprints(s.text)])
-	);
+	const sections = await sectionsOf(db, documentId);
+	const current = new Map(sections.map((s) => [s.id, fingerprints(s.text)]));
 	const steps = await stepsShown(
 		db,
 		documentId,
@@ -368,6 +395,14 @@ export async function documentPending(
 		name
 	);
 	const last = shown.some((s) => s.outAt === null) ? await lastRoundOf(db, documentId) : null;
+	const nameOf = (accountId: string) => ({
+		who: name(labels.get(accountId) ?? 'A member').who,
+		you: accountId === viewerId
+	});
+	const conflicts =
+		only === undefined
+			? await clashesShown(db, clashes, { id: viewerId, manages, name: nameOf }, sections, budget)
+			: [];
 
 	return {
 		title: doc.title,
@@ -375,15 +410,18 @@ export async function documentPending(
 		approvers: approvers.size,
 		manages,
 		count: waiting.length,
-		forYou: waiting.filter((w) => unanswered(w.id)).length,
+		forYou: waiting.filter(unanswered).length,
+		clashes: conflicts,
+		clashCount: clashes.length,
+		clashesForYou: clashes.filter((c) => waitsFor(c, viewerId, manages)).length,
+		writes,
 		waiting: shown.map((s): PendingChange => {
 			const read = steps.get(s.id)!;
 			const yours = mine.get(s.id);
 			return {
 				id: s.id,
 				revision: s.revision,
-				who: name(labels.get(s.accountId) ?? 'A member').who,
-				you: s.accountId === viewerId,
+				...nameOf(s.accountId),
 				wants: read.wants,
 				reason: s.reason,
 				at: s.submittedAt,
@@ -392,6 +430,8 @@ export async function documentPending(
 				more: read.more,
 				renumbered: s.renumbered,
 				since: read.since,
+				clashes: clashing.has(s.id),
+				held: late(s) ? 'late' : s.heldAt ? 'answered' : null,
 				goesOut: s.outAt ? null : goesOutAt(last, gate.everyHours, s.submittedAt),
 				deadline: s.deadline,
 				answers: given.get(s.id) ?? [],
@@ -401,7 +441,7 @@ export async function documentPending(
 						.map((a) => a.answer),
 					approvers.has(s.accountId)
 				),
-				yours: yours && { answer: yours.answer, reason: yours.reason }
+				yours: late(s) ? undefined : yours && { answer: yours.answer, reason: yours.reason }
 			};
 		}),
 		back: back.map((b): BackChange => {
@@ -421,9 +461,13 @@ export async function documentPending(
 	};
 }
 
-/** What waits for one person: documents with changes to answer, soonest first, and their own that went back. */
+/**
+ * What waits for one person: documents with changes to answer, soonest first, with clashes that wait for
+ * them, and with changes of their own that went back.
+ */
 export type WaitingFor = {
 	answer: { id: string; title: string; changes: number; deadline: Date }[];
+	settle: { id: string; title: string; clashes: number }[];
 	back: { id: string; title: string; changes: number }[];
 };
 
@@ -466,6 +510,45 @@ export async function waitingFor(db: Db, accountId: string, now: Date): Promise<
 		.orderBy(asc(document.title));
 	return {
 		answer: asked.filter((d) => mayApprove.has(d.id)),
+		settle: await clashesFor(db, accountId, mayRead),
 		back: back.filter((d) => mayRead.has(d.id))
 	};
+}
+
+/** Documents looked at for clashes that wait for one person: far more than anyone has open at once. */
+const CLASH_DOCUMENTS = 30;
+
+/** Documents with a clash this person is in, or, for a team's owner, one nobody else can settle any more. */
+async function clashesFor(
+	db: Db,
+	accountId: string,
+	mayRead: Set<string>
+): Promise<WaitingFor['settle']> {
+	const found = await db
+		.selectDistinct({
+			id: document.id,
+			title: document.title,
+			ownerId: organization.ownerAccountId
+		})
+		.from(submission)
+		.innerJoin(document, eq(document.id, submission.documentId))
+		.innerJoin(organization, eq(organization.id, document.organizationId))
+		.where(
+			and(
+				eq(submission.status, 'waiting'),
+				// Only where two people change the same step, so nothing else is looked at further.
+				sql`exists (select 1 from ${submissionStep} a join ${submission} o on o.document_id = ${submission.documentId} and o.status = 'waiting' and o.account_id <> ${submission.accountId} join ${submissionStep} b on b.submission_id = o.id and b.section_id = a.section_id and b.kind in ('edited', 'removed') where a.submission_id = ${submission.id} and a.kind in ('edited', 'removed'))`,
+				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId})`
+			)
+		)
+		.orderBy(asc(document.title))
+		.limit(CLASH_DOCUMENTS);
+	const out: WaitingFor['settle'] = [];
+	for (const { id, title, ownerId } of found) {
+		if (!mayRead.has(id)) continue;
+		const clashes = await clashesOn(db, id, await waitingOn(db, id));
+		const yours = clashes.filter((c) => waitsFor(c, accountId, ownerId === accountId)).length;
+		if (yours > 0) out.push({ id, title, clashes: yours });
+	}
+	return out;
 }

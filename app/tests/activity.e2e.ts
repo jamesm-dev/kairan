@@ -47,8 +47,8 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		const panel = await openPanel(page);
 
 		await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
-			/^Pending\s*3\s*2 wait for your answer$/,
-			/^Conflicts\s*0$/,
+			/^Pending\s*4\s*2 wait for your answer$/,
+			/^Conflicts\s*1\s*$/,
 			'History'
 		]);
 		const changes = panel
@@ -274,8 +274,8 @@ test.describe('TSK-5E9D17 the panel’s place, its width and its full page', () 
 		await expect(page).toHaveTitle(/^Activity in New starter checklist/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Activity');
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-			/^Pending\s*3\s*2 wait for your answer$/,
-			/^Conflicts\s*0$/,
+			/^Pending\s*4\s*2 wait for your answer$/,
+			/^Conflicts\s*1\s*$/,
 			'History'
 		]);
 		const changes = page

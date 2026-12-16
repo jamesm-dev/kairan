@@ -137,12 +137,13 @@ describe('Pending beside a document, and what waits for each person', () => {
 			['owner', ['owner']],
 			[null, [undefined]]
 		]);
-		// A change agreed to first marks the one behind it: both were written on the same step.
+		// A change agreed to first marks the one behind it: one person wrote both on the same step. Two
+		// people's would clash instead.
 		await advanceDocument(db(), s.id, at(49));
 		const now =
 			'1. Lights on\n2. Open the shop\n3. Count the till and the slips\n4. Lock both doors\n';
 		await submit(s, one, now.replace('Lights on', 'Lights on at 8'), 'Earlier.', at(50));
-		await submit(s, two, now.replace('Lights on', 'All lights on'), 'All of them.', at(51));
+		await submit(s, one, now.replace('Lights on', 'All lights on'), 'All of them.', at(51));
 		expect((await pending(one, s.id)).waiting.map((c) => c.since)).toEqual([null, null]);
 		await advanceDocument(db(), s.id, at(98));
 		expect((await pending(one, s.id)).waiting.map((c) => c.since)).toEqual(['other']);
@@ -193,6 +194,7 @@ describe('Pending beside a document, and what waits for each person', () => {
 		for (const id of [one, s.owner]) expect((await pending(id, s.id)).back).toEqual([]);
 		expect(await waitingFor(db(), author, at(49))).toEqual({
 			answer: [],
+			settle: [],
 			back: [{ id: s.id, title: 'Shop rules', changes: 1 }]
 		});
 	});

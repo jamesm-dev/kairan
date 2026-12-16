@@ -20,13 +20,15 @@
 	const stepLabel = (step: PendingStep) =>
 		step.kind === 'title'
 			? 'Title'
-			: step.kind === 'added'
-				? 'New step'
-				: step.kind === 'removed'
-					? 'Removed step'
-					: step.kind === 'moved'
-						? moved(step.from ?? 0, step.to ?? 0)
-						: 'Changed step';
+			: step.kind === 'version'
+				? 'The version taken'
+				: step.kind === 'added'
+					? 'New step'
+					: step.kind === 'removed'
+						? 'Removed step'
+						: step.kind === 'moved'
+							? moved(step.from ?? 0, step.to ?? 0)
+							: 'Changed step';
 </script>
 
 {#each steps as step, i (i)}

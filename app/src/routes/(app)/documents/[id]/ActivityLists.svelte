@@ -5,13 +5,14 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
 	import Answers from './Answers.svelte';
+	import Conflicts from './Conflicts.svelte';
 	import Pending from './Pending.svelte';
 	import Steps from './Steps.svelte';
 
 	/**
 	 * What waits, what clashes and what changed (ADR-0018), the same in the panel beside a document and on
-	 * the activity's own page. Pending is where people answer; History only reads: it comes from the
-	 * record, each change shown old against new. `base` is the page it is on, which its links to older
+	 * the activity's own page. Pending and Conflicts are where people answer; History only reads: it comes
+	 * from the record, each change shown old against new. `base` is the page it is on, which its links to older
 	 * changes lead back to.
 	 */
 	let {
@@ -54,9 +55,14 @@
 
 <section aria-labelledby="conflicts-heading">
 	<svelte:element this={heading} id="conflicts-heading" class={sectionTitle}>
-		Conflicts <span class={count}>0</span>
+		Conflicts <span class={count}>{pending.clashCount}</span>
+		{#if pending.clashesForYou > 0}
+			<span class="text-xs font-medium text-ink">
+				{pending.clashesForYou === 1 ? '1 waits' : `${pending.clashesForYou} wait`} for you
+			</span>
+		{/if}
 	</svelte:element>
-	<p class="{pad} text-sm leading-relaxed text-mute">No clashes.</p>
+	<Conflicts {pending} {pad} />
 </section>
 
 <section aria-labelledby="history-heading" id="history">
