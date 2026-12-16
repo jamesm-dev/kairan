@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import SoftSelect from '#lib/ui/SoftSelect.svelte';
 	import {
-		input,
 		label,
-		panel,
-		panelHead,
 		panelText,
 		panelTitle,
 		problemBox,
 		savedBox,
+		softInput,
 		solid
 	} from '#lib/ui/styles.ts';
 	import { oneAtATime } from '../submit.svelte.ts';
@@ -25,34 +24,32 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="space-y-8">
-	<section class={panel} aria-labelledby="new-dep">
-		<div class={panelHead}>
-			<div class="space-y-1">
-				<h2 id="new-dep" class={panelTitle}>Make a department</h2>
-				<p class={panelText}>
-					A department groups people. Everyone in it gets the department's role on the documents
-					placed in it.
-				</p>
-			</div>
+<div class="space-y-6">
+	<section class="space-y-5 pb-8" aria-labelledby="new-dep">
+		<div class="space-y-1">
+			<h2 id="new-dep" class={panelTitle}>Make a department</h2>
+			<p class={panelText}>
+				A department groups people. Everyone in it gets the department's role on the documents
+				placed in it.
+			</p>
 		</div>
 		<form
 			method="POST"
 			action="?/create"
 			use:enhance={submit}
-			class="grid gap-4 px-5 pb-6 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:px-7"
+			class="grid gap-4 sm:grid-cols-[1fr_12rem_auto] sm:items-end sm:gap-3"
 		>
 			<div>
 				<label class={label} for="new-dep-name">Name</label>
-				<input class={input} id="new-dep-name" name="name" autocomplete="off" />
+				<input class={softInput} id="new-dep-name" name="name" autocomplete="off" />
 			</div>
 			<div>
 				<label class={label} for="new-dep-role">Role</label>
-				<select class={input} id="new-dep-role" name="role">
+				<SoftSelect id="new-dep-role" name="role">
 					{#each team.roles as role (role.id)}
 						<option value={role.id} selected={role.id === team.roles[0]?.id}>{role.name}</option>
 					{/each}
-				</select>
+				</SoftSelect>
 			</div>
 			<button class={solid} type="submit" disabled={busy.pending}>Create department</button>
 			{#if form?.where === 'create'}
@@ -77,6 +74,6 @@
 			busy={busy.pending}
 		/>
 	{:else}
-		<p class="text-center text-sm text-mute">No departments yet.</p>
+		<p class="text-sm text-mute">No departments yet.</p>
 	{/each}
 </div>

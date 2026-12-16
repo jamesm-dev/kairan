@@ -4,12 +4,11 @@
 	import type { TeamRole } from '#lib/server/team/index.ts';
 	import {
 		dangerSm,
-		input,
 		label,
-		panelBody,
-		panelFoot,
+		panelInput,
 		problemBox,
 		savedBox,
+		softInput,
 		solid
 	} from '#lib/ui/styles.ts';
 	import type { SubmitFunction } from '$app/forms';
@@ -41,8 +40,10 @@
 	const id = $derived(role?.id ?? 'new');
 	const others = $derived(ticked.some((p) => p !== 'doc:read'));
 	const locked = (p: string) => !!role?.builtIn && role.permissions.some((held) => held === p);
-	const tile =
-		'flex min-h-11 items-center gap-3 rounded-lg border border-line px-3 text-sm has-checked:border-edge has-checked:bg-soft';
+	// What is ticked turns mint. A role that exists lies on a soft panel, the new one on the open page.
+	const tile = $derived(
+		`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm transition-colors duration-150 has-checked:bg-hi ${role ? 'bg-paper' : 'bg-soft'}`
+	);
 </script>
 
 <form
@@ -50,9 +51,10 @@
 	action={role ? '?/save' : '?/create'}
 	use:enhance={submit}
 	aria-label={role ? `Role ${role.name}` : 'New role'}
+	class="space-y-5"
 >
 	{#if role}<input type="hidden" name="role" value={role.id} />{/if}
-	<div class="{panelBody} space-y-4">
+	<div class="space-y-5">
 		{#if form?.where === where}
 			{#if form.problem}
 				<p role="alert" class={problemBox}>{form.problem}</p>
@@ -67,7 +69,13 @@
 		{#if !role?.builtIn}
 			<div class="sm:max-w-md">
 				<label class={label} for="role-name-{id}">Name</label>
-				<input class={input} id="role-name-{id}" name="name" bind:value={name} autocomplete="off" />
+				<input
+					class={role ? panelInput : softInput}
+					id="role-name-{id}"
+					name="name"
+					bind:value={name}
+					autocomplete="off"
+				/>
 			</div>
 		{/if}
 
@@ -82,18 +90,18 @@
 							<input
 								type="checkbox"
 								id="perm-{id}-{p}"
-								class="size-4 accent-current"
+								class="size-4 flex-none accent-current"
 								checked
 								disabled
 							/>
 							{PERMISSION_LABELS[p]}
 						</label>
 					{:else}
-						<label class="{tile} cursor-pointer hover:bg-soft" for="perm-{id}-{p}">
+						<label class="{tile} cursor-pointer hover:bg-hi/60" for="perm-{id}-{p}">
 							<input
 								type="checkbox"
 								id="perm-{id}-{p}"
-								class="size-4 accent-current"
+								class="size-4 flex-none accent-current"
 								name="permissions"
 								value={p}
 								bind:group={ticked}
@@ -116,7 +124,7 @@
 				<input
 					type="checkbox"
 					id="understood-{id}"
-					class="mt-1 size-4 accent-current"
+					class="mt-1 size-4 flex-none accent-current"
 					name="understood"
 					value="yes"
 				/>
@@ -125,9 +133,9 @@
 		{/if}
 	</div>
 
-	<div class={panelFoot}>
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		{#if deleteForm && role}
-			<button class={dangerSm} type="submit" form={deleteForm} disabled={busy}>
+			<button class="{dangerSm} -ml-3" type="submit" form={deleteForm} disabled={busy}>
 				Delete {role.name}
 			</button>
 		{:else}

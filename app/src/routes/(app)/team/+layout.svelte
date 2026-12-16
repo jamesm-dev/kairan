@@ -17,22 +17,22 @@
 	]);
 </script>
 
-<div class="space-y-8">
+<div class="space-y-10">
 	<!-- Held still between the tabs: only the tab's own content fades in (vt-team in app.css). -->
-	<div class="vt-team space-y-6">
-		<div class="space-y-1">
+	<div class="vt-team space-y-8">
+		<div>
 			<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Team</h1>
-			<p class="text-mute">{data.overview.name}</p>
+			<p class="mt-3 text-mute">{data.overview.name}</p>
 		</div>
 
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		<nav aria-label="Team" class="flex gap-6 border-b border-line">
+		<nav aria-label="Team" class="flex flex-wrap gap-1.5">
 			{#each tabs as tab (tab.href)}
 				<!-- each href comes from resolve() above -->
 				<a
 					href={tab.href}
 					aria-current={tab.current ? 'page' : undefined}
-					class="-mb-px inline-flex min-h-11 flex-none items-center border-b-2 border-transparent text-[0.9375rem] font-semibold text-mute transition-colors duration-150 hover:text-ink aria-[current=page]:border-accent aria-[current=page]:text-ink"
+					class="inline-flex min-h-11 flex-none items-center rounded-full px-4 text-[0.9375rem] font-semibold text-mute transition-colors duration-150 hover:bg-soft hover:text-ink aria-[current=page]:bg-soft aria-[current=page]:text-ink"
 				>
 					{tab.label}
 				</a>
