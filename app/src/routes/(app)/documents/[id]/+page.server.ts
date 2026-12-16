@@ -1,8 +1,10 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import { ACTIVITY_COOKIE, activityState } from '#lib/activity.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { openDocument } from '#lib/server/access/index.ts';
-import { documentHistory } from '#lib/server/documents/history.ts';
+import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
+import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
 import { actorOf, answer, text } from '../../team/form.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,17 +14,40 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 	const db = await getDb();
 	const page = locals.account ? await openDocument(db, locals.account.id, params.id) : null;
 	if (!page || !locals.account) error(404, 'There is no document here.');
-	// An older page of History, from its "Older changes" link: a place in this document's own log.
-	const asked = url.searchParams.get('older');
-	const older = asked === null || asked === '' ? Number.NaN : Number(asked);
 	const history = await documentHistory(db, locals.account.id, params.id, {
-		older: Number.isSafeInteger(older) && older >= 0 ? older : null
+		older: olderFrom(url)
 	});
 	if (!history) error(404, 'There is no document here.');
-	return { page, history, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
+	// `?edit`: the team owner edits the text in place. For anyone else the page is the page to read.
+	const editor = url.searchParams.has('edit')
+		? await openOwnerEditor(db, locals.account.id, params.id)
+		: null;
+	return { page, history, editor, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
 };
 
 export const actions = {
+	/** The team owner's own edit: official at once (ADR-0018). Refused, what they typed comes back. */
+	edit: async (event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const input = {
+			text: text(data, 'text'),
+			baseVersion: Number(text(data, 'baseVersion')),
+			reason: text(data, 'reason')
+		};
+		const result = await ownerEdit(await getDb(), actor, event.params.id, input, new Date());
+		if (!result.ok)
+			return fail(400, {
+				where: 'edit',
+				problem: result.problem,
+				text: input.text,
+				reason: input.reason,
+				version: result.version ?? input.baseVersion,
+				movedOn: result.version !== undefined
+			});
+		redirect(303, resolve('/(app)/documents/[id]', { id: event.params.id }));
+	},
+
 	place: async (event) => {
 		const actor = actorOf(event);
 		const data = await event.request.formData();

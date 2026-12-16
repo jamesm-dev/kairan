@@ -31,12 +31,17 @@
 		>
 			Documents
 		</a>
-		<span aria-hidden="true" class="hidden text-mute sm:inline">/</span>
-		<a class="truncate text-mute hover:text-ink" href={resolve('/(app)/documents/[id]', { id })}>
+		<span aria-hidden="true" class="hidden flex-none text-mute sm:inline">/</span>
+		<!-- A long title is cut short here, on one line; the pointer shows it whole. -->
+		<a
+			class="truncate text-mute hover:text-ink"
+			{title}
+			href={resolve('/(app)/documents/[id]', { id })}
+		>
 			{title}
 		</a>
 		{#if editLink}
-			<span aria-hidden="true" class="text-mute">/</span>
+			<span aria-hidden="true" class="flex-none text-mute">/</span>
 			<a
 				class="flex-none text-mute hover:text-ink"
 				href={resolve('/(app)/documents/[id]/edit', { id })}
@@ -44,7 +49,7 @@
 				Edit
 			</a>
 		{/if}
-		<span aria-hidden="true" class="text-mute">/</span>
+		<span aria-hidden="true" class="flex-none text-mute">/</span>
 		<span aria-current="page" class="flex-none font-medium">{current}</span>
 	</nav>
 	{#if actions}

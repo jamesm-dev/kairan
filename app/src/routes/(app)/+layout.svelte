@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shareClass } from '#lib/activity.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Sidebar from '#lib/ui/Sidebar.svelte';
@@ -37,8 +38,13 @@
 
 		<Sidebar email={data.account.email} initial={data.sidebar} />
 
-		<!-- A page with the activity panel docked beside it (ADR-0018) leaves it room from xl up. -->
-		<main class="vt-page min-w-0 flex-1 xl:has-[.activity[data-docked=true]]:pr-88">
+		<!-- A page with the activity panel docked beside it (ADR-0018) leaves it room from xl up. The
+		     panel's width is worked out in app.css, from the share of the page it was last given. -->
+		<main
+			class="vt-page beside-activity min-w-0 flex-1 xl:has-[.activity[data-docked=true]]:pr-(--activity-width) {shareClass(
+				data.activityShare
+			)}"
+		>
 			<div class={container}>{@render children()}</div>
 		</main>
 	</div>

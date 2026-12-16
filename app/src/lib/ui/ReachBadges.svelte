@@ -4,13 +4,14 @@
 
 	/**
 	 * Who can see a document, as overlapping badges in its bar, each with a card on hover: seven at most
-	 * (three on a phone, where the bar is narrow), then one more circle counting the rest. The same on a
-	 * document and on a new one, so what the creator picks is what the document then shows.
+	 * (three where the bar is narrow, as on a phone), then one more circle counting the rest. The same on
+	 * a document and on a new one, so what the creator picks is what the document then shows. Goes inside
+	 * a DocumentBar, whose width decides.
 	 */
 	let { everyone }: { everyone: Badge[] } = $props();
 
 	const MOST = 7;
-	const MOST_ON_PHONE = 3;
+	const MOST_IF_NARROW = 3;
 	const shown = $derived(everyone.slice(0, MOST));
 	// The rest, by name, on the count's card: a few names, then how many more.
 	const restOf = (rest: Badge[], key: string): Badge => ({
@@ -23,7 +24,7 @@
 		]
 	});
 	const rest = $derived(everyone.slice(MOST));
-	const restOnPhone = $derived(everyone.slice(MOST_ON_PHONE));
+	const restIfNarrow = $derived(everyone.slice(MOST_IF_NARROW));
 </script>
 
 {#snippet badge(item: Badge, count?: number, only = '')}
@@ -52,12 +53,12 @@
 	{#each shown as item, i (item.key)}{@render badge(
 			item,
 			0,
-			i < MOST_ON_PHONE ? '' : 'max-sm:hidden'
+			i < MOST_IF_NARROW ? '' : '@max-xl/bar:hidden'
 		)}{/each}
-	{#if restOnPhone.length > 0}
-		{@render badge(restOf(restOnPhone, 'rest-phone'), restOnPhone.length, 'sm:hidden')}
+	{#if restIfNarrow.length > 0}
+		{@render badge(restOf(restIfNarrow, 'rest-narrow'), restIfNarrow.length, '@xl/bar:hidden')}
 	{/if}
 	{#if rest.length > 0}
-		{@render badge(restOf(rest, 'rest'), rest.length, 'max-sm:hidden')}
+		{@render badge(restOf(rest, 'rest'), rest.length, '@max-xl/bar:hidden')}
 	{/if}
 </span>

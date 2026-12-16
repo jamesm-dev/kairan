@@ -9,6 +9,7 @@ import { account, document } from '#lib/server/db/schema.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { seedDemo } from './demo.ts';
+import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { removeMember } from '#lib/server/team/index.ts';
 import { documentHistory, HISTORY_PAGE, STEP_CHARACTERS, STEPS_SHOWN } from './history.ts';
 
@@ -41,9 +42,11 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const owner = await idOf(DEMO_ACCOUNT.email);
 		const history = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!;
 		expect(history.older).toBeNull();
+		expect(history.title).toBe(ACTIVITY_DOCUMENT.title);
 		const told = history.entries.map((e) => [e.who, e.title]);
 		// The team owner sees emails, as on every page.
 		expect(told).toEqual([
+			['demo@kairan.test', 'Changed 1 step'],
 			['writer@kairan.test', 'Changed 1 step'],
 			['lead@kairan.test', 'Changed 2 steps'],
 			['approver@kairan.test', 'Moved 1 step'],
@@ -52,13 +55,15 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			['writer@kairan.test', 'Changed 1 step'],
 			['demo@kairan.test', 'Created it']
 		]);
-		expect(new Set(told.slice(0, -1).map(([who]) => who)).size).toBe(5);
+		// Five members' submitted changes, between the owner's creation and the owner's own edit.
+		expect(new Set(told.slice(1, -1).map(([who]) => who)).size).toBe(5);
 		const at = history.entries.map((e) => e.at.getTime());
 		expect(at).toEqual([...at].sort((a, b) => b - a));
 		expect(at.at(-1)).toBe(NOW.getTime() - 21 * 24 * HOUR);
 		expect(history.entries.every((e) => !e.viaAgent)).toBe(true);
-		// The owner made it, so that one entry is theirs.
+		// The owner made it, and edited it directly last: those two entries are theirs.
 		expect(history.entries.map((e) => e.you)).toEqual([
+			true,
 			false,
 			false,
 			false,
@@ -68,7 +73,16 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			true
 		]);
 
-		const [payroll, lead, moved, editor, trainer, , created] = history.entries;
+		expect(history.entries.map((e) => e.asOwner)).toEqual([true, ...Array<boolean>(7).fill(false)]);
+
+		const [direct, payroll, lead, moved, editor, trainer, , created] = history.entries;
+		expect(direct!.reason).toBe('Edited directly by the owner');
+		expect(direct!.steps.map((s) => shown(s.lines))).toEqual([
+			[
+				'-7. Give a tour of the office',
+				'+7. Give a tour of the office[, and show where the first aid kit is]'
+			]
+		]);
 		expect(payroll!.reason).toBe(
 			'Payroll closes on the 20th: anyone added later is paid a month late.'
 		);
@@ -119,7 +133,9 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		]);
 		const writer = history.entries.filter((e) => e.reason?.startsWith('Payroll'));
 		expect(writer).toHaveLength(1);
-		expect(history.entries[5]!.who).toBe(writer[0]!.who);
+		expect(history.entries[6]!.who).toBe(writer[0]!.who);
+		// Everyone who reads the document sees which change was the owner's own.
+		expect(history.entries.map((e) => e.asOwner).indexOf(true)).toBe(0);
 	});
 
 	it('gives nothing to anyone who cannot read the document, whatever the reason', async () => {
@@ -208,8 +224,8 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const who = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!.entries.map(
 			(e) => e.who
 		);
-		expect(who[0]).toBe('writer@kairan.test');
-		expect(who[1]).toMatch(/^Member \d+$/);
+		expect(who[1]).toBe('writer@kairan.test');
+		expect(who[2]).toMatch(/^Member \d+$/);
 	});
 });
 
@@ -266,6 +282,54 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 			// Without the caps this page took about 30 seconds on a laptop; with them about 0.2. The limit
 			// leaves room for GitHub's two-core machine, which has run such work up to 14 times slower.
 			expect(took).toBeLessThan(10_000);
+		} finally {
+			await own.close();
+		}
+	});
+
+	it('TSK-A65361 marks an owner edit as that on every page it fills', async () => {
+		const own = await openLocal('memory://');
+		try {
+			await seedDemo(own.db, NOW);
+			await seedDemoAccount(own.db, NOW);
+			const [owner] = await own.db
+				.select({ id: account.id })
+				.from(account)
+				.where(eq(account.email, DEMO_ACCOUNT.email));
+			const [holiday] = await own.db
+				.select({ organizationId: document.organizationId })
+				.from(document)
+				.where(eq(document.id, HOLIDAY));
+			// More entries than one page reads, after the mark an owner edit writes first.
+			const by = {
+				documentId: HOLIDAY,
+				organizationId: holiday!.organizationId!,
+				actorLabel: 'Member 1',
+				viaAgent: false,
+				at: new Date(NOW.getTime() + HOUR),
+				reason: 'Rewritten'
+			};
+			await record(
+				own.db,
+				[
+					{ ...by, type: OWNER_EDITED },
+					...Array.from({ length: 3_000 }, (_, k) => ({
+						...by,
+						sectionId: randomUUID(),
+						type: 'section.edited',
+						before: `${k}. Old`,
+						after: `${k}. New`
+					}))
+				],
+				() => Promise.resolve()
+			);
+			const first = (await documentHistory(own.db, owner!.id, HOLIDAY))!;
+			expect(first.entries[0]).toMatchObject({ reason: 'Rewritten', asOwner: true });
+			const second = (await documentHistory(own.db, owner!.id, HOLIDAY, { older: first.older }))!;
+			expect(second.entries.map((e) => [e.reason, e.asOwner])).toEqual([
+				['Rewritten', true],
+				[null, false]
+			]);
 		} finally {
 			await own.close();
 		}

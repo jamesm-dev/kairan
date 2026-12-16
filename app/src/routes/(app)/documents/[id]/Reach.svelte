@@ -33,10 +33,22 @@
 	 * Who can see the document, in the bar above it: a badge for each department (or the whole team) and
 	 * each person, with a card on hover; a "+" that opens the full list in a drawer, where the team owner
 	 * also picks its departments; and for the owner a Share button, which opens a sheet. Drawer and sheet
-	 * are popovers, so they open, close and every form posts without script.
+	 * are popovers, so they open, close and every form posts without script. `editing`: the text is being
+	 * edited below, so the forms answer on that page. Answering on the page to read would leave the
+	 * editor, and lose what is typed there.
 	 */
-	let { reach, form, title }: { reach: DocumentReach; form: Answer | undefined; title: string } =
-		$props();
+	let {
+		reach,
+		form,
+		title,
+		editing = false
+	}: {
+		reach: DocumentReach;
+		form: Answer | undefined;
+		title: string;
+		editing?: boolean;
+	} = $props();
+	const stay = $derived(editing ? '?edit&' : '?');
 	const { submit, ...busy } = oneAtATime();
 
 	const DRAWER = 'reach-drawer';
@@ -140,7 +152,7 @@
 		{#if manage}
 			<form
 				method="POST"
-				action="?/place"
+				action="{stay}/place"
 				aria-label="Departments"
 				use:enhance={submit}
 				class="space-y-4 px-6 pt-7"
@@ -228,7 +240,7 @@
 				{#if manage.shareable.length > 0}
 					<form
 						method="POST"
-						action="?/share"
+						action="{stay}/share"
 						aria-label="Share"
 						use:enhance={submit}
 						class="grid grid-cols-[1fr_auto] items-end gap-3 sm:grid-cols-[1fr_9rem_auto]"
@@ -267,7 +279,7 @@
 									<div class="flex items-center gap-3.5">
 										<Avatar name={share.name} />
 										<span class="min-w-0 flex-1 truncate text-sm font-medium">{share.name}</span>
-										<form method="POST" action="?/unshare" use:enhance={submit}>
+										<form method="POST" action="{stay}/unshare" use:enhance={submit}>
 											<input type="hidden" name="account" value={share.accountId} />
 											<button class={dangerSm} type="submit" disabled={busy.pending}>
 												Withdraw <span class="sr-only">share with {share.name}</span>
@@ -276,7 +288,7 @@
 									</div>
 									<form
 										method="POST"
-										action="?/share"
+										action="{stay}/share"
 										use:enhance={submit}
 										class="flex items-center gap-1.5 pl-11"
 									>
