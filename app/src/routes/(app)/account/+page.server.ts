@@ -21,7 +21,8 @@ import type { Actions, PageServerLoad } from './$types';
 export type Answer =
 	| { where: 'password'; problems?: Problems; saved?: true }
 	| { where: 'delete'; problems: Problems }
-	| { where: 'key'; problem?: string; done?: 'saved' | 'removed' };
+	| { where: 'key'; problem?: string; saved?: true }
+	| { where: 'removeKey'; problem?: string; removed?: true };
 
 const field = (data: FormData, name: string) => {
 	const value = data.get(name);
@@ -103,14 +104,15 @@ export const actions = {
 			new Date()
 		);
 		if (!result.ok) return fail(400, { where: 'key', problem: result.problem } satisfies Answer);
-		return { where: 'key', done: 'saved' } satisfies Answer;
+		return { where: 'key', saved: true } satisfies Answer;
 	},
 
 	removeKey: async (event) => {
 		const account = event.locals.account;
 		if (!account) redirect(303, resolve('/signin'));
 		const result = await removeTeamKey(await getDb(), account.id, new Date());
-		if (!result.ok) return fail(400, { where: 'key', problem: result.problem } satisfies Answer);
-		return { where: 'key', done: 'removed' } satisfies Answer;
+		if (!result.ok)
+			return fail(400, { where: 'removeKey', problem: result.problem } satisfies Answer);
+		return { where: 'removeKey', removed: true } satisfies Answer;
 	}
 } satisfies Actions;

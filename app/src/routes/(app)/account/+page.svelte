@@ -5,7 +5,7 @@
 	import Day from '#lib/ui/Day.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import {
-		dangerSm,
+		danger,
 		dangerSolid,
 		dangerSolidLg,
 		input,
@@ -13,7 +13,6 @@
 		problemBox,
 		savedBox,
 		soft,
-		solid,
 		solidLg
 	} from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
@@ -22,24 +21,33 @@
 
 	/**
 	 * Who is signed in, the way back in, and the way out. The same calm rows as the dashboard; changing
-	 * the password and deleting the account each open a sheet of their own.
+	 * the password, saving the team's key and deleting the account each open a sheet of their own.
 	 */
 	let { data, form }: PageProps = $props();
 	const CODES = 10;
 	const PASSWORD_SHEET = 'change-password';
 	const DELETE_SHEET = 'delete-account';
+	const KEY_SHEET = 'team-key';
 	let passwordSheet: HTMLElement | undefined = $state();
+	let keySheet: HTMLElement | undefined = $state();
 	const { submit, ...busy } = oneAtATime();
-	const keyForm = oneAtATime();
+	const keySave = oneAtATime();
+	const keyRemove = oneAtATime();
 	const leaving = oneAtATime();
 	const problems = $derived(form?.where === 'password' ? (form.problems ?? {}) : {});
 	const passwordSaved = $derived(form?.where === 'password' && form.saved === true);
-	const keyAnswer = $derived(form?.where === 'key' ? form : null);
+	const keySaved = $derived(form?.where === 'key' && form.saved === true);
+	const keyProblem = $derived(form?.where === 'key' ? form.problem : undefined);
+	const keyRemoved = $derived(form?.where === 'removeKey' && form.removed === true);
+	const removeProblem = $derived(form?.where === 'removeKey' ? form.problem : undefined);
 	const deleteProblems = $derived(form?.where === 'delete' ? form.problems : {});
 
-	// A changed password closes its sheet; the answer is then read on the page, under the row.
+	// A change that is done closes its sheet; the answer is then read on the page, under the row.
 	$effect(() => {
 		if (passwordSaved && passwordSheet?.matches(':popover-open')) passwordSheet.hidePopover();
+	});
+	$effect(() => {
+		if (keySaved && keySheet?.matches(':popover-open')) keySheet.hidePopover();
 	});
 </script>
 
@@ -56,6 +64,21 @@
 
 {#snippet changePassword()}
 	<button class={soft} type="button" popovertarget={PASSWORD_SHEET}>Change password</button>
+{/snippet}
+
+{#snippet keyActions()}
+	<div class="flex flex-wrap items-center gap-2">
+		{#if data.key?.ready}
+			<button class={soft} type="button" popovertarget={KEY_SHEET}>
+				{data.key.status ? 'Replace key' : 'Add key'}
+			</button>
+		{/if}
+		{#if data.key?.status}
+			<form method="POST" action="?/removeKey" use:enhance={keyRemove.submit}>
+				<button class={danger} type="submit" disabled={keyRemove.pending}>Remove key</button>
+			</form>
+		{/if}
+	</div>
 {/snippet}
 
 {#snippet deleteAccount()}
@@ -83,60 +106,27 @@
 	{#if data.key}
 		<section class="space-y-3" aria-labelledby="key-heading">
 			<h2 id="key-heading" class={panelTitle}>Your team’s Claude key</h2>
-			<p class="max-w-prose text-mute">
-				Kairan will check changes for clashes with your team’s own Claude key, paid by your team.
-				Nothing uses it yet. It is stored locked, and shown here only by its last four characters.
-			</p>
-			{#if keyAnswer?.done === 'saved'}
-				<p role="status" class={savedBox}>Key saved.</p>
-			{:else if keyAnswer?.done === 'removed'}
-				<p role="status" class={savedBox}>Key removed.</p>
-			{:else if keyAnswer?.problem}
-				<p role="alert" class={problemBox}>{keyAnswer.problem}</p>
-			{/if}
 			{#if data.key.status}
-				<TileRow icon="key" title="A key ending in {data.key.status.lastFour}">
-					Saved on <Day at={data.key.status.setAt} />.
-					{#snippet action()}
-						<form method="POST" action="?/removeKey" use:enhance={keyForm.submit}>
-							<button class={dangerSm} type="submit" disabled={keyForm.pending}>
-								Remove key
-							</button>
-						</form>
-					{/snippet}
+				<TileRow icon="key" title="A key ending in {data.key.status.lastFour}" action={keyActions}>
+					Saved on <Day at={data.key.status.setAt} />. Kairan will check changes for clashes with
+					it; nothing uses it yet.
+				</TileRow>
+			{:else}
+				<TileRow icon="key" title="No key saved" action={data.key.ready ? keyActions : undefined}>
+					{#if data.key.ready}
+						Kairan will check changes for clashes with your team’s own Claude key, paid by your
+						team. Nothing uses it yet.
+					{:else}
+						Saving a key is not switched on for this site yet.
+					{/if}
 				</TileRow>
 			{/if}
-			{#if data.key.ready}
-				<form
-					method="POST"
-					action="?/key"
-					use:enhance={keyForm.submit}
-					novalidate
-					class="max-w-md space-y-4"
-				>
-					<fieldset disabled={keyForm.pending} class="min-w-0 space-y-4">
-						<div>
-							<label for="key">{data.key.status ? 'New Claude API key' : 'Claude API key'}</label>
-							<input
-								class={input}
-								id="key"
-								name="key"
-								type="password"
-								autocomplete="off"
-								spellcheck="false"
-								aria-describedby="key-hint"
-							/>
-							<p id="key-hint" class="mt-1 text-sm text-mute">
-								It starts with sk-ant-. Make one at console.anthropic.com.
-							</p>
-						</div>
-						<button class={solid} type="submit">
-							{data.key.status ? 'Replace key' : 'Save key'}
-						</button>
-					</fieldset>
-				</form>
-			{:else}
-				<p class="text-mute">Saving a key is not switched on for this site yet.</p>
+			{#if keySaved}
+				<p role="status" class={savedBox}>Key saved.</p>
+			{:else if keyRemoved}
+				<p role="status" class={savedBox}>Key removed.</p>
+			{:else if removeProblem}
+				<p role="alert" class={problemBox}>{removeProblem}</p>
 			{/if}
 		</section>
 	{/if}
@@ -258,6 +248,52 @@
 		</div>
 	</form>
 </Sheet>
+
+{#if data.key?.ready}
+	<Sheet
+		id={KEY_SHEET}
+		title={data.key.status ? 'Replace your team’s Claude key' : 'Add your team’s Claude key'}
+		line="It is stored locked, and shown only by its last four characters."
+		reopen={keyProblem !== undefined}
+		bind:sheet={keySheet}
+	>
+		<form
+			method="POST"
+			action="?/key"
+			use:enhance={keySave.submit}
+			novalidate
+			class="flex min-h-0 flex-1 flex-col"
+		>
+			<fieldset
+				disabled={keySave.pending}
+				class="min-w-0 flex-1 space-y-4 overflow-y-auto px-6 pt-4 pb-6"
+			>
+				{#if keyProblem}
+					<p role="alert" class={problemBox}>{keyProblem}</p>
+				{/if}
+				<div>
+					<label for="key">Claude API key</label>
+					<input
+						class={input}
+						id="key"
+						name="key"
+						type="password"
+						autocomplete="off"
+						spellcheck="false"
+						aria-invalid={keyProblem ? 'true' : undefined}
+						aria-describedby="key-hint"
+					/>
+					<p id="key-hint" class="mt-1 text-sm text-mute">
+						It starts with sk-ant-. Make one at console.anthropic.com.
+					</p>
+				</div>
+			</fieldset>
+			<div class="flex-none border-t border-line px-6 py-4">
+				<button class="{solidLg} w-full" type="submit" disabled={keySave.pending}>Save key</button>
+			</div>
+		</form>
+	</Sheet>
+{/if}
 
 {#if !data.ownerMustWait}
 	<Sheet

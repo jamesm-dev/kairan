@@ -467,21 +467,31 @@ test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude ke
 	const fakeKey = (end: string) => ['sk', 'ant', 'api03', `${'x'.repeat(40)}${end}`].join('-');
 	expect(await newAccount(page.request, emailFor(info))).toBe(200);
 	await page.goto('/account');
+	await page.waitForLoadState('networkidle');
+	// A row like the others: its buttons open a sheet with the one field.
 	const section = page.getByRole('region', { name: 'Your team’s Claude key' });
 	await expect(section).toContainText('Nothing uses it yet.');
-	const save = async (key: string, button: string) => {
-		await section.getByLabel(/Claude API key/).fill(key);
-		await section.getByRole('button', { name: button }).click();
+	await expect(section.getByText('No key saved')).toBeVisible();
+	const sheet = page.locator('#team-key');
+	const save = async (key: string, opener: string, title: string) => {
+		const open = page.getByRole('dialog', { name: title });
+		if (!(await open.isVisible())) await section.getByRole('button', { name: opener }).click();
+		await open.getByLabel('Claude API key').fill(key);
+		await open.getByRole('button', { name: 'Save key' }).click();
+		return open;
 	};
 
-	await save('my-password-is-not-a-key', 'Save key');
-	await expect(section.getByRole('alert')).toContainText('does not look like a Claude API key');
-	await save(fakeKey('AbC1'), 'Save key');
+	const adding = await save('my-password-is-not-a-key', 'Add key', 'Add your team’s Claude key');
+	// A refusal keeps the sheet open, with the answer in it.
+	await expect(adding.getByRole('alert')).toContainText('does not look like a Claude API key');
+	await save(fakeKey('AbC1'), 'Add key', 'Add your team’s Claude key');
+	await expect(sheet).toBeHidden();
 	await expect(section.getByRole('status')).toHaveText('Key saved.');
 	await expect(section.getByText('A key ending in AbC1')).toBeVisible();
-	await expect(section.getByLabel('New Claude API key')).toHaveValue('');
+	await expect(page.locator('#key')).toHaveValue('');
 
-	await save(fakeKey('dEf2'), 'Replace key');
+	await save(fakeKey('dEf2'), 'Replace key', 'Replace your team’s Claude key');
+	await expect(sheet).toBeHidden();
 	await expect(section.getByText('A key ending in dEf2')).toBeVisible();
 	// The page holds the last four only, never the key.
 	await page.reload();
@@ -491,7 +501,7 @@ test('TSK-78D964 a team owner saves, replaces and removes the team’s Claude ke
 	await section.getByRole('button', { name: 'Remove key' }).click();
 	await expect(section.getByRole('status')).toHaveText('Key removed.');
 	await expect(section.getByText(/A key ending in/)).toHaveCount(0);
-	await expect(section.getByRole('button', { name: 'Save key' })).toBeVisible();
+	await expect(section.getByRole('button', { name: 'Add key' })).toBeVisible();
 });
 
 test('TSK-186C54 the sign-in and account pages run clean and fit a phone', async ({
