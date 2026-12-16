@@ -17,6 +17,8 @@ import {
 	teamKey
 } from '#lib/server/db/schema.ts';
 import type { Opened } from '#lib/server/db/types.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
+import { createDocument, openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import {
 	createDepartment,
 	createInvite,
@@ -192,6 +194,52 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		expect(
 			await deleteAccount(db(), member.id, { password: PASSWORD }, later(3000), 'c-m')
 		).toEqual({ ok: false, problems: { form: 'Sign in again to delete your account.' } });
+	});
+
+	it('what a member wrote stays in the document, and its history names them by their label', async () => {
+		const t = await team();
+		const label = (await memberOf(db(), t.member.id))!.label;
+		const made = await createDocument(
+			db(),
+			t.owner.id,
+			{ title: `Closing up ${n}`, text: '1. Turn off the lights.\n', departmentIds: [] },
+			T0
+		);
+		if (!made.ok) throw new Error(made.problem);
+		const editing = (await openEditor(db(), t.member.id, made.id))!;
+		const written = `${editing.official}2. Lock the back door.\n`;
+		const base = editing.document.version;
+		expect(
+			await saveDraft(db(), t.member.id, made.id, { text: written, baseVersion: base }, later(500))
+		).toEqual({ ok: true });
+		const savedAt = later(500).toISOString();
+		expect(
+			await submitDraft(
+				db(),
+				t.member.id,
+				made.id,
+				{ reason: 'Nobody checked the back door', baseVersion: base, savedAt },
+				later(500)
+			)
+		).toEqual({ ok: true, version: base + 1 });
+		const latest = async () => (await documentHistory(db(), t.owner.id, made.id))!.entries[0]!;
+		// While they are in the team, the team owner sees them by their email.
+		expect(await latest()).toMatchObject({
+			who: t.member.email,
+			reason: 'Nobody checked the back door'
+		});
+
+		expect(
+			await deleteAccount(db(), t.member.id, { password: PASSWORD }, later(1000), 'c-w')
+		).toEqual({ ok: true });
+		// Their step is still the official text, and the history keeps their change under their label.
+		expect((await openEditor(db(), t.owner.id, made.id))!.official).toBe(written);
+		const kept = await latest();
+		expect(kept).toMatchObject({ who: label, reason: 'Nobody checked the back door' });
+		expect(JSON.stringify(kept.steps)).toContain('Lock the back door.');
+		expect(JSON.stringify(await documentHistory(db(), t.owner.id, made.id))).not.toContain(
+			t.member.email
+		);
 	});
 
 	it('a team owner waits while others are in the team, then may go, taking the invite links and the key with them', async () => {

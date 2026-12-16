@@ -109,7 +109,14 @@ export async function submit(page: Page, from: string, to: string, reason: strin
 	await page.waitForLoadState('networkidle');
 	const text = await box.inputValue();
 	expect(text).toContain(from);
-	await box.fill(text.replace(from, to));
+	const wanted = text.replace(from, to);
+	// On an iPhone the page's script can still be starting while the box is filled: the box's text is
+	// set again, the selection goes, and the new words land after the old ones (the text twice, seen on
+	// a push on 2026-12-17). So the box must hold exactly the new text before it is sent.
+	await expect(async () => {
+		await box.fill(wanted);
+		await expect(box).toHaveValue(wanted, { timeout: 1_000 });
+	}).toPass();
 	await page.getByRole('button', { name: 'Review changes' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes');
 	await page.waitForLoadState('networkidle');

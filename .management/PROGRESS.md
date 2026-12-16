@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 57/75 | in-progress |
+| 1 | Agree on one SOP | 58/75 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/10 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -56,7 +56,7 @@ What remains: the model scores, which wait for the owner, and the release.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
 
-What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in seven built tasks, listed under In progress on the board.
+What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in six built tasks, listed under In progress on the board.
 
 ## Phase 2 — Settle clashes
 
