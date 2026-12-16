@@ -60,6 +60,20 @@ describe('rewriteLinks', () => {
 	});
 });
 
+describe('a long paragraph', () => {
+	it('keeps every link’s place, and 33,000 lines of links take well under the time they used to', () => {
+		const md = 'x\r\n[[Old]] and [[Old]]\n[[Other]]\r\n[[Old]]';
+		expect(rewriteLinks(md, { Old: 'Newer' })).toBe(
+			'x\r\n[[Newer]] and [[Newer]]\n[[Other]]\r\n[[Newer]]'
+		);
+		// The largest text allowed, one link to a line. Looking each line up from the top took 7 s here.
+		const long = '[[a]]\n'.repeat(33_000);
+		const started = performance.now();
+		expect(extractLinks(long)).toHaveLength(33_000);
+		expect(performance.now() - started).toBeLessThan(3500);
+	});
+});
+
 describe('TSK-E13324 linkFinder', () => {
 	const rota = { id: 'a', title: 'Opening rota', was: ['Rota', 'Old rota'] };
 	const keys = { id: 'b', title: 'Keys' };

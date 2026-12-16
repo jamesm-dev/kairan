@@ -439,5 +439,25 @@ describe('TSK-A65361 the team owner edits a document directly', () => {
 			expect((await rename(id, 'Alarm codes', at(84))).ok).toBe(true);
 			expect(await page(owner)).toContain(`href="/documents/${id}">Alarm codes</a>`);
 		});
+
+		it('TSK-E13324 an old name never leads past the document that has it now, though the reader cannot see that one', async () => {
+			const open = async (title: string, text: string) => {
+				const made = await createDocument(db(), owner, { title, text, departmentIds: [] }, at(90));
+				if (!made.ok) throw new Error(made.problem);
+				return made.id;
+			};
+			const gaveUp = await open('Night list', BASE);
+			const linking = await open('Night shift', 'See [[Night list]].\n');
+			expect((await rename(gaveUp, 'Evening list', at(91))).ok).toBe(true);
+			const page = async (who: string) =>
+				(await openDocument(db(), who, linking))!.document.html as string;
+			expect(await page(viewer)).toContain(`href="/documents/${gaveUp}">Evening list</a>`);
+
+			// Only older records hold this: the migration that made titles unique renamed the second of two.
+			const hidden = await make('Night list for HR');
+			await db().update(document).set({ title: 'Night list' }).where(eq(document.id, hidden));
+			expect(await page(viewer)).not.toContain('/documents/');
+			expect(await page(owner)).toContain(`href="/documents/${hidden}">Night list</a>`);
+		});
 	});
 });

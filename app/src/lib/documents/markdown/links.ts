@@ -80,13 +80,16 @@ function scan(md: string): Found[] {
 function scanParagraph(lines: { start: number; text: string }[], found: Found[]): void {
 	// Join with a single character per break; offsets map back through `lines`.
 	const text = lines.map((l) => l.text).join('\n');
+	// Places are asked for in order, so the line is never looked for from the top again: a paragraph of
+	// thousands of lines and links would take that many times as long.
+	let line = 0;
+	let before = 0; // how much of `text` comes before `line`
 	const offsetOf = (p: number) => {
-		let acc = 0;
-		for (const l of lines) {
-			if (p <= acc + l.text.length) return l.start + (p - acc);
-			acc += l.text.length + 1;
+		while (line < lines.length - 1 && p > before + lines[line]!.text.length) {
+			before += lines[line]!.text.length + 1;
+			line++;
 		}
-		return lines[lines.length - 1]!.start + lines[lines.length - 1]!.text.length;
+		return lines[line]!.start + (p - before);
 	};
 	let p = 0;
 	while (p < text.length) {

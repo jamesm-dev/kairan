@@ -439,8 +439,8 @@ export async function linkTargets(
 		if (!find(title)) unknown.set(title.toLowerCase(), title);
 	if (unknown.size === 0) return targets;
 	const name = sql`lower(${event.before})`;
-	// Whoever gave a name up last has its links, readable here or not: a link never moves to another
-	// document because the reader may not see the right one.
+	// Whoever has the name now, or else gave it up last, has its links, readable here or not: a link
+	// never moves to another document because the reader may not see the right one.
 	const renamed = await db
 		.selectDistinctOn([name], { id: event.documentId, title: event.before })
 		.from(event)
@@ -451,6 +451,17 @@ export async function linkTargets(
 				inArray(
 					name,
 					[...unknown.values()].slice(0, MOST_OLD_NAMES).map((title) => sql`lower(${title})`)
+				),
+				notExists(
+					db
+						.select({ id: document.id })
+						.from(document)
+						.where(
+							and(
+								eq(document.organizationId, organizationId),
+								sql`lower(${document.title}) = ${name}`
+							)
+						)
 				)
 			)
 		)
