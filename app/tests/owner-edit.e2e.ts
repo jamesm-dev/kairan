@@ -208,6 +208,8 @@ test.describe('TSK-707A42 nobody else edits directly', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('New starter checklist');
 		await expect(box(page)).toHaveCount(0);
 		await expect(save(page)).toHaveCount(0);
+		// Safari: leaving while the page's scripts still load makes SvelteKit load the page again.
+		await page.waitForLoadState('networkidle');
 
 		expect((await post(page, CHECKLIST)).status()).toBe(400);
 		await page.goto(CHECKLIST);
