@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [roadmap, project]
 status: active
 ---
@@ -106,7 +106,7 @@ deadlines close, and any line can say why it says that.
 
 **Exit criteria**
 - [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
-- [ ] A round closes at its deadline with nobody on the site, proven with a controlled clock.
+- [x] A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)
 - [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
 - [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
 - [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.

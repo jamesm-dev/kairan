@@ -1,7 +1,7 @@
 ---
 title: SOP Editor With Drafts
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [epic, agreeing]
 status: in-progress
 theme: Agreeing On Changes
@@ -28,7 +28,7 @@ A person creates a document in Markdown, edits it privately, and submits the res
 - [x] Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display — verified by render.test.ts (render is safe), 06ad430, 2026-12-16 (3 pts) ^tsk-ec0c00
 - [ ] The editor works with a keyboard alone and at phone width (3 pts) ^tsk-e4b98c
 - [x] Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a "Kairan style" switch shows it as plain Markdown instead, and the choice is kept — verified by document.e2e.ts and editor.e2e.ts (the Kairan style switch, kept), 06ad430, d64b1e7 and 7fef221, 2026-12-16 (2 pts) ^tsk-b3a525
-- [ ] A new document saves itself as a private draft while it is written and when the page is left; the author finds it under "Your drafts", continues or discards it, and creating the document removes it (3 pts) ^tsk-74b8e4
+- [x] A new document saves itself as a private draft while it is written and when the page is left; the author finds it under "Your drafts", continues or discards it, and creating the document removes it — verified by new-drafts.test.ts (private to its author, discarded, removed when the document is created) and drafts.e2e.ts (saved while typing and on leaving, under Your drafts), b58090c and bc88de3, 2026-12-17 (3 pts) ^tsk-74b8e4
 - [ ] Beside "New document", a person imports a Word, PDF, web page, Markdown or text file up to 5 MB; it becomes a draft of a new document with its title and Markdown (a taken title gets the next free number: 2.0, 3.0…), and says what could not be kept (5 pts) ^tsk-bd7756
 - [ ] An import refuses unsupported, broken, protected, oversized and booby-trapped files in plain words, within bounded memory and time, proven by tests (2 pts) ^tsk-7c6b81
 
