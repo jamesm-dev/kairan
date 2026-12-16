@@ -50,10 +50,14 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		const changes = panel
 			.getByRole('list', { name: 'Changes, newest first' })
 			.locator(':scope > li');
-		await expect(changes).toHaveCount(7);
+		await expect(changes).toHaveCount(8);
 
-		// The newest: who, what and why, then the old line and the new one, the changed words marked.
-		const newest = changes.first();
+		// The owner's own edit is marked as that, and says so when no reason was given.
+		await expect(changes.first()).toContainText('You changed 1 step, as the owner');
+		await expect(changes.first()).toContainText('Edited directly by the owner');
+
+		// A change: who, what and why, then the old line and the new one, the changed words marked.
+		const newest = changes.nth(1);
 		await expect(newest).toContainText('writer@kairan.test changed 1 step');
 		await expect(newest).toContainText(
 			'Payroll closes on the 20th: anyone added later is paid a month late.'
@@ -64,9 +68,9 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await expect(newest.getByText('Removed:', { exact: true })).toHaveCount(1);
 		await expect(newest.getByText('Added:', { exact: true })).toHaveCount(1);
 
-		await expect(changes.nth(2)).toContainText('approver@kairan.test moved 1 step');
-		await expect(changes.nth(2)).toContainText('Moved up 2 places');
-		await expect(changes.nth(2)).toContainText('6. Go through the fire safety rules');
+		await expect(changes.nth(3)).toContainText('approver@kairan.test moved 1 step');
+		await expect(changes.nth(3)).toContainText('Moved up 2 places');
+		await expect(changes.nth(3)).toContainText('6. Go through the fire safety rules');
 		await expect(changes.last()).toContainText('You created it');
 		await expect(changes.last()).toContainText('Who can see it: Whole team → HR');
 		await expect(changes.last()).toContainText('and 6 more steps');
@@ -84,10 +88,10 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		const changes = panel
 			.getByRole('list', { name: 'Changes, newest first' })
 			.locator(':scope > li');
-		await expect(changes).toHaveCount(7);
+		await expect(changes).toHaveCount(8);
 		await expect(panel).not.toContainText('@kairan.test');
-		await expect(changes.first()).toContainText(/Member \d+ changed 1 step/);
-		await expect(changes.nth(3)).toContainText('You changed 1 step and removed 1 step');
+		await expect(changes.first()).toContainText(/Member \d+ changed 1 step, as the owner/);
+		await expect(changes.nth(4)).toContainText('You changed 1 step and removed 1 step');
 	});
 
 	test('on a phone it is a drawer over the page, closed until asked for', async ({ page }) => {

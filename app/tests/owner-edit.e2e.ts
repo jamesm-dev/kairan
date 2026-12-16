@@ -1,0 +1,247 @@
+import {
+	expect,
+	test,
+	type APIResponse,
+	type Browser,
+	type Page,
+	type TestInfo
+} from '@playwright/test';
+
+/** The team owner edits a document in place, official at once (ADR-0018; accounts/demo.ts). */
+const PASSWORD = 'demo-password';
+const OWNER = 'demo@kairan.test';
+const EDITOR = 'editor@kairan.test';
+const VIEWER = 'viewer@kairan.test';
+const OTHER_OWNER = 'other@kairan.test';
+/** The demo document five people changed: read here, never saved. */
+const CHECKLIST = '/documents/00000000-0000-4000-8000-000000000107';
+const PRICES = '/documents/00000000-0000-4000-8000-000000000102';
+const OFFICIAL = '## Start\n\n1. First step\n2. Second step\n';
+
+const originOf = (info: TestInfo) =>
+	new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
+
+/** Straight to the password step: no email lookup, which is rate-limited. */
+async function signInAs(page: Page, email: string, info = test.info()) {
+	const response = await page.request.post('/signin?/password', {
+		form: { email, password: PASSWORD },
+		headers: { origin: originOf(info) }
+	});
+	expect(response.ok()).toBe(true);
+}
+
+async function windowFor(browser: Browser, email: string, info: TestInfo) {
+	const context = await browser.newContext({ ...info.project.use });
+	const page = await context.newPage();
+	await signInAs(page, email, info);
+	return page;
+}
+
+/** Where a redirect goes: the server writes it relative to the address asked for. */
+const landsOn = (response: APIResponse) =>
+	new URL(response.headers()['location'] ?? '', response.url()).pathname;
+
+/** A new document of the owner's, open to the whole team. Named E2E: the access tests leave those out. */
+async function createDocument(page: Page, info: TestInfo) {
+	const title = `E2E owner ${info.project.name} ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+	const made = await page.request.post('/documents/new?/create', {
+		form: { title, text: OFFICIAL },
+		headers: { origin: originOf(info), accept: 'text/html' },
+		maxRedirects: 0
+	});
+	const path = landsOn(made);
+	expect(path, await made.text()).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
+	return path;
+}
+
+const box = (page: Page) => page.getByLabel('Markdown', { exact: true });
+const edit = (page: Page) => page.getByRole('link', { name: 'Edit', exact: true });
+const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+/** Tries the save itself, without the page: what the server answers to anyone who asks. */
+const post = (page: Page, path: string, info = test.info()) =>
+	page.request.post(`${path}?/edit`, {
+		form: { text: 'Taken over.\n', baseVersion: '1', reason: 'Mine' },
+		headers: { origin: originOf(info), accept: 'text/html' },
+		maxRedirects: 0
+	});
+
+test.describe('TSK-A65361 the team owner edits in place', () => {
+	test('Edit opens the text where it was, fits the screen, and Cancel goes back', async ({
+		page
+	}) => {
+		const problems: string[] = [];
+		page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+		page.on('pageerror', (e) => problems.push(e.message));
+		await signInAs(page, OWNER);
+		await page.goto(CHECKLIST);
+		// Safari reports scripts cut off by the next visit as errors: let them load first.
+		await page.waitForLoadState('networkidle');
+		await edit(page).click();
+		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}\\?edit$`));
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('New starter checklist');
+		await expect(box(page)).toHaveValue(/Give a tour of the office, and show where/);
+		await expect(save(page)).toBeVisible();
+
+		await page.getByRole('button', { name: 'Preview' }).click();
+		await expect(box(page)).toBeHidden();
+		await expect(
+			page.getByRole('region', { name: 'Preview' }).getByText('Have lunch with the team')
+		).toBeVisible();
+		await page.getByRole('button', { name: 'Write' }).click();
+		await expect(box(page)).toBeVisible();
+
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		expect(overflow).toBe(0);
+
+		// Nothing typed: nothing to ask about.
+		await page.getByRole('link', { name: 'Cancel' }).click();
+		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}$`));
+		await expect(box(page)).toHaveCount(0);
+		expect(problems).toEqual([]);
+	});
+
+	test('Save makes it official at once, and History shows it as the owner’s, line by line', async ({
+		page
+	}, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, OWNER);
+		const path = await createDocument(page, info);
+		await page.goto(path);
+		await edit(page).click();
+		await expect(box(page)).toHaveValue(OFFICIAL);
+		await page.waitForLoadState('networkidle');
+		await box(page).fill(OFFICIAL.replace('Second step', 'Second step, checked twice'));
+
+		// Leaving with words typed asks first, and staying keeps them.
+		page.once('dialog', (dialog) => dialog.dismiss());
+		await page.getByRole('link', { name: 'Cancel' }).click();
+		await expect(page).toHaveURL(new RegExp(`${path}\\?edit$`));
+		await expect(box(page)).toHaveValue(/checked twice/);
+
+		await save(page).click();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		await expect(box(page)).toHaveCount(0);
+		await expect(
+			page.locator('.md-body').getByText('Second step, checked twice', { exact: true })
+		).toBeVisible();
+		const newest = page
+			.getByRole('list', { name: 'Changes, newest first' })
+			.locator(':scope > li')
+			.first();
+		await expect(newest).toContainText('You changed 1 step, as the owner');
+		await expect(newest).toContainText('Edited directly by the owner');
+		await expect(newest.locator('mark')).toHaveText([', checked twice']);
+
+		// Ctrl+S saves too, and a reason, when given, is the one recorded.
+		await edit(page).click();
+		await page.waitForLoadState('networkidle');
+		await page.getByLabel(/Why are you making this change/).fill('Once is enough');
+		await box(page).fill(OFFICIAL);
+		await box(page).press('Control+s');
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		await expect(newest).toContainText('Once is enough');
+	});
+
+	test('when the document moved on, nothing is lost: the words stay, and saving again is a choice', async ({
+		page,
+		browser
+	}, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, OWNER);
+		const path = await createDocument(page, info);
+		await page.goto(`${path}?edit`);
+		await page.waitForLoadState('networkidle');
+		const other = await windowFor(browser, OWNER, info);
+		try {
+			await other.goto(`${path}?edit`);
+			await other.waitForLoadState('networkidle');
+			await box(other).fill(OFFICIAL.replace('First step', 'First step, from the other tab'));
+			await save(other).click();
+			await expect(other).toHaveURL(new RegExp(`${path}$`));
+		} finally {
+			await other.context().close();
+		}
+
+		const mine = OFFICIAL.replace('Second step', 'Second step, mine');
+		await box(page).fill(mine);
+		await save(page).click();
+		await expect(page.getByRole('alert')).toContainText('changed while you were editing');
+		await expect(page.getByRole('link', { name: 'Read the current version first' })).toBeVisible();
+		await expect(box(page)).toHaveValue(mine);
+
+		await save(page).click();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		await expect(
+			page.locator('.md-body').getByText('Second step, mine', { exact: true })
+		).toBeVisible();
+	});
+});
+
+test.describe('TSK-A65361 without script', () => {
+	test.use({ javaScriptEnabled: false });
+
+	test('Edit and Save work through the server', async ({ page }, info) => {
+		test.skip(info.project.name !== 'laptop', 'It changes the shared database: one project only');
+		await signInAs(page, OWNER);
+		const path = await createDocument(page, info);
+		await page.goto(path);
+		await edit(page).click();
+		await box(page).fill(OFFICIAL.replace('First step', 'First step, plainly'));
+		await save(page).click();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		await expect(
+			page.locator('.md-body').getByText('First step, plainly', { exact: true })
+		).toBeVisible();
+	});
+});
+
+test.describe('TSK-707A42 nobody else edits directly', () => {
+	test('an editor’s Edit is their private draft, and neither the page nor the server gives them more', async ({
+		page
+	}) => {
+		await signInAs(page, EDITOR);
+		await page.goto(CHECKLIST);
+		await expect(edit(page)).toHaveAttribute('href', new RegExp(`${CHECKLIST}/edit$`));
+		await page.goto(`${CHECKLIST}?edit`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('New starter checklist');
+		await expect(box(page)).toHaveCount(0);
+		await expect(save(page)).toHaveCount(0);
+
+		expect((await post(page, CHECKLIST)).status()).toBe(400);
+		await page.goto(CHECKLIST);
+		await expect(page.getByText('Taken over.')).toHaveCount(0);
+	});
+
+	test('a viewer, another team’s owner and someone signed out change nothing', async ({
+		page,
+		browser
+	}, info) => {
+		const viewer = await windowFor(browser, VIEWER, info);
+		const stranger = await windowFor(browser, OTHER_OWNER, info);
+		try {
+			await viewer.goto(`${PRICES}?edit`);
+			await expect(viewer.getByRole('heading', { level: 1 })).toHaveText('Price list');
+			await expect(box(viewer)).toHaveCount(0);
+			expect((await post(viewer, PRICES, info)).status()).toBe(400);
+
+			expect((await stranger.goto(`${PRICES}?edit`))?.status()).toBe(404);
+			expect([400, 404]).toContain((await post(stranger, PRICES, info)).status());
+		} finally {
+			await viewer.context().close();
+			await stranger.context().close();
+		}
+		// Signed out: sent to sign in.
+		const out = await post(page, PRICES, info);
+		expect(out.status()).toBe(303);
+		expect(landsOn(out)).toBe('/signin');
+
+		await signInAs(page, OWNER);
+		await page.goto(PRICES);
+		await expect(
+			page.getByText('Start from the current list price', { exact: true })
+		).toBeVisible();
+		await expect(page.getByText('Taken over.')).toHaveCount(0);
+	});
+});

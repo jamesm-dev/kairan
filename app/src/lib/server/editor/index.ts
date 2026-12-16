@@ -24,11 +24,9 @@ import {
 	MAX_BLOCKS,
 	MAX_DOCUMENT_BYTES,
 	diffBlocks,
-	applyChanges,
 	normalizeNewlines,
 	splitBlocks,
 	validateTitle,
-	type BlockKind,
 	type Change
 } from '#lib/documents/markdown/index.ts';
 import { natural } from '#lib/access/reach.ts';
@@ -63,6 +61,7 @@ import {
 	type Done,
 	type Problem
 } from '#lib/server/team/index.ts';
+import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
 
 /** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
 export type ShareRole = { id: string; name: string; permissions: Permission[] };
@@ -139,7 +138,6 @@ export type Review = {
 	stale: boolean;
 };
 
-const STALE = 'This document changed since you started. Look at the changes again.';
 const DRAFT_MOVED = 'Your draft changed since you looked at the changes. Look at them again.';
 const NO_REASON = 'Say why you are making this change.';
 const NO_CHANGE = 'Nothing has changed.';
@@ -164,13 +162,6 @@ function idList(value: unknown): string[] | null {
 	return [...new Set(value)];
 }
 
-/** Thrown inside a write to leave it, writing nothing, with this answer. */
-class Stop extends Error {
-	constructor(readonly answer: Problem) {
-		super('stop');
-	}
-}
-
 /** Text a person typed, normalised, or the words that refuse it (too big, too many blocks). */
 export function checkText(raw: unknown): { text: string } | Problem {
 	if (typeof raw !== 'string') return problem('There is no text to save.');
@@ -179,14 +170,6 @@ export function checkText(raw: unknown): { text: string } | Problem {
 	if (splitBlocks(text).length > MAX_BLOCKS) return problem(TOO_MANY);
 	return { text };
 }
-
-/** Takes the document's row lock and gives its version as it is now. */
-const lockDocument = (tx: Db, documentId: string) =>
-	tx
-		.select({ version: document.version })
-		.from(document)
-		.where(eq(document.id, documentId))
-		.for('update');
 
 /** The actor's team, and the document when it is in that team and they hold doc:edit on it. */
 async function editable(db: Db, actorId: string, documentId: unknown) {
@@ -200,13 +183,6 @@ async function editable(db: Db, actorId: string, documentId: unknown) {
 	if (!(await permissionsOn(db, actorId, doc.id)).has('doc:edit')) return null;
 	return { member, doc };
 }
-
-const sectionsOf = (db: Db, documentId: string) =>
-	db
-		.select({ id: section.id, kind: section.kind, text: section.text, position: section.position })
-		.from(section)
-		.where(eq(section.documentId, documentId))
-		.orderBy(asc(section.position), asc(section.id));
 
 const draftOf = async (db: Db, documentId: string, accountId: string) =>
 	(
@@ -715,34 +691,6 @@ function sameSave(savedAt: unknown, saved: Date): boolean {
 	return Number.isFinite(at) && at === saved.getTime();
 }
 
-/** The draft's blocks in order, each as the official section it keeps (id) or a new one (null). */
-function arrange(base: { id: string; text: string }[], changes: Change[]) {
-	const removed = new Set<string>();
-	const edited = new Map<string, string>();
-	const moved = new Set<string>();
-	for (const c of changes) {
-		if (c.type === 'remove') removed.add(c.id);
-		else if (c.type === 'edit') edited.set(c.id, c.after);
-		else if (c.type === 'move') moved.add(c.id);
-	}
-	const kept = base.filter((b) => !removed.has(b.id));
-	const placed = new Map<number, { id: string | null; text: string }>();
-	for (const c of changes) {
-		if (c.type === 'add') placed.set(c.position, { id: null, text: c.text });
-		if (c.type === 'move') {
-			const b = kept.find((k) => k.id === c.id);
-			if (b) placed.set(c.to, { id: b.id, text: edited.get(b.id) ?? b.text });
-		}
-	}
-	const rest = kept
-		.filter((b) => !moved.has(b.id))
-		.map((b) => ({ id: b.id, text: edited.get(b.id) ?? b.text }));
-	const out: { id: string | null; text: string }[] = [];
-	let r = 0;
-	for (let p = 0; p < rest.length + placed.size; p++) out.push(placed.get(p) ?? rest[r++]!);
-	return out;
-}
-
 /**
  * Makes the actor's draft the official text. Needs a reason (trimmed, 1–500 characters: "Say why you
  * are making this change."), a draft, and `baseVersion` equal to both the draft's base and the
@@ -776,53 +724,16 @@ export async function submitDraft(
 	const checked = checkText(mine.text);
 	if ('problem' in checked) return checked;
 
-	const base = await sectionsOf(db, doc.id);
-	const changes = diffBlocks(base, checked.text);
-	if (changes.every((c) => c.type === 'edit' && c.layoutOnly)) return problem(NO_CHANGE);
-
-	const target = splitBlocks(checked.text);
-	const order = arrange(base, changes);
-	if (
-		order.length !== target.length ||
-		order.some((o, i) => o.text !== target[i]!.text) ||
-		applyChanges(base, changes).join('') !== checked.text
-	)
-		throw new Error('The changes do not give back the draft.');
-	const added = new Map<number, string>(); // draft position -> new section id
-	order.forEach((o, i) => {
-		if (o.id === null) added.set(i, randomUUID());
-	});
-
-	const note = (
-		type: string,
-		sectionId: string,
-		before: string | null,
-		after: string | null
-	): NewEvent => ({
-		documentId: doc.id,
+	const change = rewrite(doc, await sectionsOf(db, doc.id), checked.text, {
 		organizationId: member.organizationId,
-		sectionId,
-		type,
 		actorLabel: member.label,
-		viaAgent: false,
-		at: now,
-		before,
-		after,
-		reason
+		reason,
+		at: now
 	});
-	const events = changes.map((c) =>
-		c.type === 'edit'
-			? note('section.edited', c.id, c.before, c.after)
-			: c.type === 'add'
-				? note('section.added', added.get(c.position)!, null, c.text)
-				: c.type === 'remove'
-					? note('section.removed', c.id, c.before, null)
-					: note('section.moved', c.id, String(c.from), String(c.to))
-	);
+	if (!change) return problem(NO_CHANGE);
 
-	const version = doc.version + 1;
 	try {
-		await record(db, events, async (tx) => {
+		await record(db, change.events, async (tx) => {
 			// Take the lock, then read again what was read before: another change may have got in first.
 			const [now1] = await lockDocument(tx, doc.id);
 			const again = await draftOf(tx, doc.id, actorId);
@@ -831,37 +742,7 @@ export async function submitDraft(
 			// Saved again (another tab) since it was reviewed: the person has not seen this text.
 			if (again.text !== mine.text || !sameSave(input.savedAt, again.savedAt))
 				throw new Stop(problem(DRAFT_MOVED));
-			const current = await sectionsOf(tx, doc.id);
-			if (
-				current.length !== base.length ||
-				current.some((s, i) => s.id !== base[i]!.id || s.text !== base[i]!.text)
-			)
-				throw new Stop(problem(STALE));
-
-			for (const c of changes)
-				if (c.type === 'remove') await tx.delete(section).where(eq(section.id, c.id));
-			const before = new Map(base.map((b) => [b.id, b]));
-			for (let position = 0; position < order.length; position++) {
-				const o = order[position]!;
-				const kind: BlockKind = target[position]!.kind;
-				if (o.id === null) {
-					await tx.insert(section).values({
-						id: added.get(position)!,
-						documentId: doc.id,
-						position,
-						kind,
-						text: o.text
-					});
-					continue;
-				}
-				const was = before.get(o.id)!;
-				if (was.position !== position || was.text !== o.text || was.kind !== kind)
-					await tx
-						.update(section)
-						.set({ position, kind, text: o.text })
-						.where(eq(section.id, o.id));
-			}
-			await tx.update(document).set({ version }).where(eq(document.id, doc.id));
+			await change.write(tx);
 			await tx.delete(draft).where(and(eq(draft.documentId, doc.id), eq(draft.accountId, actorId)));
 		});
 	} catch (error) {
@@ -869,5 +750,5 @@ export async function submitDraft(
 		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
 		throw error;
 	}
-	return { ok: true, version };
+	return { ok: true, version: change.version };
 }

@@ -115,7 +115,9 @@
 								<div class="min-w-0 flex-1">
 									<p class="text-sm leading-snug">
 										<span class="font-medium">{entry.you ? 'You' : entry.who}</span>
-										{lowerFirst(entry.title)}{entry.viaAgent ? ', through an agent' : ''}
+										{lowerFirst(entry.title)}{entry.asOwner ? ', as the owner' : ''}{entry.viaAgent
+											? ', through an agent'
+											: ''}
 									</p>
 									<p class="mt-0.5 text-xs text-mute">
 										<time datetime={entry.at.toISOString()}>{when.format(entry.at)}</time>

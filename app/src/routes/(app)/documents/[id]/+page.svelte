@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ACTIVITY_COOKIE } from '#lib/activity.ts';
@@ -6,13 +7,39 @@
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { buttonSm } from '#lib/ui/styles.ts';
+	import { buttonSm, ghostSm, solidSm } from '#lib/ui/styles.ts';
 	import Activity, { FOLD_FORM, PANEL } from './Activity.svelte';
+	import OwnerEdit, { OWNER_FORM } from './OwnerEdit.svelte';
 	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const doc = $derived(data.page.document);
+	const here = $derived(resolve('/(app)/documents/[id]', { id: doc.id }));
+
+	// Two ways to change the text: the team owner edits it in place, and anyone with doc:edit, the owner
+	// too, writes a private draft. Only the owner gets the forms in `reach.manage`.
+	const isOwner = $derived(data.page.reach.manage !== null);
+	const drafts = $derived(data.page.permissions.includes('doc:edit'));
+	const refused = $derived(
+		form?.where === 'edit' && form.version !== undefined
+			? {
+					problem: form.problem,
+					text: form.text,
+					reason: form.reason,
+					version: form.version,
+					movedOn: form.movedOn
+				}
+			: undefined
+	);
+	let preview = $state(false);
+	let saving = $state(false);
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+	// Editing starts on the text, not on the preview it may have been left on last time.
+	$effect(() => {
+		if (!data.editor) preview = false;
+	});
 
 	// The activity panel beside the text, from xl up, until folded away (ADR-0018). With script the fold
 	// acts at once and keeps the choice; without it, the form does the same.
@@ -35,17 +62,33 @@
 </svelte:head>
 
 <DocumentBar current={doc.title}>
-	{#if data.page.permissions.includes('doc:edit')}
-		<a class={buttonSm} href={resolve('/(app)/documents/[id]/edit', { id: doc.id })}>
-			{data.page.hasDraft ? 'Continue draft' : 'Edit'}
-		</a>
+	{#if data.editor}
+		{#if mounted}
+			<button type="button" class={ghostSm} onclick={() => (preview = !preview)}>
+				{preview ? 'Write' : 'Preview'}
+			</button>
+		{/if}
+		<a class={buttonSm} href={here}>Cancel</a>
+		<button type="submit" form={OWNER_FORM} disabled={saving} class={solidSm}>Save</button>
+	{:else}
+		{#if drafts && (data.page.hasDraft || !isOwner)}
+			<a
+				class="{buttonSm} {isOwner ? 'max-sm:hidden' : ''}"
+				href={resolve('/(app)/documents/[id]/edit', { id: doc.id })}
+			>
+				{data.page.hasDraft ? 'Continue draft' : 'Edit'}
+			</a>
+		{/if}
+		{#if isOwner}
+			<a class={buttonSm} href="{here}?edit">Edit</a>
+		{/if}
 	{/if}
 	<button
 		type="button"
 		popovertarget={PANEL}
 		aria-label="Activity"
 		title="Activity"
-		class="{iconButton} xl:hidden"
+		class="{iconButton} xl:hidden {data.editor ? 'max-sm:hidden' : ''}"
 	>
 		<Icon name="activity" />
 	</button>
@@ -63,9 +106,24 @@
 			<Icon name="activity" />
 		</button>
 	</form>
-	<Reach reach={data.page.reach} {form} title={doc.title} />
+	{#if !data.editor}<Reach reach={data.page.reach} {form} title={doc.title} />{/if}
 </DocumentBar>
 
-<DocumentBody {doc} />
+{#if data.editor}
+	<!-- What is typed belongs to one document: another one starts afresh. -->
+	{#key doc.id}
+		<OwnerEdit
+			id={doc.id}
+			title={doc.title}
+			editor={data.editor}
+			{refused}
+			draft={!drafts ? 'none' : data.page.hasDraft ? 'has' : 'may'}
+			bind:preview
+			bind:saving
+		/>
+	{/key}
+{:else}
+	<DocumentBody {doc} />
+{/if}
 
 <Activity history={data.history} {docked} documentId={doc.id} />

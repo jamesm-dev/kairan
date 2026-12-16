@@ -278,7 +278,10 @@ test.describe('TSK-04D774 a draft survives, with a live preview', () => {
 		const title = unique(info);
 		const id = await createDocument(page, title);
 
+		// For the team owner, Edit changes the text in place (tests/owner-edit.e2e.ts): a draft is the
+		// other way, offered there.
 		await page.getByRole('link', { name: 'Edit', exact: true }).click();
+		await page.getByRole('link', { name: 'Write a draft instead' }).click();
 		await expect(page).toHaveURL(new RegExp(`/documents/${id}/edit$`));
 		await page.waitForLoadState('networkidle');
 		await expect(savedLine(page, 'Not saved yet')).toBeVisible();

@@ -17,6 +17,7 @@ import { compareText, diffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 
 export type HistoryStep = {
 	kind: 'edited' | 'added' | 'removed' | 'moved' | 'title';
@@ -34,6 +35,8 @@ export type HistoryEntry = {
 	who: string;
 	you: boolean;
 	viaAgent: boolean;
+	/** The team owner's own edit: official at once, without a round (ADR-0018). */
+	asOwner: boolean;
 	reason: string | null;
 	/** What happened, in a few words: "Created it", "Changed 2 steps". */
 	title: string;
@@ -372,6 +375,7 @@ export async function documentHistory(
 			who: nameOf(first.actorLabel),
 			you: first.actorLabel === myLabel,
 			viaAgent: first.viaAgent,
+			asOwner: p.inOrder.some((r) => r.type === OWNER_EDITED),
 			reason: first.reason,
 			title: titleOf(p.inOrder),
 			notes,

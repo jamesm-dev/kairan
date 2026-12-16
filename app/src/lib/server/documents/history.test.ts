@@ -44,6 +44,7 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const told = history.entries.map((e) => [e.who, e.title]);
 		// The team owner sees emails, as on every page.
 		expect(told).toEqual([
+			['demo@kairan.test', 'Changed 1 step'],
 			['writer@kairan.test', 'Changed 1 step'],
 			['lead@kairan.test', 'Changed 2 steps'],
 			['approver@kairan.test', 'Moved 1 step'],
@@ -52,13 +53,15 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			['writer@kairan.test', 'Changed 1 step'],
 			['demo@kairan.test', 'Created it']
 		]);
-		expect(new Set(told.slice(0, -1).map(([who]) => who)).size).toBe(5);
+		// Five members' submitted changes, between the owner's creation and the owner's own edit.
+		expect(new Set(told.slice(1, -1).map(([who]) => who)).size).toBe(5);
 		const at = history.entries.map((e) => e.at.getTime());
 		expect(at).toEqual([...at].sort((a, b) => b - a));
 		expect(at.at(-1)).toBe(NOW.getTime() - 21 * 24 * HOUR);
 		expect(history.entries.every((e) => !e.viaAgent)).toBe(true);
-		// The owner made it, so that one entry is theirs.
+		// The owner made it, and edited it directly last: those two entries are theirs.
 		expect(history.entries.map((e) => e.you)).toEqual([
+			true,
 			false,
 			false,
 			false,
@@ -68,7 +71,16 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			true
 		]);
 
-		const [payroll, lead, moved, editor, trainer, , created] = history.entries;
+		expect(history.entries.map((e) => e.asOwner)).toEqual([true, ...Array<boolean>(7).fill(false)]);
+
+		const [direct, payroll, lead, moved, editor, trainer, , created] = history.entries;
+		expect(direct!.reason).toBe('Edited directly by the owner');
+		expect(direct!.steps.map((s) => shown(s.lines))).toEqual([
+			[
+				'-7. Give a tour of the office',
+				'+7. Give a tour of the office[, and show where the first aid kit is]'
+			]
+		]);
 		expect(payroll!.reason).toBe(
 			'Payroll closes on the 20th: anyone added later is paid a month late.'
 		);
@@ -119,7 +131,9 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		]);
 		const writer = history.entries.filter((e) => e.reason?.startsWith('Payroll'));
 		expect(writer).toHaveLength(1);
-		expect(history.entries[5]!.who).toBe(writer[0]!.who);
+		expect(history.entries[6]!.who).toBe(writer[0]!.who);
+		// Everyone who reads the document sees which change was the owner's own.
+		expect(history.entries.map((e) => e.asOwner).indexOf(true)).toBe(0);
 	});
 
 	it('gives nothing to anyone who cannot read the document, whatever the reason', async () => {
@@ -208,8 +222,8 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const who = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!.entries.map(
 			(e) => e.who
 		);
-		expect(who[0]).toBe('writer@kairan.test');
-		expect(who[1]).toMatch(/^Member \d+$/);
+		expect(who[1]).toBe('writer@kairan.test');
+		expect(who[2]).toMatch(/^Member \d+$/);
 	});
 });
 

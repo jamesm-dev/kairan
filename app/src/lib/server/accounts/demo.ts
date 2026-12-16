@@ -6,6 +6,7 @@ import { record } from '#lib/server/db/record.ts';
 import { account, document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import { ownerEdit } from '#lib/server/editor/owner.ts';
 import {
 	addToDepartment,
 	createDepartment,
@@ -164,7 +165,7 @@ type Part = { kind: 'heading' | 'step'; text: string };
 const heading = (text: string): Part => ({ kind: 'heading', text });
 const step = (text: string): Part => ({ kind: 'step', text });
 
-/** A long HR document that five people changed over three weeks, for the History beside it. */
+/** A long HR document that five people and the owner changed over three weeks, for its History. */
 export const ACTIVITY_DOCUMENT = { id: doc(107), title: 'New starter checklist' };
 const ACTIVITY_START: Part[] = [
 	heading('Before the first day'),
@@ -195,7 +196,7 @@ const insertAfter = (parts: Part[], text: string, added: Part) => {
 	return [...parts.slice(0, at + 1), added, ...parts.slice(at + 1)];
 };
 
-/** Each change: who made it, how long ago, why, and what it did to the steps. */
+/** Each change: who made it, how long ago, why, and what it did to the steps. The owner's is direct. */
 const ACTIVITY_CHANGES: {
 	email: string;
 	hoursAgo: number;
@@ -268,6 +269,18 @@ const ACTIVITY_CHANGES: {
 				p,
 				'Add the new starter to the payroll system',
 				'Add the new starter to payroll before the 20th of the month'
+			)
+	},
+	{
+		email: DEMO_ACCOUNT.email,
+		hoursAgo: 5,
+		// None given: the record says it was edited directly by the owner.
+		reason: '',
+		change: (p) =>
+			reword(
+				p,
+				'Give a tour of the office',
+				'Give a tour of the office, and show where the first aid kit is'
 			)
 	}
 ];
@@ -445,6 +458,18 @@ async function seedActivityDocument(db: Db, ownerId: string, now: Date): Promise
 		const at = new Date(now.getTime() - c.hoursAgo * hour);
 		parts = c.change(parts);
 		const text = fromSections(parts);
+		if (c.email === DEMO_ACCOUNT.email) {
+			const edited = await ownerEdit(
+				db,
+				ownerId,
+				ACTIVITY_DOCUMENT.id,
+				{ text, baseVersion: version, reason: c.reason },
+				at
+			);
+			if (!edited.ok) return;
+			version = edited.version;
+			continue;
+		}
 		const saved = await saveDraft(
 			db,
 			who.id,
