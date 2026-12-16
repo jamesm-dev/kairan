@@ -10,7 +10,8 @@ import {
 	text,
 	timestamp,
 	uniqueIndex,
-	uuid
+	uuid,
+	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
 /** Everything lives in its own Postgres schema: Supabase's public data API only serves `public`. */
@@ -27,10 +28,15 @@ export const document = kairan.table(
 		organizationId: uuid('organization_id').references(() => organization.id),
 		createdAt: instant('created_at').notNull(),
 		// Goes up by one each time a submitted draft changes the text (ADR-0014).
-		version: integer('version').notNull().default(1)
+		version: integer('version').notNull().default(1),
+		// Where changes need agreeing to (ADR-0018): at most one round goes out in this many hours (0: each
+		// change goes out at once), and people have this many to answer (ADR-0019).
+		roundEveryHours: integer('round_every_hours').notNull().default(24),
+		answerHours: integer('answer_hours').notNull().default(48)
 	},
 	(t) => [
 		index('document_organization').on(t.organizationId),
+		check('document_round_hours', sql`${t.roundEveryHours} >= 0 and ${t.answerHours} > 0`),
 		// Two documents of a team never share a title, whatever the case.
 		uniqueIndex('document_team_title')
 			.on(t.organizationId, sql`lower(${t.title})`)
@@ -84,11 +90,18 @@ export const event = kairan.table(
 		at: instant('at').notNull(),
 		before: text('before'),
 		after: text('after'),
-		reason: text('reason')
+		reason: text('reason'),
+		// The waiting change this is about (ADR-0018): asking, each answer, and the steps it changed once
+		// agreed. Null for everything else, and for every entry from before rounds existed.
+		submissionId: uuid('submission_id').references((): AnyPgColumn => submission.id)
 	},
 	(t) => [
 		index('event_document').on(t.documentId, t.id),
 		index('event_organization').on(t.organizationId, t.id),
+		// Who had a title before: asked for each new title, and for links written with an old one.
+		index('event_old_title')
+			.on(t.organizationId, sql`lower(${t.before})`, t.id)
+			.where(sql`${t.type} = 'document.renamed'`),
 		check('event_subject', sql`${t.documentId} is not null or ${t.organizationId} is not null`)
 	]
 );
@@ -166,7 +179,9 @@ export const organization = kairan.table('organization', {
 	ownerAccountId: uuid('owner_account_id')
 		.notNull()
 		.references(() => account.id),
-	createdAt: instant('created_at').notNull()
+	createdAt: instant('created_at').notNull(),
+	// The approval gate for the documents in no department (ADR-0018). Off: a change is official at once.
+	gated: boolean('gated').notNull().default(false)
 });
 
 /** The fixed list of things a role can allow. Rows are inserted by a migration, with the code that checks them. */
@@ -295,7 +310,9 @@ export const department = kairan.table(
 		roleId: uuid('role_id')
 			.notNull()
 			.references(() => role.id),
-		createdAt: instant('created_at').notNull()
+		createdAt: instant('created_at').notNull(),
+		// The approval gate for every document placed in it (ADR-0018).
+		gated: boolean('gated').notNull().default(false)
 	},
 	(t) => [uniqueIndex('department_team_name').on(t.organizationId, sql`lower(${t.name})`)]
 );
@@ -363,9 +380,131 @@ export const draft = kairan.table(
 			.references(() => account.id),
 		baseVersion: integer('base_version').notNull(),
 		text: text('text').notNull(),
-		savedAt: instant('saved_at').notNull()
+		savedAt: instant('saved_at').notNull(),
+		// The waiting change of theirs it revises (ADR-0018): submitting it replaces that change. Null for
+		// a change of its own.
+		submissionId: uuid('submission_id').references(() => submission.id)
 	},
 	(t) => [primaryKey({ columns: [t.documentId, t.accountId] })]
+);
+
+/**
+ * A submitted change that people agree to before it counts (ADR-0018, ADR-0019): one submitted draft,
+ * with its reason. It waits from being submitted until it is agreed (its steps are then in `section`)
+ * or goes back to its author. Changes that go out together share `outAt` and `deadline`: that is a
+ * round. Written only through `record()`, holding the document's row lock, except `handledAt` and the text
+ * that goes with it: picking up one's own change that came back, or letting it go, is the author's own
+ * workspace, like a draft, and writes no event (ADR-0019 rule 9).
+ */
+export const submission = kairan.table(
+	'submission',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		status: text('status', { enum: ['waiting', 'agreed', 'back'] }).notNull(),
+		// The whole text it would make of the version it was written on. Null once nobody needs it.
+		baseVersion: integer('base_version').notNull(),
+		text: text('text'),
+		reason: text('reason').notNull(),
+		submittedAt: instant('submitted_at').notNull(),
+		// Goes up each time its author revises it, so an answer is never given to a text nobody showed.
+		revision: integer('revision').notNull().default(1),
+		revisedAt: instant('revised_at'),
+		revisionReason: text('revision_reason'),
+		// How many steps it only gives another number. They are not among its steps.
+		renumbered: integer('renumbered').notNull().default(0),
+		// When its round went out, and until when people answer. Null while it waits for a round.
+		outAt: instant('out_at'),
+		deadline: instant('deadline'),
+		settledAt: instant('settled_at'),
+		// Why it went back: more than half objected, a step it changes is not what it was, its author took
+		// it back, or it makes the document too long.
+		backWhy: text('back_why', { enum: ['objected', 'changed', 'taken', 'long'] }),
+		// When its author picked up a change that went back, or let it go.
+		handledAt: instant('handled_at')
+	},
+	(t) => [
+		index('submission_document').on(t.documentId, t.outAt),
+		index('submission_waiting')
+			.on(t.documentId, t.deadline)
+			.where(sql`${t.status} = 'waiting'`),
+		index('submission_back')
+			.on(t.accountId, t.documentId)
+			.where(sql`${t.status} = 'back' and ${t.handledAt} is null`),
+		check('submission_status', sql`${t.status} in ('waiting', 'agreed', 'back')`),
+		check('submission_out', sql`(${t.outAt} is null) = (${t.deadline} is null)`)
+	]
+);
+
+/**
+ * What a submitted change does, step by step, as it was submitted: enough to show it and to make it
+ * again on a text that has moved on elsewhere. Renumbering alone is left out, and only counted, in
+ * `submission.renumbered`.
+ */
+export const submissionStep = kairan.table(
+	'submission_step',
+	{
+		submissionId: uuid('submission_id')
+			.notNull()
+			.references(() => submission.id),
+		place: integer('place').notNull(),
+		kind: text('kind', { enum: ['edited', 'added', 'removed', 'moved'] }).notNull(),
+		// The step in `section`; for a new one, a made-up id that only the steps after it name.
+		sectionId: uuid('section_id').notNull(),
+		before: text('before'),
+		after: text('after'),
+		// SHA-256 of the step's words when the change was written: it is never made on other words.
+		words: text('words'),
+		// Its author chose the number its list starts with: it is kept, not given again.
+		ownNumber: boolean('own_number').notNull().default(false),
+		// For a new or moved step: the step it comes after (null: the first), and the places, from 0.
+		afterId: uuid('after_id'),
+		from: integer('from_place'),
+		to: integer('to_place')
+	},
+	(t) => [
+		primaryKey({ columns: [t.submissionId, t.place] }),
+		check('submission_step_kind', sql`${t.kind} in ('edited', 'added', 'removed', 'moved')`)
+	]
+);
+
+/**
+ * Someone asked to agree to a submitted change, and what they said. Null answer: nothing yet, which
+ * counts as agreeing at the deadline and is recorded as no response. Frozen once the change is settled.
+ */
+export const submissionAnswer = kairan.table(
+	'submission_answer',
+	{
+		submissionId: uuid('submission_id')
+			.notNull()
+			.references(() => submission.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		answer: text('answer', { enum: ['agree', 'object'] }),
+		// Why, for an objection.
+		reason: text('reason'),
+		answeredAt: instant('answered_at'),
+		// Set when it was settled without counting them: they could no longer approve here by then.
+		leftOut: boolean('left_out').notNull().default(false)
+	},
+	(t) => [
+		primaryKey({ columns: [t.submissionId, t.accountId] }),
+		index('submission_answer_account').on(t.accountId),
+		check('submission_answer_kind', sql`${t.answer} in ('agree', 'object')`),
+		check(
+			'submission_answer_reason',
+			sql`${t.answer} is distinct from 'object' or ${t.reason} is not null`
+		)
+	]
 );
 
 /**

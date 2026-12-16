@@ -193,6 +193,7 @@ erDiagram
 | 16 | Who sees a new document | The creator picks the whole team or several of their departments, and shares with members as viewer or editor; the team owner also invites outsiders by a personal link to copy, shown once. Chosen by the owner | [[ADR-0016 Choosing Who Sees A New Document]] |
 | 17 | Importing files | Word, PDF, web pages, Markdown and text up to 5 MB, read into Markdown in the person's browser (Markdown and text on the server) as a private draft of a new document; new documents save themselves as drafts while written | [[ADR-0017 Importing Files Into New Drafts]] |
 | 18 | Agreeing and history on a document | A panel beside each document: Pending, Conflicts, History, each change shown old against new down to the word; rounds (48 hours, silence agrees, more than half objecting sends it back) only where the team owner switches the gate on for a department or the whole team; the team owner edits directly, recorded, leaving waiting changes as they are; same-step clashes without AI until Phase 2. Chosen by the owner | [[ADR-0018 Activity Panel Approval Gate And Owner Edits]] |
+| 19 | When a round goes out | A change goes out at once on a document where none did in the last interval (a day, changeable per document), else with the others when it is up; each change is settled by its own answers, and goes back when the text it changes has moved on. Filled in while building, to confirm | [[ADR-0019 How Rounds Go Out And Close]] |
 
 ## Open questions
 

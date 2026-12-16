@@ -375,6 +375,7 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 			baseVersion: 1,
 			savedAt: T0.toISOString(),
 			changes: [],
+			renumbered: [],
 			stale: false
 		});
 		expect(await reviewDraft(db(), w.v, id)).toBeNull();

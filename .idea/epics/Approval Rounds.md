@@ -29,7 +29,7 @@ Submitted changes go out together with a deadline, people agree or object, and t
 
 ## Approach
 
-Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]] and [[ADR-0007 Deadlines Close On Schedule And On Read]].
+Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]], [[ADR-0007 Deadlines Close On Schedule And On Read]] and, for when a change goes out and what becomes official, [[ADR-0019 How Rounds Go Out And Close]].
 
 ## Dependencies
 

@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Db } from '#lib/server/db/types.ts';
+import { advanceAll } from '#lib/server/rounds/index.ts';
 import { lastSuccess, runJob } from './run.ts';
 
-/** The scheduled job: later phases close rounds that are due here (ADR-0007). */
+/** The scheduled job: sends rounds out and closes the ones that are due (ADR-0007). */
 export const TICK = 'tick';
 /** The background job: later phases run the clash check here (ADR-0008). */
 export const CHECK = 'check';
@@ -10,16 +11,20 @@ export const CHECK = 'check';
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * What the schedule does. Phase 0 has no rounds to close, so it proves the path the later phases
- * need: it starts the background job, once a day, and both leave a row saying they ran.
+ * What the schedule does: everything due on documents with waiting changes, so a deadline closes with
+ * nobody on the site. Then, once a day, it starts the background job, the path the clash check needs.
+ * Both leave a row saying they ran. A document that cannot be brought up to date does not stop the rest:
+ * the run goes on, and then counts as failed.
  */
 export function tick(db: Db, startCheck: () => Promise<void>, clock = () => new Date()) {
 	return runJob(
 		db,
 		TICK,
 		async () => {
+			const rounds = await Promise.allSettled([advanceAll(db, clock())]);
 			const last = await lastSuccess(db, CHECK);
 			if (!last || clock().getTime() - last.getTime() >= DAY) await startCheck();
+			if (rounds[0].status === 'rejected') throw rounds[0].reason;
 		},
 		clock
 	);

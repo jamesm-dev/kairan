@@ -111,6 +111,7 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			['added', ['+16. Pair the new starter with a buddy for the first month']]
 		]);
 		expect(trainer!.more).toBe(0);
+		expect(trainer!.renumbered).toBeGreaterThan(0);
 
 		// 3 headings and 15 steps: the first STEPS_SHOWN, then a count.
 		expect(created!.reason).toBeNull();
@@ -213,7 +214,9 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		expect(done.ok).toBe(true);
 		const [latest] = (await documentHistory(opened.db, await idOf(DEMO_ACCOUNT.email), HOLIDAY))!
 			.entries;
-		expect(latest).toMatchObject({ title: 'Renumbered the steps', steps: [], more: 0 });
+		expect(latest).toMatchObject({ title: 'Renumbered the steps', more: 0, renumbered: 0 });
+		expect(latest!.steps).toHaveLength(1);
+		expect(shown(latest!.steps[0]!.lines).join()).toMatch(/^-\[2\]\..*,\+\[7\]\./);
 	});
 
 	it('names someone who left by their label, even for the team owner', async () => {

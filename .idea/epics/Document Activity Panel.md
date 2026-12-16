@@ -49,6 +49,6 @@ Order of work: the comparison, the panel and History first (they need nothing ne
 
 - Theme: [[Agreeing On Changes]]
 - From: [[Activity Panel Beside The Document]]
-- Decision: [[ADR-0018 Activity Panel Approval Gate And Owner Edits]]
+- Decision: [[ADR-0018 Activity Panel Approval Gate And Owner Edits]] · [[ADR-0019 How Rounds Go Out And Close]]
 - Later, with the mediator: [[Settling A Clash]] · [[Wording And Combined Versions]]
 - Phase: 1, in [[ROADMAP]]

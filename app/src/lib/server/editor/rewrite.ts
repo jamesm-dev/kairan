@@ -44,10 +44,10 @@ export const sectionsOf = (db: Db, documentId: string) =>
 		.where(eq(section.documentId, documentId))
 		.orderBy(asc(section.position), asc(section.id));
 
-type Section = Awaited<ReturnType<typeof sectionsOf>>[number];
+export type Section = Awaited<ReturnType<typeof sectionsOf>>[number];
 
 /** The new text's blocks in order, each as the official section it keeps (id) or a new one (null). */
-function arrange(base: { id: string; text: string }[], changes: Change[]) {
+export function arrange(base: { id: string; text: string }[], changes: Change[]) {
 	const removed = new Set<string>();
 	const edited = new Map<string, string>();
 	const moved = new Set<string>();

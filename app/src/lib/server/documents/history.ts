@@ -12,12 +12,26 @@
  * only the text a page shows, at most STEP_CHARACTERS of each side, and every comparison on the page
  * spends from one DIFF_CELLS budget. The record is append-only, so a page must never get slower with it.
  */
-import { and, asc, desc, eq, inArray, isNull, lt, lte, sql, type SQL } from 'drizzle-orm';
-import { compareText, diffBudget, type DiffLine } from '#lib/documents/diff.ts';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	lt,
+	lte,
+	notInArray,
+	sql,
+	type SQL
+} from 'drizzle-orm';
+import { compareText, diffBudget, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
+import { answersGiven, type AnswerShown } from '#lib/server/rounds/answers.ts';
+import { CHANGE_AGREED, CHANGE_BACK, QUIET_EVENTS } from '#lib/server/rounds/events.ts';
 
 export type HistoryStep = {
 	kind: 'edited' | 'added' | 'removed' | 'moved' | 'title';
@@ -46,6 +60,10 @@ export type HistoryEntry = {
 	steps: HistoryStep[];
 	/** How many more steps changed than are shown. */
 	more: number;
+	/** How many other steps only got another number, because steps came, went or moved. */
+	renumbered: number;
+	/** For a change people were asked about: what each of them said, objections first. */
+	answers: AnswerShown[] | null;
 };
 
 /**
@@ -74,6 +92,10 @@ type Row = {
 	viaAgent: boolean;
 	at: Date;
 	reason: string | null;
+	submissionId: string | null;
+	/** It only changed the step's list number. */
+	numbers: boolean;
+	/** Not shown as a change: blank space, or a number that followed from what else the action did. */
 	quiet: boolean;
 };
 type Text = { before: string | null; after: string | null; partial: boolean };
@@ -84,23 +106,40 @@ const NOTE_TYPES = [
 	'document.shared',
 	'document.unshared',
 	'document.share_changed',
+	'document.rounds',
 	'invite.created'
 ];
+const WHY_BACK: Record<string, string> = {
+	objected: 'More than half of the people asked objected.',
+	changed: 'A step it changes was changed by someone else before it was agreed to.',
+	long: 'With the other changes, it would have made the document too long.'
+};
 
-/** A step's words without its list number and trailing blank space, worked out by the database. */
-const words = (column: typeof event.before | typeof event.after) =>
-	sql`regexp_replace(rtrim(${column}, E' \\t\\r\\n\\f'), '^(\\s*)[0-9]{1,9}(?=[.)])', '\\1')`;
+const trimmed = (column: typeof event.before | typeof event.after) =>
+	sql`rtrim(${column}, E' \\t\\r\\n\\f')`;
+/**
+ * A step's words without its list number and trailing blank space, worked out by the database. Digits are a
+ * list number only with space or the end of the line after the mark: "1.5 ml" and "9.30 Open" are words.
+ */
+export const words = (column: typeof event.before | typeof event.after) =>
+	sql`regexp_replace(${trimmed(column)}, '^(\\s*)[0-9]{1,9}(?=[.)](\\s|$))', '\\1')`;
 
 /**
- * Of these edits, the ones that only renumbered a list or changed blank space at the end: the record
- * keeps them, the panel does not show them as changes. Inserting a step renumbers every step after it.
+ * Of these edits, the ones that only changed a list number ('number') or blank space at the end ('blank').
  * Asked only for the edits of the actions a page shows, never for the whole log read: comparing means
  * reading every word, and one action's words are capped by MAX_DOCUMENT_BYTES on each side.
  */
-async function quietEdits(db: Db, documentId: string, ids: number[]): Promise<Set<number>> {
-	if (ids.length === 0) return new Set();
+async function layoutEdits(
+	db: Db,
+	documentId: string,
+	ids: number[]
+): Promise<Map<number, 'number' | 'blank'>> {
+	if (ids.length === 0) return new Map();
 	const rows = await db
-		.select({ id: event.id })
+		.select({
+			id: event.id,
+			blank: sql<boolean>`${trimmed(event.before)} = ${trimmed(event.after)}`
+		})
 		.from(event)
 		.where(
 			and(
@@ -110,12 +149,21 @@ async function quietEdits(db: Db, documentId: string, ids: number[]): Promise<Se
 				sql`${words(event.before)} = ${words(event.after)}`
 			)
 		);
-	return new Set(rows.map((r) => r.id));
+	return new Map(rows.map((r) => [r.id, r.blank ? 'blank' : 'number']));
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const listed = (parts: string[]) =>
+	new Intl.ListFormat('en', { type: 'conjunction' }).format(parts);
 
-/** The rows one action wrote: same moment, person, agent and reason, next to each other in the log. */
+type Kinds = Record<'edited' | 'added' | 'removed' | 'moved', number>;
+/** "changed 2 steps", "added 1 step"…: one for each kind there is, with these verbs. */
+export const stepsInWords = (counts: Kinds, verbs: Record<keyof Kinds, string>): string[] =>
+	(['edited', 'added', 'removed', 'moved'] as const)
+		.filter((kind) => counts[kind] > 0)
+		.map((kind) => `${verbs[kind]} ${plural(counts[kind], 'step', 'steps')}`);
+
+/** The rows one action wrote: same moment, person, agent, reason and change, next to each other in the log. */
 function groups(rows: Row[]): Row[][] {
 	const out: Row[][] = [];
 	for (const row of rows) {
@@ -125,7 +173,8 @@ function groups(rows: Row[]): Row[][] {
 			last.at.getTime() === row.at.getTime() &&
 			last.actorLabel === row.actorLabel &&
 			last.viaAgent === row.viaAgent &&
-			last.reason === row.reason
+			last.reason === row.reason &&
+			last.submissionId === row.submissionId
 		)
 			out.at(-1)!.push(row);
 		else out.push([row]);
@@ -136,23 +185,26 @@ function groups(rows: Row[]): Row[][] {
 function titleOf(rows: Row[]): string {
 	const count = (type: string) => rows.filter((r) => r.type === type && !r.quiet).length;
 	if (count('document.created') > 0) return 'Created it';
-	const parts: string[] = [];
-	const edited = count('section.edited');
-	const added = count('section.added');
-	const removed = count('section.removed');
-	const moved = count('section.moved');
-	if (edited) parts.push(`changed ${plural(edited, 'step', 'steps')}`);
-	if (added) parts.push(`added ${plural(added, 'step', 'steps')}`);
-	if (removed) parts.push(`removed ${plural(removed, 'step', 'steps')}`);
-	if (moved) parts.push(`moved ${plural(moved, 'step', 'steps')}`);
+	if (count(CHANGE_BACK) > 0) return 'Asked for a change that was sent back';
+	const edits = rows.filter((r) => r.type === 'section.edited' && !r.quiet);
+	const onlyNumbers = edits.length > 0 && edits.every((r) => r.numbers);
+	const parts = stepsInWords(
+		{
+			edited: onlyNumbers ? 0 : edits.length,
+			added: count('section.added'),
+			removed: count('section.removed'),
+			moved: count('section.moved')
+		},
+		{ edited: 'changed', added: 'added', removed: 'removed', moved: 'moved' }
+	);
 	if (count('document.renamed')) parts.unshift('renamed it');
-	// Blank space alone is never submitted (NO_CHANGE), so an action of quiet edits only renumbered.
-	if (parts.length === 0 && rows.some((r) => r.quiet)) parts.push('renumbered the steps');
+	if (count('document.rounds')) parts.push('changed how changes are agreed to');
+	if (onlyNumbers) parts.push('renumbered the steps');
 	if (parts.length === 0)
 		parts.push(
 			rows.some((r) => NOTE_TYPES.includes(r.type)) ? 'changed who can see it' : 'changed it'
 		);
-	const said = new Intl.ListFormat('en', { type: 'conjunction' }).format(parts);
+	const said = listed(parts);
 	return said[0]!.toUpperCase() + said.slice(1);
 }
 
@@ -215,13 +267,14 @@ export function olderFrom(url: URL): number | null {
 
 /**
  * The document's History, newest first, a page at a time: `older` is the `older` of the page before.
- * Null when the person cannot read the document, for every reason alike.
+ * `budget`: what a page that shows more than its History may spend on comparing. Null when the person
+ * cannot read the document, for every reason alike.
  */
 export async function documentHistory(
 	db: Db,
 	viewerId: string,
 	documentId: string,
-	options: { older?: number | null } = {}
+	options: { older?: number | null; budget?: DiffBudget } = {}
 ): Promise<DocumentHistory | null> {
 	if (!(await permissionsOn(db, viewerId, documentId)).has('doc:read')) return null;
 	const [doc] = await db
@@ -254,7 +307,7 @@ export async function documentHistory(
 	};
 
 	// An older page starts below the entry at that place in this document's log.
-	const ofDocument = eq(event.documentId, documentId);
+	const ofDocument = and(eq(event.documentId, documentId), notInArray(event.type, QUIET_EVENTS));
 	let below: SQL | undefined;
 	const older = options.older;
 	if (typeof older === 'number' && Number.isSafeInteger(older) && older >= 0) {
@@ -277,13 +330,14 @@ export async function documentHistory(
 			actorLabel: event.actorLabel,
 			viaAgent: event.viaAgent,
 			at: event.at,
-			reason: event.reason
+			reason: event.reason,
+			submissionId: event.submissionId
 		})
 		.from(event)
 		.where(and(ofDocument, below))
 		.orderBy(desc(event.id))
 		.limit(ROWS);
-	const rows: Row[] = read.map((r) => ({ ...r, quiet: false }));
+	const rows: Row[] = read.map((r) => ({ ...r, numbers: false, quiet: false }));
 
 	let found = groups(rows);
 	// The last group may go on past the rows read: it starts the next page, unless it is all there is.
@@ -298,13 +352,24 @@ export async function documentHistory(
 		if (next === 0) next = null;
 	}
 
-	// Then, for the shown actions only, which of their edits only renumbered.
-	const quiet = await quietEdits(
+	// Then, for the shown actions only, which of their edits only renumbered. Where steps came, went or
+	// moved, the numbers follow from that, and are only counted: inserting a step renumbers every step after
+	// it. A number changed without any of those is a change like any other.
+	const layout = await layoutEdits(
 		db,
 		documentId,
 		found.flatMap((g) => g.filter((r) => r.type === 'section.edited').map((r) => r.id))
 	);
-	for (const group of found) for (const row of group) row.quiet = quiet.has(row.id);
+	for (const group of found) {
+		const shifts = group.some((r) =>
+			['section.added', 'section.removed', 'section.moved'].includes(r.type)
+		);
+		for (const row of group) {
+			const only = layout.get(row.id);
+			row.numbers = only === 'number';
+			row.quiet = only === 'blank' || (row.numbers && shifts);
+		}
+	}
 
 	// Which of them the team owner made directly. Asked for, not looked for among the rows read: the mark
 	// is the first entry such an edit writes, so one that fills the page leaves it on an older page.
@@ -340,10 +405,22 @@ export async function documentHistory(
 			upTo: newestFirst[0]!.id,
 			shownSteps: steps.slice(0, STEPS_SHOWN),
 			changed: steps.length,
+			renumbered: inOrder.filter((r) => r.quiet && r.numbers).length,
 			notes: inOrder.filter((r) => NOTE_TYPES.includes(r.type)).slice(0, NOTES_SHOWN),
-			renamed: inOrder.filter((r) => r.type === 'document.renamed').slice(0, 1)
+			renamed: inOrder.filter((r) => r.type === 'document.renamed').slice(0, 1),
+			back: inOrder.filter((r) => r.type === CHANGE_BACK).slice(0, 1),
+			// What people said is kept with the change they were asked about, and frozen once it is settled.
+			asked:
+				inOrder.find((r) => r.type === CHANGE_AGREED || r.type === CHANGE_BACK)?.submissionId ??
+				null
 		};
 	});
+	const said = await answersGiven(
+		db,
+		doc.organizationId,
+		plan.flatMap((p) => (p.asked ? [p.asked] : [])),
+		(label) => ({ who: nameOf(label), you: label === myLabel })
+	);
 	const moves = plan.flatMap((p) =>
 		p.shownSteps
 			.filter((r) => r.type === 'section.moved' && r.sectionId)
@@ -351,11 +428,11 @@ export async function documentHistory(
 	);
 	const sources = await sourcesOfMoves(db, documentId, moves);
 	const text = await textOf(db, documentId, [
-		...plan.flatMap((p) => [...p.shownSteps, ...p.notes, ...p.renamed].map((r) => r.id)),
+		...plan.flatMap((p) => [...p.shownSteps, ...p.notes, ...p.renamed, ...p.back].map((r) => r.id)),
 		...sources.values()
 	]);
 	const none: Text = { before: null, after: null, partial: false };
-	const budget = diffBudget();
+	const budget = options.budget ?? diffBudget();
 
 	const entries = plan.map((p): HistoryEntry => {
 		const first = p.inOrder[0]!;
@@ -399,12 +476,18 @@ export async function documentHistory(
 					const now = personAndRole(t.after);
 					return `${now.who}: ${was.role} → ${now.role}`;
 				}
+				case 'document.rounds':
+					return `From now on, ${t.after ?? ''}`;
 				case 'document.unshared':
 					return `Stopped sharing with ${personAndRole(t.before).who}`;
 				default:
 					return `Invited someone new as ${t.after ?? ''}`;
 			}
 		});
+		for (const r of p.back) {
+			const why = WHY_BACK[text.get(r.id)?.after ?? ''];
+			if (why) notes.push(why);
+		}
 		return {
 			at: first.at,
 			who: nameOf(first.actorLabel),
@@ -415,7 +498,9 @@ export async function documentHistory(
 			title: titleOf(p.inOrder),
 			notes,
 			steps,
-			more: Math.max(0, p.changed - p.shownSteps.length)
+			more: Math.max(0, p.changed - p.shownSteps.length),
+			renumbered: p.renumbered,
+			answers: p.asked ? (said.get(p.asked) ?? []) : null
 		};
 	});
 	return { title: doc.title, entries, older: next };
