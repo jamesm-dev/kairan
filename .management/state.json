@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T18:08:13Z",
+  "generatedAt": "2026-12-16T22:51:06Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -425,6 +425,22 @@
           "text": "The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label",
           "description": "verified by team.test.ts (removeMember) and team.e2e.ts, 90f9937, 2026-12-16",
           "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-E14BC4",
+          "text": "A signed-in person changes their password on the Account page by giving the current one and the new one twice; their other browsers are signed out, this one stays signed in, their recovery codes keep working, and wrong tries are slowed as at sign-in",
+          "description": "verified by accounts.test.ts (the current password and the new one twice, every other session ended and this one kept, the recovery codes untouched, wrong tries counted with sign-in's) and accounts.e2e.ts (the Account page's sheet; the other browser is sent to sign in), 992b1bc and 20d0e1e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-0055CE",
+          "text": "A person deletes their account under Danger zone after typing their password: they are signed out everywhere, their sign-in, recovery codes, drafts and shares are gone, what they wrote stays in documents and the record under their label, and a team owner can do it only once nobody else is in the team",
+          "description": "",
+          "done": false,
           "priority": "normal",
           "points": 3
         }
@@ -1387,7 +1403,7 @@
     {
       "title": "Own AI Key Per Workspace",
       "phase": 5,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "People And Agents",
       "sources": [
         "Bring Your Own AI Key"
@@ -1396,8 +1412,8 @@
         {
           "id": "TSK-78D964",
           "text": "An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged",
-          "description": "",
-          "done": false,
+          "description": "verified by key.test.ts (the team owner adds, replaces and removes it, nobody else can; stored sealed, opened only with the same secret for the same team and company; the record names the company, never the key or its last four; a refusal never repeats what was pasted) and accounts.e2e.ts (shown by its company and last four, the page never holds it), e209a14, cb8d915 and ba44ed7, 2026-12-17",
+          "done": true,
           "priority": "low",
           "points": 3
         },
@@ -1499,8 +1515,8 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 131,
-    "tasksDone": 64,
+    "tasksTotal": 133,
+    "tasksDone": 66,
     "epicsTotal": 19,
     "epicsDone": 1,
     "phasesTotal": 6,
@@ -1520,12 +1536,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "729 unit and 297 browser tests (42 skipped) passed on GitHub for develop at 6948dae, 2026-12-17; both epics have linked runs"
+      "why": "749 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 700b236, 2026-12-17; both epics have linked runs"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types and build pass on GitHub for develop at 6948dae, 2026-12-17"
+      "why": "lint, types and build pass on GitHub for develop at 700b236, 2026-12-17"
     },
     {
       "name": "Pull requests",

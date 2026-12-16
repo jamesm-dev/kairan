@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-17
 
-Merged into develop through pull requests #10 to #25, on 16 and 17 December. GitHub's checks pass on develop at 6948dae. Not released.
+Merged into develop through pull requests #10 to #29, on 16 and 17 December. GitHub's checks pass on develop at 700b236. Not released.
 
 - Downloads as Markdown, a web page, PDF or Word, in Kairan's style or plain, and a calmer documents list with a search — [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
 - New documents save themselves as private drafts, and Word, PDF, web page, Markdown and text files import as drafts — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
@@ -22,7 +22,9 @@ Merged into develop through pull requests #10 to #25, on 16 and 17 December. Git
 - Approval the team owner switches on for a department or the whole team: a change waits 48 hours for answers, silence counts as agreeing, more than half objecting sends it back, and the Dashboard lists what waits for you — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
 - Two waiting changes to the same step are settled under Conflicts: keep yours, accept the other's or write a combined version, and the team owner settles a tie — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
 - Calmer Dashboard, Account and Team pages, like the documents list; no task in the plan
-- On Supabase, each with the owner's yes: migration 0008 (approval) on 2026-12-16, and 0009 (Conflicts) on 2026-12-17, four new empty columns
+- On the Account page, each as a row that opens a sheet: change your password, which signs out your other browsers; delete your account in a red Danger zone, once you are alone in your team if you own it; and, for the team owner, the team's own AI key from Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek, which nothing uses yet — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md)
+- Each browser in the tests has its own preview server and database; no task in the plan
+- On Supabase, each with the owner's yes: migration 0008 (approval) on 2026-12-16; on 2026-12-17, 0009 (Conflicts, four new empty columns), 0010 (the mark on a deleted account, and the team key's table) and 0011 (the key's company, one of the six). Checked there afterwards: 12 migrations recorded, no key saved
 
 ## 2026-12-16
 

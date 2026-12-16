@@ -3,7 +3,7 @@ title: Own AI Key Per Workspace
 created: 2026-12-15
 updated: 2026-12-17
 tags: [epic, access]
-status: planned
+status: in-progress
 theme: People And Agents
 phase: 5
 sources: [Bring Your Own AI Key]
@@ -17,7 +17,7 @@ An organization can run the mediator on its own AI account, on models that have 
 
 ## Acceptance criteria
 
-- [ ] An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged (3 pts) ^tsk-78d964
+- [x] An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged — verified by key.test.ts (the team owner adds, replaces and removes it, nobody else can; stored sealed, opened only with the same secret for the same team and company; the record names the company, never the key or its last four; a refusal never repeats what was pasted) and accounts.e2e.ts (shown by its company and last four, the page never holds it), e209a14, cb8d915 and ba44ed7, 2026-12-17 (3 pts) ^tsk-78d964
 - [ ] Only models that met the bar on the labelled set are offered, each with its score and date (2 pts) ^tsk-bf6306
 - [ ] At least one model from a second provider has been scored on the labelled set (3 pts) ^tsk-1aa277
 - [ ] A key that fails says so to the Admin, and checks wait rather than switching to the owner's key (2 pts) ^tsk-e91020
