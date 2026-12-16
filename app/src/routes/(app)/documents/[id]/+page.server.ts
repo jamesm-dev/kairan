@@ -33,6 +33,8 @@ export const actions = {
 		const input = {
 			text: text(data, 'text'),
 			baseVersion: Number(text(data, 'baseVersion')),
+			title: data.has('title') ? text(data, 'title') : undefined,
+			baseTitle: data.has('baseTitle') ? text(data, 'baseTitle') : undefined,
 			reason: text(data, 'reason')
 		};
 		const result = await ownerEdit(await getDb(), actor, event.params.id, input, new Date());
@@ -43,6 +45,12 @@ export const actions = {
 				text: input.text,
 				reason: input.reason,
 				version: result.version ?? input.baseVersion,
+				// Someone renamed it meanwhile and this person did not: their next save keeps the new title.
+				title:
+					result.title !== undefined && input.title === input.baseTitle
+						? result.title
+						: input.title,
+				baseTitle: result.title ?? input.baseTitle,
 				movedOn: result.version !== undefined
 			});
 		redirect(303, resolve('/(app)/documents/[id]', { id: event.params.id }));

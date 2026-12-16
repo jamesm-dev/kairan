@@ -34,7 +34,7 @@ status: active
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
 | 1 | [[Approval Rounds]] | 9 | 28 |
 | 1 | [[Decision Record Beside The Document]] | 4 | 13 |
-| 1 | [[Document Activity Panel]] | 10 | 30 |
+| 1 | [[Document Activity Panel]] | 11 | 32 |
 | 2 | [[Clash Check On Submit]] | 6 | 18 |
 | 2 | [[Settling A Clash]] | 6 | 19 |
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |

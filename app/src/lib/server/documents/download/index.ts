@@ -6,7 +6,7 @@
 import { and, eq, like, max, or } from 'drizzle-orm';
 import { frontmatter } from '#lib/documents/files/frontmatter.ts';
 import { fileStem } from '#lib/documents/files/names.ts';
-import { extractLinks, rewriteLinks } from '#lib/documents/markdown/index.ts';
+import { extractLinks, linkFinder, rewriteLinks } from '#lib/documents/markdown/index.ts';
 import { can, linkTargets } from '#lib/server/access/index.ts';
 import { department, document, documentDepartment, event } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
@@ -67,9 +67,7 @@ export async function downloadDocument(
 	if (!row?.organizationId) return null;
 
 	// Only documents this person can read are linked, the same as on the page.
-	const targets = await linkTargets(db, accountId, row.organizationId);
-	const byTitle = new Map(targets.map((t) => [t.title.toLowerCase(), t]));
-	const found = (title: string) => byTitle.get(title.trim().toLowerCase());
+	const found = linkFinder(await linkTargets(db, accountId, row.organizationId, view.markdown));
 	const site = origin.replace(/\/+$/, '');
 	const resolveLink = (title: string) => {
 		const target = found(title);

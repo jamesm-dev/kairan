@@ -98,8 +98,10 @@ deadlines close, and any line can say why it says that.
 >   [[ADR-0018 Activity Panel Approval Gate And Owner Edits]].
 > - the panel dragged wider, up to half the page, and its lists on a page of their own (2026-12-16):
 >   1 more task in [[Document Activity Panel]], 2 points.
+> - the title changed in the same place as the text (2026-12-16): 1 more task in
+>   [[Document Activity Panel]], 2 points.
 >
-> Phase 1 went from 73 points to 207. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 209. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

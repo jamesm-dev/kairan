@@ -23,7 +23,8 @@
 		| 'search'
 		| 'activity'
 		| 'expand'
-		| 'key';
+		| 'key'
+		| 'pencil';
 </script>
 
 <script lang="ts">
@@ -103,6 +104,9 @@
 	{:else if name === 'key'}
 		<circle cx="8" cy="15.5" r="4" />
 		<path d="M11 12.5L19.5 4M16 7.5l3 3" />
+	{:else if name === 'pencil'}
+		<path d="M4.5 19.5l.9-4L16 4.9a1.8 1.8 0 0 1 2.5 0l.6.6a1.8 1.8 0 0 1 0 2.5L8.5 18.6z" />
+		<path d="M14 7l3 3" />
 	{:else if name === 'chevron-left'}
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else}

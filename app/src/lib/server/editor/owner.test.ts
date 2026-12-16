@@ -1,11 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
-import { permissionsOn } from '#lib/server/access/index.ts';
+import { openDocument, permissionsOn } from '#lib/server/access/index.ts';
 import { createAccount } from '#lib/server/accounts/index.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { document, draft, event, organization } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
+import { downloadDocument } from '#lib/server/documents/download/index.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
 import {
 	NOT_FOUND,
 	addToDepartment,
@@ -289,5 +291,153 @@ describe('TSK-A65361 the team owner edits a document directly', () => {
 		expect(await say({ text: 7 as unknown as string, baseVersion: 1 })).toMatch(/no text/);
 		expect(await say({ text: 'New.\n', baseVersion: Number.NaN })).toMatch(/changed while/);
 		expect(await entries(id)).toEqual(before);
+	});
+
+	describe('TSK-7B20D9 the title too', () => {
+		const titleOf = async (id: string) =>
+			(await db().select({ t: document.title }).from(document).where(eq(document.id, id)))[0]!.t;
+		const rename = (id: string, title: string, when: Date, more = {}) =>
+			ownerEdit(db(), owner, id, { text: BASE, baseVersion: 1, title, ...more }, when);
+
+		it('is official at once and recorded as theirs, old and new, and leaves the text’s version alone', async () => {
+			const id = await make('Till count');
+			const before = (await entries(id)).length;
+			expect(await rename(id, '  Counting   the till ', at(70), { reason: 'Clearer' })).toEqual({
+				ok: true,
+				version: 1
+			});
+			expect(await titleOf(id)).toBe('Counting the till');
+			const written = (await entries(id)).slice(before);
+			expect(written.map((e) => [e.type, e.before, e.after, e.reason, e.actorLabel])).toEqual([
+				['document.owner_edited', null, null, 'Clearer', label],
+				['document.renamed', 'Till count', 'Counting the till', 'Clearer', label]
+			]);
+			const [latest] = (await documentHistory(db(), owner, id))!.entries;
+			expect(latest).toMatchObject({ title: 'Renamed it', asOwner: true, you: true });
+			expect(latest!.steps.map((s) => s.kind)).toEqual(['title']);
+		});
+
+		it('changes with the text in one go, and nobody’s draft is out of date for a title alone', async () => {
+			const id = await make('Both at once');
+			const mine = BASE.replace('Count', 'Recount');
+			await saveDraft(db(), editor, id, { text: mine, baseVersion: 1 }, at(71));
+			expect((await rename(id, 'Only the title', at(72))).ok).toBe(true);
+			expect((await openEditor(db(), editor, id))!).toMatchObject({
+				stale: false,
+				document: { title: 'Only the title', version: 1 }
+			});
+
+			const before = (await entries(id)).length;
+			const text2 = BASE.replace('Lock the door', 'Lock both doors');
+			expect(await rename(id, 'Title and text', at(73), { text: text2 })).toEqual({
+				ok: true,
+				version: 2
+			});
+			expect((await entries(id)).slice(before).map((e) => e.type)).toEqual([
+				'document.owner_edited',
+				'document.renamed',
+				'section.edited'
+			]);
+			expect([await titleOf(id), await text(id)]).toEqual(['Title and text', text2]);
+		});
+
+		it('refuses a title that is empty, too long, or another document’s, and writes nothing', async () => {
+			const id = await make('Plain');
+			await make('Already here');
+			const before = await entries(id);
+			const say = async (title: string) => {
+				const answer = await rename(id, title, at(74), { text: 'New text.\n' });
+				return answer.ok ? 'ok' : answer.problem;
+			};
+			expect(await say('   ')).toBe('Give the document a title.');
+			expect(await say('x'.repeat(101))).toMatch(/shorter title/);
+			expect(await say('a/b')).toMatch(/Leave out these characters/);
+			expect(await say('ALREADY here')).toBe('There is already a document called “ALREADY here”.');
+			expect(await entries(id)).toEqual(before);
+			expect([await titleOf(id), await text(id)]).toEqual(['Plain', BASE]);
+			// Only its case changes: the document is not in its own way.
+			expect(await say('PLAIN')).toBe('ok');
+		});
+
+		it('never undoes a new title it has not seen: the save is refused and says what it is now', async () => {
+			const id = await make('Two windows');
+			expect((await rename(id, 'Renamed elsewhere', at(75))).ok).toBe(true);
+			const before = await entries(id);
+			const stale = { text: 'Typed here.\n', baseTitle: 'Two windows' };
+			expect(await rename(id, 'Two windows', at(76), stale)).toMatchObject({
+				ok: false,
+				version: 1,
+				title: 'Renamed elsewhere'
+			});
+			expect(await entries(id)).toEqual(before);
+			// Two saves at the same moment: one wins, the other is told.
+			const both = await Promise.all(
+				['First', 'Second'].map((t) => rename(id, t, at(77), { baseTitle: 'Renamed elsewhere' }))
+			);
+			expect(both.filter((a) => a.ok)).toHaveLength(1);
+			expect(both.find((a) => !a.ok)).toMatchObject({ title: await titleOf(id) });
+		});
+
+		it('is refused to everyone else, and the title stays', async () => {
+			const id = await make('Not yours');
+			for (const who of [editor, approver, viewer, otherOwner, nobody])
+				expect(
+					await ownerEdit(db(), who, id, { text: BASE, baseVersion: 1, title: 'Mine now' }, at(78))
+				).toEqual({ ok: false, problem: NOT_FOUND });
+			expect(await titleOf(id)).toBe('Not yours');
+		});
+
+		it('TSK-E13324 keeps links working: pages and downloads follow the rename, the linking text stays', async () => {
+			const id = await make('Alarm codes');
+			const linking = await createDocument(
+				db(),
+				owner,
+				{
+					title: 'Closing list',
+					text: 'See [[alarm codes]] and [[Alarm codes|the codes]].\n',
+					departmentIds: []
+				},
+				at(79)
+			);
+			if (!linking.ok) throw new Error(linking.problem);
+			const page = async (who: string) =>
+				(await openDocument(db(), who, linking.id))!.document.html as string;
+			expect((await rename(id, 'Alarm and codes', at(80))).ok).toBe(true);
+			expect((await rename(id, 'Codes for the alarm', at(81))).ok).toBe(true);
+
+			const html = await page(owner);
+			expect(html).toContain(`href="/documents/${id}">Codes for the alarm</a>`);
+			expect(html).toContain(`href="/documents/${id}">the codes</a>`);
+			const file = (await downloadDocument(
+				db(),
+				owner,
+				linking.id,
+				'md',
+				null,
+				'https://kairan.test'
+			))!;
+			expect(String(file.body)).toContain(
+				'See [[Codes for the alarm]] and [[Codes for the alarm|the codes]].'
+			);
+			expect((await openOwnerEditor(db(), owner, linking.id))!).toMatchObject({
+				text: 'See [[alarm codes]] and [[Alarm codes|the codes]].\n'
+			});
+			// The viewer reads the list but not the document: no link, and not what it is called now.
+			const theirs = await page(viewer);
+			expect(theirs).not.toContain(id);
+			expect(theirs).not.toContain('Codes for the alarm');
+
+			// Nobody else's document takes a name those links still use; the document itself may.
+			const again = await createDocument(
+				db(),
+				owner,
+				{ title: 'Alarm Codes', text: 'Other.\n', departmentIds: [] },
+				at(82)
+			);
+			expect(again.ok ? 'ok' : again.problem).toMatch(/used to be called “Alarm Codes”/);
+			expect((await rename(linking.id, 'alarm codes', at(83))).ok).toBe(false);
+			expect((await rename(id, 'Alarm codes', at(84))).ok).toBe(true);
+			expect(await page(owner)).toContain(`href="/documents/${id}">Alarm codes</a>`);
+		});
 	});
 });

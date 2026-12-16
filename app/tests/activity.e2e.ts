@@ -165,11 +165,11 @@ test.describe('TSK-5E9D17 the panel’s place, its width and its full page', () 
 			.getByRole('navigation', { name: 'Breadcrumb', includeHidden: true })
 			.getByRole('link', { name: 'Documents', includeHidden: true })
 			.boundingBox())!;
-		const edit = (await page
-			.getByRole('link', { name: 'Edit', exact: true, includeHidden: true })
+		const seen = (await page
+			.getByRole('button', { name: /^Who can see this: /, includeHidden: true })
 			.boundingBox())!;
 		expect(way.x).toBeGreaterThanOrEqual(0);
-		expect(way.x + way.width).toBeLessThanOrEqual(edit.x);
+		expect(way.x + way.width).toBeLessThanOrEqual(seen.x);
 	});
 
 	test('its edge is dragged to widen it, from its usual width to half the page, and it stays so', async ({

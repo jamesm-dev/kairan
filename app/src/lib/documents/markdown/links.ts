@@ -8,6 +8,22 @@ export type WikiLink = { title: string; alias?: string };
 const parser = new MarkdownIt({ html: false, linkify: false });
 const WIKI = /\[\[([^[\]\n|\\]+)(?:(\\?)\|([^[\]\n]*))?\]\]/y;
 
+/** A document a link can lead to. `was`: titles it used to have that a text still links to it by. */
+export type LinkTarget = { id: string; title: string; was?: string[] };
+
+/**
+ * Which document a link's title names, ignoring case: the one called that now, else the one that used to
+ * be. So a rename keeps every link to the document working without touching the text it is written in.
+ */
+export function linkFinder<T extends LinkTarget>(
+	targets: readonly T[]
+): (title: string) => T | undefined {
+	const byTitle = new Map<string, T>();
+	for (const t of targets) for (const name of t.was ?? []) byTitle.set(name.toLowerCase(), t);
+	for (const t of targets) byTitle.set(t.title.toLowerCase(), t);
+	return (title) => byTitle.get(title.trim().toLowerCase());
+}
+
 /** A `[[Title]]` or `[[Title|text]]` that starts exactly at `pos`, or null. */
 export function parseWikiAt(
 	src: string,

@@ -99,6 +99,14 @@ Filled in by Claude where the owner's choices were silent, to confirm or change:
 11. **Only the owner of the document's own team** may make an owner edit or switch a gate, checked
     on the server on every request, and each is one `record()` call in the append-only log.
 
+Added by the owner on 2026-12-16, after trying owner edits:
+
+12. **An owner edit changes the title too**, in the same place and with the same Save. History shows
+    the old title against the new one. Links written with an old title keep leading to the document
+    ([[ADR-0014 Documents Are Markdown Files]] rule 7), so a title a document has given up cannot be
+    given to another one; the document itself can take it back. The control is a pencil beside the
+    title, apart from the list of who can see the document. Members still change only the text.
+
 ## Consequences
 
 - Rounds become something a team turns on, not the rule for every document. [[SPECS]] gains decision

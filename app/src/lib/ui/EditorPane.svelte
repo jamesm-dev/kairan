@@ -12,7 +12,7 @@
 		type Action,
 		type Edit
 	} from '#lib/documents/markdown/format.ts';
-	import { render } from '#lib/documents/markdown/index.ts';
+	import { linkFinder, render } from '#lib/documents/markdown/index.ts';
 	import type { LinkTarget } from '#lib/server/editor/index.ts';
 	import { caretAt } from '#lib/ui/caret.ts';
 	import Icon, { type IconName } from '#lib/ui/Icon.svelte';
@@ -60,11 +60,11 @@
 		mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 	});
 
-	const byTitle = $derived(new Map(links.map((l) => [l.title.toLowerCase(), l])));
+	const find = $derived(linkFinder(links));
 	const html = $derived(
 		render(value, {
 			resolveLink: (title) => {
-				const found = byTitle.get(title.trim().toLowerCase());
+				const found = find(title);
 				return found
 					? { href: resolve('/(app)/documents/[id]', { id: found.id }), title: found.title }
 					: null;

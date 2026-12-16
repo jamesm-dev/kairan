@@ -1,16 +1,17 @@
 /**
- * The team owner's own edits (ADR-0018 rules 4, 6 and 11): they change the official text of any document
- * of their team directly, with no draft and no round. This is the one power rule 11 of ADR-0013 gives
+ * The team owner's own edits (ADR-0018 rules 4, 6, 11 and 12): they change the official text and the
+ * title of any document of their team directly, with no draft and no round. This is the one power rule 11 of ADR-0013 gives
  * them beyond reading; their ordinary drafts still need doc:edit from a role.
  *
  * Only the owner of the document's OWN team, looked up here on every call: anyone else, another team's
  * owner included, gets the same answer as for a document that does not exist.
  *
- * Each edit is one record() call: a 'document.owner_edited' entry, then one entry per changed step as for
- * any change, all with the owner's label, the moment and the reason. Nobody else's draft is touched: it
+ * Each edit is one record() call: a 'document.owner_edited' entry, then 'document.renamed' for a new title
+ * and one entry per changed step as for any change, all with the owner's label, the moment and the reason. Nobody else's draft is touched: it
  * keeps its text and its base version, so its author is told the document changed.
  */
 import { and, eq } from 'drizzle-orm';
+import { validateTitle } from '#lib/documents/markdown/index.ts';
 import { linkTargets } from '#lib/server/access/index.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document } from '#lib/server/db/schema.ts';
@@ -26,6 +27,7 @@ import {
 } from '#lib/server/team/index.ts';
 import { checkText, type LinkTarget } from './index.ts';
 import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
+import { RENAMED, titleTaken } from './titles.ts';
 
 /** The entry that marks an action in the record as the owner's own edit. */
 export const OWNER_EDITED = 'document.owner_edited';
@@ -36,8 +38,9 @@ const MOVED_ON =
 	'This document changed while you were editing. Saving again puts your text in place of what changed.';
 
 export type OwnerEditor = {
-	/** The official text now, and the version it is. */
+	/** The official text and title now, and the version the text is. */
 	text: string;
+	title: string;
 	version: number;
 	/** Readable documents of the team, this one included, by title (for preview links and `[[`). */
 	links: LinkTarget[];
@@ -48,7 +51,7 @@ async function owned(db: Db, actorId: string, documentId: unknown) {
 	const member = await memberOf(db, actorId);
 	if (!member?.isOwner || !isId(documentId)) return null;
 	const [doc] = await db
-		.select({ id: document.id, version: document.version })
+		.select({ id: document.id, title: document.title, version: document.version })
 		.from(document)
 		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
 	return doc ? { member, doc } : null;
@@ -62,25 +65,35 @@ export async function openOwnerEditor(
 ): Promise<OwnerEditor | null> {
 	const found = await owned(db, actorId, documentId);
 	if (!found) return null;
+	const text = (await sectionsOf(db, found.doc.id)).map((s) => s.text).join('');
 	return {
-		text: (await sectionsOf(db, found.doc.id)).map((s) => s.text).join(''),
+		text,
+		title: found.doc.title,
 		version: found.doc.version,
-		links: await linkTargets(db, actorId, found.member.organizationId)
+		links: await linkTargets(db, actorId, found.member.organizationId, text)
 	};
 }
 
 /**
- * Makes `text` the official text at once. `baseVersion` is the version the owner was editing; when the
- * document has moved on since, nothing is written and the answer carries the version it is at now, for
- * the owner to save over knowingly. The reason is optional, at most 500 characters.
+ * Makes `text` the official text, and `title` the title, at once. `baseVersion` and `baseTitle` are what
+ * the owner was editing; when either has moved on since, nothing is written and the answer carries what
+ * they are now, for the owner to save over knowingly. A new title leaves the version alone: the version
+ * is the text's, and nobody's draft of the text is out of date because of it. Without `title` the title
+ * stays. The reason is optional, at most 500 characters.
  */
 export async function ownerEdit(
 	db: Db,
 	actorId: string,
 	documentId: string,
-	input: { text: string; baseVersion: number; reason?: string },
+	input: {
+		text: string;
+		baseVersion: number;
+		title?: string;
+		baseTitle?: string;
+		reason?: string;
+	},
 	now: Date
-): Promise<{ ok: true; version: number } | (Problem & { version?: number })> {
+): Promise<{ ok: true; version: number } | (Problem & { version?: number; title?: string })> {
 	const found = await owned(db, actorId, documentId);
 	if (!found) return problem(NOT_FOUND);
 	const { member, doc } = found;
@@ -89,7 +102,29 @@ export async function ownerEdit(
 		return problem(`Keep the reason under ${MAX_REASON} characters, or leave it empty.`);
 	const checked = checkText(input?.text);
 	if ('problem' in checked) return checked;
-	if (input.baseVersion !== doc.version) return { ...problem(MOVED_ON), version: doc.version };
+	const movedOn = (at: typeof doc) => ({
+		...problem(MOVED_ON),
+		version: at.version,
+		title: at.title
+	});
+	if (
+		input.baseVersion !== doc.version ||
+		(typeof input.baseTitle === 'string' && input.baseTitle !== doc.title)
+	)
+		return movedOn(doc);
+
+	// Checked only when it changes: a title from before today's rules does not stop a fix to the text.
+	let title = doc.title;
+	if (typeof input.title === 'string' && input.title.trim() !== doc.title) {
+		const titled = validateTitle(input.title);
+		if (!titled.ok) return problem(titled.reasons.join(' '));
+		title = titled.title;
+	}
+	const renamed = title !== doc.title;
+	if (renamed) {
+		const taken = await titleTaken(db, member.organizationId, title, doc.id);
+		if (taken) return problem(taken);
+	}
 
 	const by = {
 		organizationId: member.organizationId,
@@ -98,27 +133,37 @@ export async function ownerEdit(
 		at: now
 	};
 	const change = rewrite(doc, await sectionsOf(db, doc.id), checked.text, by);
-	if (!change) return problem('Nothing has changed.');
+	if (!change && !renamed) return problem('Nothing has changed.');
+	const entry = { ...by, documentId: doc.id, viaAgent: false };
 	try {
 		await record(
 			db,
-			[{ ...by, documentId: doc.id, type: OWNER_EDITED, viaAgent: false }, ...change.events],
+			[
+				{ ...entry, type: OWNER_EDITED },
+				...(renamed ? [{ ...entry, type: RENAMED, before: doc.title, after: title }] : []),
+				...(change?.events ?? [])
+			],
 			async (tx) => {
 				// Take the lock, then ask again: another change, or a new owner, may have got in first.
 				const [locked] = await lockDocument(tx, doc.id);
 				if (!locked || !(await owned(tx, actorId, doc.id))) throw new Stop(problem(NOT_FOUND));
-				if (locked.version !== doc.version) throw new Stop(problem(STALE));
-				await change.write(tx);
+				if (locked.version !== doc.version || locked.title !== doc.title)
+					throw new Stop(problem(STALE));
+				if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
+				await change?.write(tx);
 			}
 		);
 	} catch (error) {
 		if (error instanceof Stop) {
 			if (error.answer.problem !== STALE) return error.answer;
 			const again = await owned(db, actorId, doc.id);
-			return again ? { ...problem(MOVED_ON), version: again.doc.version } : problem(NOT_FOUND);
+			return again ? movedOn(again.doc) : problem(NOT_FOUND);
 		}
+		// Someone else took the title in the meantime: the unique rule answers for the one that lost.
+		if (renamed && uniqueViolation(error))
+			return problem((await titleTaken(db, member.organizationId, title, doc.id)) ?? 'Try again.');
 		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
 		throw error;
 	}
-	return { ok: true, version: change.version };
+	return { ok: true, version: change?.version ?? doc.version };
 }

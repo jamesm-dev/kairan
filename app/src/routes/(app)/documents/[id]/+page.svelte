@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths';
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
-	import { buttonSm } from '#lib/ui/styles.ts';
 	import Activity from './Activity.svelte';
 	import OwnerEdit from './OwnerEdit.svelte';
 	import Reach from './Reach.svelte';
@@ -11,6 +10,7 @@
 	let { data, form }: PageProps = $props();
 	const doc = $derived(data.page.document);
 	const here = $derived(resolve('/(app)/documents/[id]', { id: doc.id }));
+	const ownDraft = $derived(resolve('/(app)/documents/[id]/edit', { id: doc.id }));
 
 	// Two ways to change the text: the team owner edits it in place, and anyone with doc:edit, the owner
 	// too, writes a private draft. Only the owner gets the forms in `reach.manage`.
@@ -21,6 +21,8 @@
 			? {
 					problem: form.problem,
 					text: form.text,
+					title: form.title,
+					baseTitle: form.baseTitle,
 					reason: form.reason,
 					version: form.version,
 					movedOn: form.movedOn
@@ -35,19 +37,6 @@
 </svelte:head>
 
 <DocumentBar current={doc.title}>
-	{#if !data.editor}
-		{#if drafts && (data.page.hasDraft || !isOwner)}
-			<a
-				class="{buttonSm} {isOwner ? '@max-xl/bar:hidden' : ''}"
-				href={resolve('/(app)/documents/[id]/edit', { id: doc.id })}
-			>
-				{data.page.hasDraft ? 'Continue draft' : 'Edit'}
-			</a>
-		{/if}
-		{#if isOwner}
-			<a class={buttonSm} href="{here}?edit">Edit</a>
-		{/if}
-	{/if}
 	<!-- Who can see it, while editing too: its forms answer here and, once the page's script runs, leave
 	     what is typed alone. -->
 	<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
@@ -58,14 +47,17 @@
 	{#key doc.id}
 		<OwnerEdit
 			id={doc.id}
-			title={doc.title}
 			editor={data.editor}
 			{refused}
 			draft={!drafts ? 'none' : data.page.hasDraft ? 'has' : 'may'}
 		/>
 	{/key}
 {:else}
-	<DocumentBody {doc} />
+	<DocumentBody
+		{doc}
+		edit={isOwner ? `${here}?edit` : drafts ? ownDraft : undefined}
+		draft={drafts && data.page.hasDraft ? ownDraft : undefined}
+	/>
 {/if}
 
 <Activity

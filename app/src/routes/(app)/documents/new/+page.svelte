@@ -13,6 +13,7 @@
 	import ReachBadges from '#lib/ui/ReachBadges.svelte';
 	import { reachBadges } from '#lib/ui/reach-badges.ts';
 	import ReachPeople from '#lib/ui/ReachPeople.svelte';
+	import TitleField from '#lib/ui/TitleField.svelte';
 	import {
 		buttonLg,
 		buttonSm,
@@ -426,17 +427,7 @@
 			</div>
 		{/if}
 
-		<label class="sr-only" for="title">Title</label>
-		<input
-			id="title"
-			name="title"
-			bind:value={title}
-			required
-			maxlength="200"
-			autocomplete="off"
-			placeholder="Untitled"
-			class="-mx-2 block w-[calc(100%+1rem)] rounded-lg bg-transparent px-2 font-display text-[clamp(2rem,7vw,3rem)] leading-[1.15] font-bold tracking-[-0.02em] placeholder:text-mute/50 focus-visible:bg-soft focus-visible:outline-none"
-		/>
+		<TitleField bind:value={title} />
 		<p class="mt-3 py-2 text-mute">
 			Write in Markdown. Type <code class="font-mono text-sm">[[</code> to link to another document.
 		</p>
