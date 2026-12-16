@@ -21,11 +21,15 @@ async function signInAs(page: Page, email: string, info = test.info()) {
 /** From xl (80rem) up the panel sits beside the text; below it is a drawer. */
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1280;
 
+/** The round button that brings the panel. It also says how many changes wait for an answer. */
+const round = (page: Page) =>
+	page.getByRole('button', { name: /^Activity(, \d+ changes? waits? for|$)/ });
+
 async function openPanel(page: Page) {
 	const panel = page.getByRole('complementary', { name: 'Activity' });
 	if (!wide(page)) {
 		await expect(panel).toBeHidden();
-		await page.getByRole('button', { name: 'Activity', exact: true }).click();
+		await round(page).click();
 	}
 	await expect(panel).toBeVisible();
 	return panel;
@@ -43,7 +47,7 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		const panel = await openPanel(page);
 
 		await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
-			/^Pending\s*0$/,
+			/^Pending\s*3\s*2 wait for your answer$/,
 			/^Conflicts\s*0$/,
 			'History'
 		]);
@@ -57,7 +61,7 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await expect(changes.first()).toContainText('Edited directly by the owner');
 
 		// A change: who, what and why, then the old line and the new one, the changed words marked.
-		const newest = changes.nth(1);
+		const newest = changes.nth(2);
 		await expect(newest).toContainText('writer@kairan.test changed 1 step');
 		await expect(newest).toContainText(
 			'Payroll closes on the 20th: anyone added later is paid a month late.'
@@ -68,11 +72,20 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await expect(newest.getByText('Removed:', { exact: true })).toHaveCount(1);
 		await expect(newest.getByText('Added:', { exact: true })).toHaveCount(1);
 
+		// One that people agreed to: what each of them said, the objection and its reason first.
+		const agreed = changes.nth(1);
+		await expect(agreed).toContainText('lead@kairan.test changed 2 steps');
+		await expect(agreed.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveText([
+			/trainer@kairan.test objected.*The training room is only free until 10:00/s,
+			/approver@kairan.test agreed/,
+			/You\s+did not answer, counted as agreeing/
+		]);
+
 		await expect(changes.nth(3)).toContainText('approver@kairan.test moved 1 step');
 		await expect(changes.nth(3)).toContainText('Moved up 2 places');
 		await expect(changes.nth(3)).toContainText('6. Go through the fire safety rules');
 		await expect(changes.last()).toContainText('You created it');
-		await expect(changes.last()).toContainText('Who can see it: Whole team → HR');
+		await expect(changes.last()).toContainText('Who can see it: Whole team → HR, People leads');
 		await expect(changes.last()).toContainText('and 6 more steps');
 		// The times are the reader's own; the page does not wait for anything to write them.
 		await expect(newest.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
@@ -117,19 +130,19 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		expect(title!.x + title!.width).toBeLessThanOrEqual(side!.x);
 
 		// The round button is there only while the panel is away.
-		const round = page.getByRole('button', { name: 'Activity', exact: true });
-		await expect(round).toHaveCount(0);
+		const button = round(page);
+		await expect(button).toHaveCount(0);
 		const foldAway = panel.getByRole('button', { name: 'Fold the activity panel away' });
 		await foldAway.click();
 		await expect(panel).toBeHidden();
-		await expect(round).toBeVisible();
+		await expect(button).toBeVisible();
 		await page.reload();
 		await expect(panel).toBeHidden();
 		// From the keyboard, the focus goes to the button that undoes the last one.
-		await round.focus();
+		await button.focus();
 		await page.keyboard.press('Enter');
 		await expect(panel).toBeVisible();
-		await expect(round).toHaveCount(0);
+		await expect(button).toHaveCount(0);
 		await expect(foldAway).toBeFocused();
 		await page.reload();
 		await expect(panel).toBeVisible();
@@ -151,13 +164,13 @@ test.describe('TSK-5E9D17 the panel’s place, its width and its full page', () 
 				.context()
 				.addCookies([{ name: 'kairan_activity', value: 'folded', url: originOf(test.info()) }]);
 		await page.goto(CHECKLIST);
-		const round = page.getByRole('button', { name: 'Activity', exact: true });
-		const at = (await round.boundingBox())!;
+		const button = round(page);
+		const at = (await button.boundingBox())!;
 		const screen = page.viewportSize()!;
 		expect(at.width).toBe(at.height);
 		expect(screen.width - (at.x + at.width)).toBeLessThan(40);
 		expect(screen.height - (at.y + at.height)).toBeLessThan(40);
-		await round.click();
+		await button.click();
 		await expect(page.getByRole('complementary', { name: 'Activity' })).toBeVisible();
 
 		// Nothing in the bar at the top covers the way back to the documents.
@@ -261,7 +274,7 @@ test.describe('TSK-5E9D17 the panel’s place, its width and its full page', () 
 		await expect(page).toHaveTitle(/^Activity in New starter checklist/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Activity');
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-			/^Pending\s*0$/,
+			/^Pending\s*3\s*2 wait for your answer$/,
 			/^Conflicts\s*0$/,
 			'History'
 		]);
@@ -328,7 +341,7 @@ test.describe('TSK-28DC9B the fold, without script', () => {
 		await panel.getByRole('button', { name: 'Fold the activity panel away' }).click();
 		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}$`));
 		await expect(panel).toBeHidden();
-		await page.getByRole('button', { name: 'Activity', exact: true }).click();
+		await round(page).click();
 		await expect(panel).toBeVisible();
 	});
 });

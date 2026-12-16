@@ -5,7 +5,8 @@ import type { Opened } from '#lib/server/db/types.ts';
 import { seedDemo } from '#lib/server/documents/demo.ts';
 import { account } from '#lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
-import { DEMO_ACCOUNT, seedDemoAccount } from './demo.ts';
+import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
+import { ACTIVITY_DOCUMENT, DEMO_ACCOUNT, seedDemoAccount } from './demo.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
 const doc = (n: number) => `00000000-0000-4000-8000-000000000${n}`;
@@ -52,5 +53,28 @@ describe('TSK-F8D735 the demo documents are Markdown', () => {
 		expect(discount.document.html).toContain(`href="/documents/${doc(102)}"`);
 		expect(discount.document.html).toContain('callout');
 		expect(discount.document.steps).toBe(3);
+	});
+
+	it('TSK-D695CF leaves three changes waiting, for the owner to answer and to see one clash with their edit', async () => {
+		const owner = await idOf(DEMO_ACCOUNT.email);
+		const pending = (await documentPending(opened.db, owner, ACTIVITY_DOCUMENT.id))!;
+		expect(pending.gate).toEqual({ gated: true, everyHours: 24, answerHours: 48 });
+		expect([pending.count, pending.forYou, pending.back.length]).toEqual([3, 2, 0]);
+		const hours = (at: Date | null) => at && (at.getTime() - NOW.getTime()) / (60 * 60 * 1000);
+		expect(
+			pending.waiting.map((w) => [w.who, w.wants, w.since, hours(w.deadline), hours(w.goesOut)])
+		).toEqual([
+			['editor@kairan.test', 'change 1 step', 'owner', 18, null],
+			['writer@kairan.test', 'change 1 step', null, 44, null],
+			['lead@kairan.test', 'add 1 step', null, null, 20]
+		]);
+		expect(pending.waiting.map((w) => w.answers.map((a) => a.answer))).toEqual([
+			['agree', 'silent', 'silent', 'silent'],
+			['object', 'agree', 'silent', 'silent'],
+			[]
+		]);
+		expect((await waitingFor(opened.db, owner, NOW)).answer).toMatchObject([
+			{ id: ACTIVITY_DOCUMENT.id, changes: 2 }
+		]);
 	});
 });

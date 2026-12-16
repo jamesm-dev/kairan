@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { contentDisposition } from '#lib/documents/files/names.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { downloadDocument } from '#lib/server/documents/download/index.ts';
+import { catchUp } from '#lib/server/rounds/index.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,9 +12,12 @@ import type { RequestHandler } from './$types';
  * `look` is for HTML, PDF and Word, and is the house style when missing or unknown.
  */
 export const GET: RequestHandler = async ({ params, locals, url }) => {
+	const db = await getDb();
+	// A round may have ended since the schedule last looked: the file holds what is official now.
+	await catchUp(db, locals.account?.id, params.id, new Date());
 	const file = locals.account
 		? await downloadDocument(
-				await getDb(),
+				db,
 				locals.account.id,
 				params.id,
 				url.searchParams.get('format'),

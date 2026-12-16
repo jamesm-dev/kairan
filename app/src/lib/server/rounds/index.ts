@@ -279,10 +279,18 @@ export async function advanceDocument(db: Db, documentId: string, now: Date): Pr
 
 /**
  * `advanceDocument` for a page that only reads: if it cannot be done, the reader still gets the document
- * as it is, and the schedule tries again.
+ * as it is, and the schedule tries again. Someone who cannot read the document makes nothing happen on it.
  */
-export async function catchUp(db: Db, documentId: string, now: Date): Promise<void> {
+export async function catchUp(
+	db: Db,
+	readerId: string | undefined,
+	documentId: string,
+	now: Date
+): Promise<void> {
 	try {
+		// Asked first, as nearly always nothing is due.
+		if (!readerId || !isId(documentId) || !(await nextDue(db, documentId, now))) return;
+		if (!(await permissionsOn(db, readerId, documentId)).has('doc:read')) return;
 		await advanceDocument(db, documentId, now);
 	} catch (error) {
 		console.error(

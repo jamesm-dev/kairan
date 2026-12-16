@@ -88,7 +88,8 @@ export function wordsOf(text: string): string {
 	if (!item) return body;
 	// Markdown reads more than four spaces as code.
 	const gap = item.gap.length > 4 ? item.gap : ' ';
-	return `${item.mark}${gap}${shifted(item.rest, item.offset, -item.offset)}`;
+	// No other step's words start with a line break, so a number taken away is a change of words.
+	return `\n${item.mark}${gap}${shifted(item.rest, item.offset, -item.offset)}`;
 }
 
 const numberOf = (text: string) => numbered(bodyOf(text))?.number;
@@ -111,6 +112,7 @@ export function stepsOf(
 	const textOf = new Map(base.map((b) => [b.id, b.text]));
 	const ids = order.map((o) => o.id ?? randomUUID());
 	const after = (place: number) => (place === 0 ? null : ids[place - 1]!);
+	const setStarts = new Set(setStartsOf(base));
 	const idOf = (c: Change) => (c.type === 'add' ? ids[c.position]! : c.id);
 	const step = (c: Change, ownNumber: boolean): Step => {
 		const rest = { sectionId: idOf(c), before: null, after: null, words: null, ownNumber };
@@ -131,11 +133,11 @@ export function stepsOf(
 					...still,
 					kind: 'removed',
 					before: c.before,
-					words: wordsHash(c.before)
+					words: setStarts.has(c.id) ? exactHash(c.before) : wordsHash(c.before)
 				};
 			case 'move': {
 				const before = textOf.get(c.id)!;
-				const words = wordsHash(before);
+				const words = ownNumber ? exactHash(before) : wordsHash(before);
 				const place = { afterId: after(c.to), from: c.from, to: c.to };
 				return { ...rest, ...place, kind: 'moved', before, words };
 			}
@@ -330,6 +332,16 @@ function runsOf(current: Current[]): Map<string, Run> {
 		runs.set(c.id, run.run);
 	}
 	return runs;
+}
+
+/** The steps that start a list with a number of its own: it only changes when someone changes it. */
+function setStartsOf(current: Current[]): string[] {
+	const seen = new Set<Run>();
+	return [...runsOf(current)].flatMap(([id, run]) => {
+		const first = !seen.has(run);
+		seen.add(run);
+		return first && !run.continues ? [id] : [];
+	});
 }
 
 /** Numbers the lists around what was put in them. False when one would count past `LAST_NUMBER`. */

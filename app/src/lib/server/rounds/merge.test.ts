@@ -146,6 +146,24 @@ describe('TSK-27FC31 TSK-F9C04F a waiting change made later, on a text that move
 			expect(merge(base, draft, base.replace('16.', '18.'))).toBeNull();
 			expect(merge(base, draft, `15. December we open\n${base}`)).toBeNull();
 		}
+		// Moved, it has the number it has now. Taken out, it has to be the one people saw.
+		const rest = '# After\n\n1. Open up\n2. Lock up\n\n# Dates\n';
+		const date = '16. December we close at noon\n';
+		const was = `${date}\n${rest}`;
+		const now = was.replace('Lock up', 'Lock up twice').replace('16.', '18.');
+		expect(merge(was, `${rest}\n${date}`, now)).toBe(
+			`${rest}\n${date}`.replace('Lock up', 'Lock up twice').replace('16.', '18.')
+		);
+		expect(merge(was, rest, now)).toBeNull();
+		expect(merge(was, rest, was.replace('Lock up', 'Lock up twice'))).toBe(
+			rest.replace('Lock up', 'Lock up twice')
+		);
+		// A moved one whose number its author chose goes back when that number was changed since.
+		const chosen = `1. Open up\n\n# Dates\n\n# More\n\n2. December is short\n`;
+		const first = `2. December is short\n\n1. Open up\n\n# Dates\n\n# More\n`;
+		const [move] = change(chosen, first).filter((s) => s.kind === 'moved');
+		expect(move?.ownNumber).toBe(true);
+		expect(merge(chosen, first, chosen.replace('2. December', '5. December'))).toBeNull();
 		// A new list keeps the number it was given, also right above another.
 		const added = base
 			.replace('1. Open up', '24. December is short\n25. Open up')
@@ -222,6 +240,7 @@ describe('TSK-27FC31 TSK-F9C04F a waiting change made later, on a text that move
 		expect(wordsOf('3. Lock it\n')).not.toBe(wordsOf('3) Lock it\n'));
 		expect(wordsOf('3. Lock it\n')).not.toBe(wordsOf('3.      Lock it\n'));
 		expect(wordsOf('3.5 ml\n')).not.toBe(wordsOf('4.5 ml\n'));
+		expect(wordsOf('3. Lock it\n')).not.toBe(wordsOf('. Lock it\n'));
 		expect(wordsOf('- Lock it\n')).not.toBe(wordsOf('1. Lock it\n'));
 		expect(wordsOf('## Lock it\n')).not.toBe(wordsOf('### Lock it\n'));
 	});

@@ -84,6 +84,10 @@ What is settled together:
   latest is kept. Revisit if people need to look back at what they first objected to.
 - Nobody agrees to what they were not shown: Pending shows the start of a long change, and it is answered on
   a page that shows all of it. Steps that only get a new number are counted, not listed.
+- A date written as a list item ("16. December") is a list item. Closing up a list can still give one
+  another number: when the item above it is taken out, or when it happens to follow a list that ends one
+  lower. History only counts such a number when the same change also added, removed or moved a step.
+  "December 16" has none of this.
 - Revisit if people miss changes because they go out at different times of the day, or once reminders
   by email exist and a fixed time makes sense.
 

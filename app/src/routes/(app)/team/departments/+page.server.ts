@@ -4,6 +4,7 @@ import {
 	createDepartment,
 	deleteDepartment,
 	removeFromDepartment,
+	setGate,
 	updateDepartment
 } from '#lib/server/team/index.ts';
 import { actorOf, answer, text } from '../form.ts';
@@ -45,6 +46,22 @@ export const actions = {
 		const data = await event.request.formData();
 		const id = text(data, 'department');
 		return answer(`delete:${id}`, await deleteDepartment(await getDb(), actor, id, new Date()));
+	},
+
+	/** The approval gate, for one department's documents, or with none named for the open ones. */
+	gate: async (event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const id = text(data, 'department');
+		return answer(
+			`gate:${id}`,
+			await setGate(
+				await getDb(),
+				actor,
+				{ departmentId: id === '' ? null : id, on: text(data, 'to') === 'on' },
+				new Date()
+			)
+		);
 	},
 
 	add: async (event) => {

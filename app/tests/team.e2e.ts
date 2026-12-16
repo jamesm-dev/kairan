@@ -68,6 +68,8 @@ test('TSK-3C608F TSK-A57FB4 a new account owns a new team, and its owner manages
 
 	// Roles: a made role, then the built-in rule, then deleting the made one.
 	await page.goto('/team/roles');
+	// A form sent before the page's scripts are in comes back, if refused, without what was ticked.
+	await page.waitForLoadState('networkidle');
 	const role = `Checker ${unique(info)}`;
 	const fresh = page.getByRole('form', { name: 'New role' });
 	await fresh.getByLabel('Name').fill(role);

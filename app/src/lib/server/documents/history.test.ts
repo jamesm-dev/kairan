@@ -47,8 +47,8 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		// The team owner sees emails, as on every page.
 		expect(told).toEqual([
 			['demo@kairan.test', 'Changed 1 step'],
-			['writer@kairan.test', 'Changed 1 step'],
 			['lead@kairan.test', 'Changed 2 steps'],
+			['writer@kairan.test', 'Changed 1 step'],
 			['approver@kairan.test', 'Moved 1 step'],
 			['editor@kairan.test', 'Changed 1 step and removed 1 step'],
 			['trainer@kairan.test', 'Added 2 steps'],
@@ -75,7 +75,7 @@ describe('TSK-BA34F3 the History beside a document', () => {
 
 		expect(history.entries.map((e) => e.asOwner)).toEqual([true, ...Array<boolean>(7).fill(false)]);
 
-		const [direct, payroll, lead, moved, editor, trainer, , created] = history.entries;
+		const [direct, lead, payroll, moved, editor, trainer, , created] = history.entries;
 		expect(direct!.reason).toBe('Edited directly by the owner');
 		expect(direct!.steps.map((s) => shown(s.lines))).toEqual([
 			[
@@ -92,6 +92,19 @@ describe('TSK-BA34F3 the History beside a document', () => {
 			'-4. Add the new starter to [the ]payroll [system]',
 			'+4. Add the new starter to payroll [before the 20th of the month]'
 		]);
+		// Agreed to in a round, once its time was up: who said what shows with it, objections first.
+		expect(lead!.at.getTime()).toBe(NOW.getTime() - 20 * HOUR);
+		expect(lead!.answers).toEqual([
+			{
+				who: 'trainer@kairan.test',
+				you: false,
+				answer: 'object',
+				reason: 'The training room is only free until 10:00, so half an hour later is tight.'
+			},
+			{ who: 'approver@kairan.test', you: false, answer: 'agree', reason: null },
+			{ who: 'demo@kairan.test', you: true, answer: 'silent', reason: null }
+		]);
+		expect(history.entries.filter((e) => e.answers !== null)).toHaveLength(1);
 		expect(lead!.steps.map((s) => shown(s.lines))).toEqual([
 			['-5. Meet at reception at 9:[00]', '+5. Meet at reception at 9:[30]'],
 			[
@@ -115,7 +128,7 @@ describe('TSK-BA34F3 the History beside a document', () => {
 
 		// 3 headings and 15 steps: the first STEPS_SHOWN, then a count.
 		expect(created!.reason).toBeNull();
-		expect(created!.notes).toEqual(['Who can see it: Whole team → HR']);
+		expect(created!.notes).toEqual(['Who can see it: Whole team → HR, People leads']);
 		expect(created!.steps).toHaveLength(STEPS_SHOWN);
 		expect(created!.steps.every((s) => s.kind === 'added')).toBe(true);
 		expect(created!.more).toBe(18 - STEPS_SHOWN);
@@ -227,8 +240,8 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		const who = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!.entries.map(
 			(e) => e.who
 		);
-		expect(who[1]).toBe('writer@kairan.test');
-		expect(who[2]).toMatch(/^Member \d+$/);
+		expect(who[1]).toMatch(/^Member \d+$/);
+		expect(who[2]).toBe('writer@kairan.test');
 	});
 });
 

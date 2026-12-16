@@ -766,6 +766,7 @@ describe('teams', () => {
 			expect(overview.departments.map((x) => [x.name, roleName(x.roleId)]).sort()).toEqual([
 				['HR', 'Editor'],
 				['Leadership', 'Approver'],
+				['People leads', 'Approver'],
 				['Sales', 'Viewer']
 			]);
 			expect(overview.departments.map((x) => [x.name, x.documents.map((y) => y.title)])).toEqual(

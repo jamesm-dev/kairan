@@ -19,10 +19,12 @@
 		savedBox,
 		softPanel
 	} from '#lib/ui/styles.ts';
+	import GateSwitch from './GateSwitch.svelte';
 
 	type Answer = { where?: string; problem?: string; saved?: boolean } | null | undefined;
 	let {
 		department,
+		gatedElsewhere,
 		members,
 		roles,
 		form,
@@ -30,6 +32,8 @@
 		busy
 	}: {
 		department: TeamDepartment;
+		/** Its documents that another department's approval gate covers. */
+		gatedElsewhere: number;
 		members: TeamMember[];
 		roles: TeamRole[];
 		form: Answer;
@@ -155,6 +159,18 @@
 			{/if}
 		</div>
 	</div>
+
+	<GateSwitch
+		id="gate-{department.id}"
+		department={department.id}
+		on={department.gated}
+		elsewhere={gatedElsewhere}
+		holders={department.memberIds.map(() => department.roleId)}
+		{roles}
+		{form}
+		{submit}
+		{busy}
+	/>
 
 	<form
 		method="POST"

@@ -1,15 +1,27 @@
 import { error } from '@sveltejs/kit';
+import { diffBudget } from '#lib/documents/diff.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
-import type { PageServerLoad } from './$types';
+import { catchUp } from '#lib/server/rounds/index.ts';
+import { documentPending } from '#lib/server/rounds/pending.ts';
+import { pendingActions } from '../pending.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 /** A document's activity on a page of its own: what the panel beside it shows, for the same people. */
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	// Signed in is checked once, in hooks.server.ts. Anyone who may not read the document gets null from
-	// `documentHistory`, and the same 404 as for one that is not there.
-	const history = locals.account
-		? await documentHistory(await getDb(), locals.account.id, params.id, { older: olderFrom(url) })
-		: null;
-	if (!history) error(404, 'There is no document here.');
-	return { id: params.id, history };
+	// both, and the same 404 as for one that is not there.
+	if (!locals.account) error(404, 'There is no document here.');
+	const db = await getDb();
+	await catchUp(db, locals.account?.id, params.id, new Date());
+	const budget = diffBudget();
+	const pending = await documentPending(db, locals.account.id, params.id, { budget });
+	const history = await documentHistory(db, locals.account.id, params.id, {
+		older: olderFrom(url),
+		budget
+	});
+	if (!pending || !history) error(404, 'There is no document here.');
+	return { id: params.id, pending, history };
 };
+
+export const actions = pendingActions satisfies Actions;

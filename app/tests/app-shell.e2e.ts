@@ -239,6 +239,33 @@ test('the app pages run clean and fit the screen, moving between them', async ({
 	expect(problems).toEqual([]);
 });
 
+test('a link taken before the page has finished loading is followed, not lost', async ({
+	page
+}) => {
+	const problems: string[] = [];
+	page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+	page.on('pageerror', (e) => problems.push(e.message));
+	await signIn(page);
+	await page.waitForLoadState('networkidle');
+
+	// A slow connection: the page is there to read and tap well before its scripts are.
+	await page.route(/\/_app\/immutable\/nodes\/.*\.js$/, async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		// The page may have been left by now, and the request with it.
+		await route.continue().catch(() => {});
+	});
+	await page.goto('/documents', { waitUntil: 'commit' });
+	await page
+		.getByRole('main')
+		.getByRole('link', { name: new RegExp(TITLE) })
+		.click();
+	await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITLE);
+	expect(problems).toEqual([]);
+});
+
 test('signed out, the app pages lead to sign in and the example has no sidebar', async ({
 	page
 }) => {

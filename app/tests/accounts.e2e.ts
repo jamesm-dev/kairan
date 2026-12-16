@@ -108,6 +108,9 @@ test('TSK-186C54 the demo note shows, and the demo account signs in', async ({ p
 	await expect(page.getByText('Trying it out? Use the demo account')).toContainText(
 		`${DEMO.email} / ${DEMO.password}`
 	);
+	// Safari: opening the page again while its scripts still load makes SvelteKit load it once more,
+	// and what was typed is gone.
+	await page.waitForLoadState('networkidle');
 	await enterEmail(page, DEMO.email);
 	await untilNotSlowed(page, async () => {
 		await page.getByLabel('Password', { exact: true }).fill(DEMO.password);

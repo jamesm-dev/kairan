@@ -285,10 +285,15 @@ describe('Pending beside a document, and what waits for each person', () => {
 			at(2)
 		);
 		expect((await seen()).since).toBe('owner');
+		// Only the date, and by the owner too.
+		const dated = mix.replace('16.', '18.');
+		await ownerEdit(db(), s.owner, s.id, { text: dated, baseVersion: 3 }, at(3));
+		expect((await seen()).steps.map((step) => step.since)).toEqual([undefined, undefined, 'owner']);
 		await advanceDocument(db(), s.id, at(60));
 		expect(await only(s)).toMatchObject({ status: 'back', backWhy: 'changed' });
 		// History says what the owner changed, the number and nothing else.
-		const [, edit] = (await documentHistory(db(), one, s.id))!.entries;
+		const [, both, edit] = (await documentHistory(db(), one, s.id))!.entries;
+		expect(both).toMatchObject({ title: 'Changed 2 steps', asOwner: true });
 		expect(edit).toMatchObject({ title: 'Changed 1 step', asOwner: true, renumbered: 0 });
 		expect(edit!.steps[0]!.lines).toHaveLength(2);
 	});

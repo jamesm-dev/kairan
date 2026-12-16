@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor } from '#lib/server/access/index.ts';
+import { waitingFor } from '#lib/server/rounds/pending.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -10,5 +11,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const db = await getDb();
 	// One query after another: each process holds one connection.
 	const documents = await listDocumentsFor(db, locals.account.id);
-	return { documents, codesLeft: await recoveryCodesLeft(db, locals.account.id) };
+	const waiting = await waitingFor(db, locals.account.id, new Date());
+	return { documents, waiting, codesLeft: await recoveryCodesLeft(db, locals.account.id) };
 };

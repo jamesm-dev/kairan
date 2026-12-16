@@ -101,7 +101,7 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		const saving = (await save(page).boundingBox())!;
 		expect(saving.y).toBeGreaterThan(screen - 120);
 		expect(saving.y + saving.height).toBeLessThanOrEqual(screen);
-		const round = page.getByRole('button', { name: 'Activity', exact: true });
+		const round = page.getByRole('button', { name: /^Activity/ });
 		if (await round.isVisible()) {
 			const at = (await round.boundingBox())!;
 			expect(at.y + at.height).toBeLessThan(saving.y);

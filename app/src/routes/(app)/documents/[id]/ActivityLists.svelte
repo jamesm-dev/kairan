@@ -1,47 +1,36 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import type { DocumentHistory, HistoryStep } from '#lib/server/documents/history.ts';
+	import type { DocumentHistory } from '#lib/server/documents/history.ts';
+	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
-	import Diff from '#lib/ui/Diff.svelte';
+	import Moment from '#lib/ui/Moment.svelte';
+	import Answers from './Answers.svelte';
+	import Pending from './Pending.svelte';
+	import Steps from './Steps.svelte';
 
 	/**
 	 * What waits, what clashes and what changed (ADR-0018), the same in the panel beside a document and on
-	 * the activity's own page. It only reads: History comes from the record, each change shown old against
-	 * new. `base` is the page it is on, which its links to older changes lead back to.
+	 * the activity's own page. Pending is where people answer; History only reads: it comes from the
+	 * record, each change shown old against new. `base` is the page it is on, which its links to older
+	 * changes lead back to.
 	 */
 	let {
 		history,
+		pending,
 		base,
 		fullPage = false
-	}: { history: DocumentHistory; base: string; fullPage?: boolean } = $props();
+	}: {
+		history: DocumentHistory;
+		pending: DocumentPending;
+		base: string;
+		fullPage?: boolean;
+	} = $props();
 
 	// In the panel, under its own title and inside its edges; on a page of its own, straight under the h1.
 	const heading = $derived(fullPage ? 'h2' : 'h3');
 	const pad = $derived(fullPage ? '' : 'px-6');
 
-	// The server does not know the reader's time zone, so it writes times in UTC. The browser then
-	// corrects them.
-	let timeZone = $state<string | undefined>('UTC');
-	onMount(() => (timeZone = undefined));
-	const when = $derived(
-		new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone })
-	);
 	const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-	// Places count headings too, so only the direction and the distance are said, not the place numbers.
-	const moved = (from: number, to: number) =>
-		`Moved ${to < from ? 'up' : 'down'} ${plural(Math.abs(to - from), 'place', 'places')}`;
-	const stepLabel = (step: HistoryStep) =>
-		step.kind === 'title'
-			? 'Title'
-			: step.kind === 'added'
-				? 'New step'
-				: step.kind === 'removed'
-					? 'Removed step'
-					: step.kind === 'moved'
-						? moved(step.from ?? 0, step.to ?? 0)
-						: 'Changed step';
 
 	const newest = $derived(!page.url.searchParams.has('older'));
 
@@ -53,11 +42,14 @@
 
 <section aria-labelledby="pending-heading">
 	<svelte:element this={heading} id="pending-heading" class={sectionTitle}>
-		Pending <span class={count}>0</span>
+		Pending <span class={count}>{pending.count}</span>
+		{#if pending.forYou > 0}
+			<span class="text-xs font-medium text-ink">
+				{pending.forYou === 1 ? '1 waits' : `${pending.forYou} wait`} for your answer
+			</span>
+		{/if}
 	</svelte:element>
-	<p class="{pad} text-sm leading-relaxed text-mute">
-		Nothing is waiting. A submitted change becomes official at once.
-	</p>
+	<Pending {pending} {pad} />
 </section>
 
 <section aria-labelledby="conflicts-heading">
@@ -92,7 +84,7 @@
 									: ''}
 							</p>
 							<p class="mt-0.5 text-xs text-mute">
-								<time datetime={entry.at.toISOString()}>{when.format(entry.at)}</time>
+								<Moment at={entry.at} />
 							</p>
 						</div>
 					</div>
@@ -106,20 +98,8 @@
 							{#each entry.notes as note, i (i)}<li>{note}</li>{/each}
 						</ul>
 					{/if}
-					{#each entry.steps as step, i (i)}
-						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-mute">{stepLabel(step)}</p>
-							{#if step.lines.length > 0}<Diff lines={step.lines} />{/if}
-							{#if step.partial}
-								<p class="text-xs text-mute">Only the start of this step is shown.</p>
-							{/if}
-						</div>
-					{/each}
-					{#if entry.more > 0}
-						<p class="text-xs text-mute">
-							and {plural(entry.more, 'more step', 'more steps')}
-						</p>
-					{/if}
+					<Steps steps={entry.steps} more={entry.more} renumbered={entry.renumbered} />
+					{#if entry.answers}<Answers answers={entry.answers} settled />{/if}
 				</li>
 			{/each}
 		</ol>

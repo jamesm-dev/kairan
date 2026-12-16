@@ -70,6 +70,7 @@ export const dangerSolid = `${action} ${md} ${looks.dangerSolid}`;
 /** The same, small, for actions inside a row or a menu. */
 export const solidSm = `${action} ${sm} ${looks.solid}`;
 export const buttonSm = `${action} ${sm} ${looks.button}`;
+export const softSm = `${action} ${sm} ${looks.soft}`;
 export const ghostSm = `${action} ${sm} ${looks.ghost}`;
 export const dangerSm = `${action} ${sm} ${looks.danger}`;
 /** The same, small, on a soft panel: an action, and a quiet one. */
