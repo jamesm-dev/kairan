@@ -15,6 +15,7 @@ import {
 	teamKey
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { letGoOfAll, sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 import { endMembership, memberOf, type Member } from '#lib/server/team/index.ts';
 import type { Problems } from './index.ts';
 import { verifyPassword } from './password.ts';
@@ -92,6 +93,8 @@ export async function deleteAccount(
 	const emptied = async (tx: Db) => {
 		await tx.delete(draft).where(eq(draft.accountId, accountId));
 		await tx.delete(newDraft).where(eq(newDraft.accountId, accountId));
+		// Changes that went back to them, and were never picked up, go as their drafts do (ADR-0026).
+		await letGoOfAll(tx, accountId, now);
 		await tx.delete(session).where(eq(session.accountId, accountId));
 		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
 		await tx
@@ -136,6 +139,10 @@ export async function deleteAccount(
 		// link and key a departing owner leaves behind, and for every share withdrawn.
 		const events = [said('member.left', member.label, 'Deleted their account.')];
 		await record(db, events, async (tx) => {
+			// Their waiting changes go back first (ADR-0026). That locks those documents before the account and
+			// the membership, the order a round going out or a share takes them in. Undone if the account is gone.
+			const leaving = { accountId, label: member.label };
+			await sendBackOnLeaving(tx, member.organizationId, leaving, now, events);
 			await stillHere(tx);
 			// Their membership, locked: if the owner removed them a moment ago, start again from the top.
 			const [held] = await tx
@@ -163,7 +170,7 @@ export async function deleteAccount(
 					.returning({ provider: teamKey.provider });
 				if (key) events.push(said('key.removed', key.provider, null));
 			}
-			await endMembership(tx, member, { accountId, label: member.label }, now, events);
+			await endMembership(tx, member, leaving, now, events);
 			await emptied(tx);
 		});
 		return { ok: true };

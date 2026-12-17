@@ -1,7 +1,7 @@
 ---
 title: Approval Rounds
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [epic, agreeing]
 status: in-progress
 theme: Agreeing On Changes
@@ -26,10 +26,11 @@ Submitted changes go out together with a deadline, people agree or object, and t
 - [x] A round closes on time with nobody on the site, and closing it twice changes nothing, proven by a test with a controlled clock — verified by server/rounds/rounds.test.ts (the scheduled tick on a controlled clock closes it at 48 hours; closing again, and five closers at once, change nothing), functions.test.ts and jobs.test.ts, 0916228, 2026-12-17 (5 pts) ^tsk-8f9b55
 - [x] The team owner switches the approval gate on for a department or for the whole team's open documents; it is off by default, off means a submitted change is official at once, a document in several departments is gated if any of them is, and each switch is recorded — verified by server/rounds/rounds.test.ts (off by default; gated if any of its departments is), pending.test.ts (the owner only, each switch recorded) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (3 pts) ^tsk-cb387d
 - [x] A change revised after people answered asks them again, and the reason given for the revision shows with it — verified by server/rounds/rounds.test.ts (everyone asked again, the reason kept), pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (2 pts) ^tsk-870788
+- [ ] A change whose author leaves the team, removed by the team owner or by deleting their account, goes back to them at once and never becomes official; nobody is asked about it any more, and History says why (2 pts) ^tsk-2dab7d
 
 ## Approach
 
-Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]], [[ADR-0007 Deadlines Close On Schedule And On Read]] and, for when a change goes out and what becomes official, [[ADR-0019 How Rounds Go Out And Close]].
+Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]], [[ADR-0007 Deadlines Close On Schedule And On Read]] and, for when a change goes out and what becomes official, [[ADR-0019 How Rounds Go Out And Close]]. A change whose author leaves the team goes back to them: [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]].
 
 ## Dependencies
 

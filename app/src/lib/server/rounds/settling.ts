@@ -23,8 +23,10 @@ import { checkText } from '#lib/server/editor/text.ts';
 import { NOT_FOUND, problem, type Done, type Member } from '#lib/server/team/index.ts';
 import { clashesOn, keeps, seenOf, type Clash, type Side } from './clash.ts';
 import { CLASH_ACCEPTED, CLASH_SETTLED } from './events.ts';
+import { letGoOfAll } from './leaving.ts';
 import {
 	advanceDocument,
+	authorGone,
 	entry,
 	forget,
 	keepSteps,
@@ -225,6 +227,9 @@ async function giveUp(
 		.set({ status: 'back', backWhy: 'settled', settledAt: now, handledAt: own ? now : null })
 		.where(eq(submission.id, change.id));
 	if (own) await forget(tx, change.id);
+	// One whose author's account is gone goes with it, as their drafts did (ADR-0026 rule 4).
+	else if ((await authorGone(tx, change)) === 'deleted')
+		await letGoOfAll(tx, change.accountId, now);
 }
 
 /** A change with these steps, made on the text there is. Null when they cannot be put together. */

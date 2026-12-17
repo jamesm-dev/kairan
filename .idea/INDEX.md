@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [moc]
 status: active
 ---
@@ -124,6 +124,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0023 Where The Mediator Runs And How It Is Reached]]
 - [[ADR-0024 Live Notices To People And Their Assistants]]
 - [[ADR-0025 Checks Run Before Each Push Not On GitHub]]
+- [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]]
 
 ## Sessions
 

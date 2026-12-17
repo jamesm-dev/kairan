@@ -456,8 +456,11 @@ export const submission = kairan.table(
 		heldAt: instant('held_at'),
 		settledAt: instant('settled_at'),
 		// Why it went back: more than half objected, a step it changes is not what it was, its author took
-		// it back, it makes the document too long, or a clash over all it changes was settled for another.
-		backWhy: text('back_why', { enum: ['objected', 'changed', 'taken', 'long', 'settled'] }),
+		// it back, it makes the document too long, a clash over all it changes was settled for another, or its
+		// author left the team (ADR-0026). Plain text in the database: a new reason needs no migration.
+		backWhy: text('back_why', {
+			enum: ['objected', 'changed', 'taken', 'long', 'settled', 'left']
+		}),
 		// When its author picked up a change that went back, or let it go.
 		handledAt: instant('handled_at')
 	},

@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [roadmap, project]
 status: active
 ---
@@ -104,8 +104,10 @@ deadlines close, and any line can say why it says that.
 >   [[Accounts And Document Access]], 5 points; and, for team owners, the team's own Claude key, the
 >   first task of [[Own AI Key Per Workspace]], built early but still counted in Phase 5. See
 >   [[ADR-0021 Password Changes Account Deletion And The Team Key]].
+> - a waiting change going back to its author when they leave the team (2026-12-18): 1 more task in
+>   [[Approval Rounds]], 2 points. See [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]].
 >
-> Phase 1 went from 73 points to 214. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 216. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

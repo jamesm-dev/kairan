@@ -3,14 +3,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setDocumentPlacement } from '#lib/server/access/manage.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
+	account,
 	department,
 	draft,
 	event,
+	membership,
 	organization,
 	submissionAnswer,
 	submissionStep
 } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
 import { openEditor, saveDraft } from '#lib/server/editor/index.ts';
 import { ownerEdit } from '#lib/server/editor/owner.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
@@ -521,6 +524,95 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 		expect((await only(s)).status).toBe('waiting');
 		await advanceDocument(db(), s.id, at(58));
 		expect(await textOf(s)).toBe(better);
+	});
+
+	it('TSK-2DAB7D a change whose author is removed goes back to them at once, and is never official', async () => {
+		const s = await shop(['Editor', 'Editor', 'Approver']);
+		const [author, other, one] = s.people as [string, string, string];
+		await submit(s, author, COUNTED, 'It was wrong on Friday.', T0);
+		await say(s, one, 'agree', at(1));
+		// One more of theirs waits for the next round, and so does someone else's.
+		await submit(s, author, TEXT.replace('Lock the door', 'Lock both doors'), 'Two doors.', at(2));
+		await submit(s, other, `${TEXT}4. Go home\n`, 'People stayed.', at(2.5));
+		const first = (await changes(s))[0]!;
+
+		expect(await removeMember(db(), s.owner, author, at(3))).toEqual({ ok: true });
+		const all = await changes(s);
+		const theirs = all.filter((c) => c.accountId === author);
+		expect(theirs.map((c) => [c.status, c.backWhy, c.settledAt])).toEqual([
+			['back', 'left', at(3)],
+			['back', 'left', at(3)]
+		]);
+		// Kept for them, as any change that went back is.
+		expect(theirs.map((c) => [c.text, c.handledAt])).toEqual([
+			[COUNTED, null],
+			[TEXT.replace('Lock the door', 'Lock both doors'), null]
+		]);
+		expect(all.find((c) => c.accountId === other)!.status).toBe('waiting');
+		expect((await log(s, first.id)).at(-1)).toMatchObject({
+			type: 'change.back',
+			who: 'Member 2',
+			at: at(3),
+			after: 'left',
+			reason: 'It was wrong on Friday.'
+		});
+		const history = await documentHistory(db(), s.owner, s.id);
+		expect(JSON.stringify(history)).toContain('Its author left the team.');
+
+		// Nobody is asked about it any more, and nothing of it is official, however long anyone waits.
+		const asked = { submissionId: first.id, revision: 1, answer: 'object' as const, reason: 'No.' };
+		expect(await answerChange(db(), one, s.id, asked, at(4))).toMatchObject({ ok: false });
+		await advanceDocument(db(), s.id, at(24));
+		await advanceDocument(db(), s.id, at(100));
+		expect(await textOf(s)).toBe(`${TEXT}4. Go home\n`);
+		expect((await changes(s)).map((c) => c.status)).toEqual(['back', 'back', 'agreed']);
+	});
+
+	it('TSK-2DAB7D a removal and a round closing at the same moment settle a change once', async () => {
+		const s = await shop(['Editor', 'Approver']);
+		const [author] = s.people as [string];
+		await submit(s, author, COUNTED, 'It was wrong on Friday.', T0);
+		await Promise.all([
+			removeMember(db(), s.owner, author, at(48)),
+			advanceDocument(db(), s.id, at(48)),
+			advanceAll(db(), at(48))
+		]);
+		const c = await only(s);
+		const outcomes = (await log(s, c.id)).filter(
+			(e) => e.type === 'change.agreed' || e.type === 'change.back'
+		);
+		expect(outcomes).toEqual([
+			expect.objectContaining({ type: c.status === 'agreed' ? 'change.agreed' : 'change.back' })
+		]);
+	});
+
+	it('TSK-2DAB7D one whose author left as it came in goes back when its round closes', async () => {
+		const removed = await shop(['Editor', 'Approver']);
+		const deleted = await shop(['Editor', 'Approver']);
+		for (const s of [removed, deleted]) {
+			await submit(s, s.people[0]!, COUNTED, 'It was wrong on Friday.', T0);
+			// As if they left in the same moment, and leaving missed it.
+			await db()
+				.update(membership)
+				.set({ removedAt: at(1) })
+				.where(eq(membership.accountId, s.people[0]!));
+		}
+		await db()
+			.update(account)
+			.set({ deletedAt: at(1) })
+			.where(eq(account.id, deleted.people[0]!));
+		for (const s of [removed, deleted]) {
+			await advanceDocument(db(), s.id, at(48));
+			expect(await textOf(s)).toBe(TEXT);
+		}
+		expect(await only(removed)).toMatchObject({ status: 'back', backWhy: 'left', text: COUNTED });
+		// A deleted account's goes, as its drafts did.
+		expect(await only(deleted)).toMatchObject({
+			status: 'back',
+			backWhy: 'left',
+			text: null,
+			handledAt: at(48)
+		});
 	});
 
 	it('the author takes a change back, starts again from it, or lets it go', async () => {

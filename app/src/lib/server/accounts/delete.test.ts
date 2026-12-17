@@ -12,13 +12,17 @@ import {
 	invite,
 	membership,
 	newDraft,
+	organization,
 	recoveryCode,
 	session,
+	submission,
+	submissionStep,
 	teamKey
 } from '#lib/server/db/schema.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 import { documentHistory } from '#lib/server/documents/history.ts';
 import { createDocument, openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import { advanceDocument } from '#lib/server/rounds/index.ts';
 import {
 	createDepartment,
 	createInvite,
@@ -358,6 +362,76 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		const types = (await events(t.organizationId)).slice(before).map((e) => e.type);
 		expect(types).toContain('member.left');
 		expect(types.slice(types.indexOf('member.left'))).not.toContain('key.added');
+	});
+
+	/** A gated document of the owner's, and a change of the member's waiting on it. */
+	const waitingChange = async (t: Awaited<ReturnType<typeof team>>) => {
+		await db()
+			.update(organization)
+			.set({ gated: true })
+			.where(eq(organization.id, t.organizationId));
+		const made = await createDocument(
+			db(),
+			t.owner.id,
+			{ title: `Opening up ${n}`, text: '1. Turn on the lights.\n', departmentIds: [] },
+			T0
+		);
+		if (!made.ok) throw new Error(made.problem);
+		const text = '1. Turn on the lights.\n2. Unlock the till.\n';
+		await saveDraft(db(), t.member.id, made.id, { text, baseVersion: 1 }, later(500));
+		const savedAt = later(500).toISOString();
+		const reason = 'The till stayed locked';
+		expect(
+			await submitDraft(db(), t.member.id, made.id, { reason, baseVersion: 1, savedAt }, later(500))
+		).toMatchObject({ ok: true, waiting: true });
+		const change = async () =>
+			(await db().select().from(submission).where(eq(submission.documentId, made.id)))[0]!;
+		return { documentId: made.id, text, change };
+	};
+
+	it('TSK-2DAB7D a change of theirs still waiting goes back as they leave, and goes with the account', async () => {
+		const t = await team();
+		const label = (await memberOf(db(), t.member.id))!.label;
+		const w = await waitingChange(t);
+		expect(
+			await deleteAccount(db(), t.member.id, { password: PASSWORD }, later(1000), 'c-b')
+		).toEqual({ ok: true });
+		const c = await w.change();
+		expect(c).toMatchObject({
+			status: 'back',
+			backWhy: 'left',
+			settledAt: later(1000),
+			text: null,
+			handledAt: later(1000)
+		});
+		expect(await db().$count(submissionStep, eq(submissionStep.submissionId, c.id))).toBe(0);
+		const log = await db().select().from(event).where(eq(event.submissionId, c.id));
+		expect(log.find((e) => e.type === 'change.back')).toMatchObject({
+			actorLabel: label,
+			after: 'left',
+			reason: 'The till stayed locked'
+		});
+		// It never becomes official, however long anyone waits.
+		await advanceDocument(db(), w.documentId, later(200 * 3_600_000));
+		expect((await openEditor(db(), t.owner.id, w.documentId))!.official).toBe(
+			'1. Turn on the lights.\n'
+		);
+	});
+
+	it('TSK-2DAB7D someone removed keeps theirs as one that went back, until their account goes', async () => {
+		const t = await team();
+		const w = await waitingChange(t);
+		expect(await removeMember(db(), t.owner.id, t.member.id, later(1000))).toEqual({ ok: true });
+		expect(await w.change()).toMatchObject({
+			status: 'back',
+			backWhy: 'left',
+			text: w.text,
+			handledAt: null
+		});
+		expect(
+			await deleteAccount(db(), t.member.id, { password: PASSWORD }, later(2000), 'c-r')
+		).toEqual({ ok: true });
+		expect(await w.change()).toMatchObject({ text: null, handledAt: later(2000) });
 	});
 
 	it('someone in no team is only emptied, with nothing to record', async () => {

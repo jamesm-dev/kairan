@@ -126,7 +126,8 @@ const NOTE_TYPES = [
 const WHY_BACK: Record<string, string> = {
 	objected: 'More than half of the people asked objected.',
 	changed: 'A step it changes was changed by someone else before it was agreed to.',
-	long: 'With the other changes, it would have made the document too long.'
+	long: 'With the other changes, it would have made the document too long.',
+	left: 'Its author left the team.'
 };
 
 const trimmed = (column: typeof event.before | typeof event.after) =>

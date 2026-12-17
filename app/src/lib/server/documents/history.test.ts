@@ -237,11 +237,16 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		expect((await removeMember(opened.db, owner, await idOf('lead@kairan.test'), NOW)).ok).toBe(
 			true
 		);
-		const who = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!.entries.map(
-			(e) => e.who
-		);
-		expect(who[1]).toMatch(/^Member \d+$/);
-		expect(who[2]).toBe('writer@kairan.test');
+		const { entries } = (await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id))!;
+		const who = entries.map((e) => e.who);
+		// The change they had waiting went back to them as they left (ADR-0026), under their label too.
+		expect(entries[0]).toMatchObject({
+			title: 'Asked for a change that was sent back',
+			notes: ['Its author left the team.']
+		});
+		expect(who[0]).toMatch(/^Member \d+$/);
+		expect(who[2]).toBe(who[0]);
+		expect(who[3]).toBe('writer@kairan.test');
 	});
 });
 
