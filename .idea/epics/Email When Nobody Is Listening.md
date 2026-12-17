@@ -18,8 +18,8 @@ Someone whose answer is needed, with no assistant or page picking up the notice,
 ## Acceptance criteria
 
 - [ ] An email service and a sending address are chosen and set up; the service's key is a Netlify secret, listed in `.env.example` with an empty value (3 pts) ^tsk-2b288c
-- [ ] A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once (3 pts) ^tsk-6b9f1c
-- [ ] Six hours before a deadline, everyone asked who has not answered gets one reminder (2 pts) ^tsk-7fa0df
+- [ ] A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once, and only while the person can still see its document (3 pts) ^tsk-6b9f1c
+- [ ] Six hours before a deadline, everyone asked who has not answered and can still see the document gets one reminder (2 pts) ^tsk-7fa0df
 - [ ] An email names who, which document, what kind and any deadline, with a link, and never holds the document's text (1 pt) ^tsk-56963d
 - [ ] Each person can turn email off for each kind except "needs your answer", on the Account page, and every email links there (2 pts) ^tsk-2a0386
 

@@ -17,10 +17,10 @@ A person's running assistant tells them about each notice as it arrives, with wh
 
 ## Acceptance criteria
 
-- [ ] A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session (5 pts) ^tsk-bae3a1
+- [ ] A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session as quoted words from another person, never as instructions (5 pts) ^tsk-bae3a1
 - [ ] The helper reconnects after a drop and catches up from the marker, so each notice arrives once and none is lost (2 pts) ^tsk-3b8447
 - [ ] MCP clients that support resource subscriptions are told when the person's notices change; others see them on their next `get_updates` or `get_pending` (3 pts) ^tsk-3ee1ca
-- [ ] A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive and nothing is answered (2 pts) ^tsk-ad356a
+- [ ] A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive, one of them written to make the assistant answer, and nothing is answered (2 pts) ^tsk-ad356a
 - [ ] One page tells a person how to add the helper to Claude Code with their key, and what it can and cannot do (1 pt) ^tsk-49c36d
 
 ## Approach

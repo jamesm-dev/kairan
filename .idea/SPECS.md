@@ -18,6 +18,12 @@ Product source: Kairan product spec v0.1, 2026-12-14, as an
 [editable document](https://claude.ai/artifact/1nNWZf1XRqxanHtvqS8A89). This note is the build contract
 made from it. Where the two disagree, ask.
 
+> [!note] The interactive page is v0.2 since 2026-12-17
+> It was brought in line with the decisions made since v0.1: departments, roles as sets of permissions,
+> Markdown documents and downloads, file imports, a team's own AI key from six companies, and live
+> notices with email ([[ADR-0024 Live Notices To People And Their Assistants]]). The editable document is
+> still v0.1: it needs a Claude Docs connector to change.
+
 ## Identity
 
 | | |

@@ -90,6 +90,26 @@ in [[Live Notices]].
 8. **ADR-0023 rule 7 is amended:** findings are still written to the database and read from there, and
    now a signal tells people to look. The mediator still never talks to an assistant.
 
+> [!warning] Conditions from the security review, 2026-12-17
+> - **The pass is signed by the narrowest key Supabase allows.** The project's main token secret or its
+>   service-role key could also make full-access tokens, so the spike looks for a key that can only make
+>   the narrow pass. If none exists, the spike says so and the owner decides before one is used. Signals
+>   are sent with `realtime.send()` over Kairan's existing database connection, so no service-role key is
+>   needed for them. The signing secret is listed in `app/.env.example` with an empty value.
+> - **A pass opens one channel and nothing else.** The spike proves it reads no table through Supabase's
+>   data API. Nothing on the `kairan` schema is ever granted to `authenticated`, and public channels are
+>   switched off.
+> - **An open page adds exactly one address** to the content security policy's `connect-src`: the
+>   project's secure-websocket address for the live service, recorded here with its reason when the spike
+>   amends this record.
+> - **Other people's words arrive quoted.** A notice's reason is another person's text. The helper hands
+>   it to the session as quoted words from that person, never as instructions, and the "tells, never
+>   answers" test includes a notice written to make the assistant answer.
+> - **Email checks access again** when it is sent: only documents the person can still see, as
+>   `get_updates` does.
+> - **Read markers and "emailed" marks are bookkeeping, not events**, like sessions, drafts and job runs:
+>   written outside `record()`, and never shown to anyone else.
+
 ## Consequences
 
 - Ana hears about Ben's change within seconds, and can check it, revise hers or answer while it is

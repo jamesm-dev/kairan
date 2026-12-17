@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T10:01:39Z",
+  "generatedAt": "2026-12-17T10:11:16Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -1253,7 +1253,7 @@
         },
         {
           "id": "TSK-6B9F1C",
-          "text": "A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once",
+          "text": "A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once, and only while the person can still see its document",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1261,7 +1261,7 @@
         },
         {
           "id": "TSK-7FA0DF",
-          "text": "Six hours before a deadline, everyone asked who has not answered gets one reminder",
+          "text": "Six hours before a deadline, everyone asked who has not answered and can still see the document gets one reminder",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1347,7 +1347,7 @@
       "tasks": [
         {
           "id": "TSK-B9F038",
-          "text": "A one-day spike settles how a person's private live channel is secured without Supabase's own sign-in: a pass Kairan signs opens only that person's channel, a signal arrives within 2 seconds, and the result is written into ADR-0024",
+          "text": "A one-day spike settles how a person's private live channel is secured without Supabase's own sign-in: a pass Kairan signs, with the narrowest key Supabase allows, opens only that person's channel and no table, a signal arrives within 2 seconds, and the result (the key, its empty entry in `.env.example`, the one address added to the page's security policy) is written into ADR-0024",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1363,7 +1363,7 @@
         },
         {
           "id": "TSK-5A77BB",
-          "text": "Notices are written by `record()` in the same transaction as their event, in a new table in the `kairan` schema, by a migration",
+          "text": "Notices are written by `record()` in the same transaction as their event, in a new table in the `kairan` schema, by a migration; read markers and \"emailed\" marks are bookkeeping written outside `record()`, as sessions and drafts are",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1387,7 +1387,7 @@
         },
         {
           "id": "TSK-E4C688",
-          "text": "An open Kairan page shows a new notice without reloading",
+          "text": "An open Kairan page shows a new notice without reloading, with only the live service's one secure-websocket address added to its security policy",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1422,7 +1422,7 @@
       "tasks": [
         {
           "id": "TSK-BAE3A1",
-          "text": "A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session",
+          "text": "A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session as quoted words from another person, never as instructions",
           "description": "",
           "done": false,
           "priority": "low",
@@ -1446,7 +1446,7 @@
         },
         {
           "id": "TSK-AD356A",
-          "text": "A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive and nothing is answered",
+          "text": "A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive, one of them written to make the assistant answer, and nothing is answered",
           "description": "",
           "done": false,
           "priority": "low",
