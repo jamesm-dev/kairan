@@ -58,4 +58,5 @@ use it as the mediator instead of a paid API.
 
 - Theme: [[Paying For Checks]]
 - Tension with: [[ADR-0022 A Team AI Key From Six Companies]]
+- Not adopted for now: [[ADR-0023 Where The Mediator Runs And How It Is Reached]], which says when to revisit
 - Session: [[2026-12-17 Brainstorm - The Mediator Agent]]

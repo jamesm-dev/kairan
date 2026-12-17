@@ -1,7 +1,7 @@
 ---
 title: Kairan Tools For Agents
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-17
 tags: [epic, access]
 status: planned
 theme: People And Agents
@@ -26,6 +26,8 @@ An agent can do everything its person can do in the web app, under the same rule
 ## Approach
 
 Tools are thin wrappers over the service functions the web routes use. `request_reopen` and `confirm_section` join in Phase 4 with the features they need.
+
+No tool reaches the mediator: a submit leaves its check in the database, and `get_pending` shows the findings. See [[ADR-0023 Where The Mediator Runs And How It Is Reached]].
 
 ## Dependencies
 

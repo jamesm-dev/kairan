@@ -44,4 +44,5 @@ out, with all its waiting changes together, through Anthropic's batch service at
 
 - Theme: [[Paying For Checks]]
 - Tension with: [[Clash Check On Submit]] (TSK-F61FD0: each check within 30 seconds of submit)
+- Not adopted for now: [[ADR-0023 Where The Mediator Runs And How It Is Reached]], which says when to revisit
 - Session: [[2026-12-17 Brainstorm - The Mediator Agent]]

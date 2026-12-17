@@ -117,6 +117,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0020 Settling Same-Step Clashes]]
 - [[ADR-0021 Password Changes Account Deletion And The Team Key]]
 - [[ADR-0022 A Team AI Key From Six Companies]]
+- [[ADR-0023 Where The Mediator Runs And How It Is Reached]]
 
 ## Sessions
 
