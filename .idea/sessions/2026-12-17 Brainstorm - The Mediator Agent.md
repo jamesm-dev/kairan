@@ -55,7 +55,10 @@ plan yet: these are ideas for `/shape`.
 
 ## Decisions
 
-- None yet. Recommended to the owner: [[Ask Before Labelling]], [[One Check Per Round]] and
+- Where the mediator runs, how it copes with 10,000 members, and how assistants and the app reach it:
+  [[ADR-0023 Where The Mediator Runs And How It Is Reached]], recorded at the owner's request the same
+  day. It keeps the model at the AI company and leaves [[One Check Per Round]] for later.
+- On the ideas, none yet. Recommended to the owner: [[Ask Before Labelling]], [[One Check Per Round]] and
   [[First-Day Library Scan]] as the strongest three, and not to host a model now
   ([[Self-Hosted Open Model]] has the numbers).
 

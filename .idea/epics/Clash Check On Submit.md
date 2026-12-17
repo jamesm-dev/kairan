@@ -1,7 +1,7 @@
 ---
 title: Clash Check On Submit
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-17
 tags: [epic, clashes]
 status: planned
 theme: Catching Clashes
@@ -27,6 +27,8 @@ Every submission is compared with the official text and the other open submissio
 ## Approach
 
 One call to the model chosen in [[Clash Judgement Spike]], structured output, run from a Netlify background function. Drafts are never sent. See [[ADR-0008 The Mediator Runs After Submit And Only Advises]].
+
+Submitting leaves a "check needed" entry in the database, and the worker takes entries at a pace each key's limit allows, so a burst waits instead of failing. See [[ADR-0023 Where The Mediator Runs And How It Is Reached]].
 
 ## Dependencies
 
