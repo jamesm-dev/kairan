@@ -63,6 +63,8 @@ The owner chose the pre-push hook alone.
 - Board refreshes take their test evidence from the pushing computer's `app/reports/`, not from
   GitHub's saved reports.
 - `/upgrade` counts `selftest.yml` as tateru's and may offer it back: decline it.
+- TSK-1F1F76 in [[Walking Skeleton]] and Phase 0's "in CI" exit criterion in [[ROADMAP]] were verified with
+  GitHub on 2026-12-16. They now rest on the pre-push hook alone; `/ship` should read "in CI" that way.
 - Revisit if the repository becomes public, where GitHub's runners cost nothing, or when the owner
   is willing to pay for runner minutes.
 
