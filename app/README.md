@@ -34,7 +34,8 @@ If `corepack` is not found (Node 25 and later leave it out), run `npm install -g
 | `pnpm build`     | The build that Netlify publishes. `pnpm test:netlify` then calls it                           |
 | `pnpm perf`      | The performance budget, on a document of 100 steps. `pnpm perf <address>` measures any page   |
 
-A push runs all of them except the last, here and on GitHub, and stops if one fails.
+A push runs all of them except the last, on the computer that pushes, and stops if one fails. Nothing
+runs them on GitHub ([ADR-0025](../.idea/decisions/ADR-0025%20Checks%20Run%20Before%20Each%20Push%20Not%20On%20GitHub.md)).
 
 ## The clash checker
 

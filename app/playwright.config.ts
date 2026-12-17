@@ -32,7 +32,9 @@ const another = (port: number) => ({
 export default defineConfig({
 	testDir: 'tests',
 	testMatch: '**/*.e2e.ts',
-	forbidOnly: !!process.env.CI,
+	// A forgotten test.only would run that one test and pass. The checks run only at push, on any
+	// computer, with no CI setting (ADR-0025): refuse it everywhere. To run one test, name its line.
+	forbidOnly: true,
 	// More than four browsers at once swamps a busy laptop, and the tests then fail for want of time
 	// rather than for a fault.
 	workers: 4,
