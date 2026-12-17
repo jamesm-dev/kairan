@@ -13,6 +13,7 @@ import { importFile, type ImportInput } from '#lib/server/documents/import.ts';
 import { NOT_FOUND, isId, problem, type Done, type Member } from '#lib/server/team/index.ts';
 import { mayCreate } from './index.ts';
 import { checkText } from './text.ts';
+import { oldTitlesStarting } from './titles.ts';
 
 /** How many drafts of new documents one person may keep in a team. */
 export const MAX_NEW_DRAFTS = 50;
@@ -153,7 +154,8 @@ const NUMBERED = /^(.*\S)\s+(\d{1,4})\.0$/;
 /**
  * The title an import gets (ADR-0017 rule 8): as it is when free in the team, else with the next free
  * number, counting the existing one as 1.0: "Holiday requests 2.0", "3.0"... A title that already
- * ends in " N.0" counts on from N. The author's own drafts count as taken. The number is never cut:
+ * ends in " N.0" counts on from N. The author's own drafts count as taken, and so does a title another
+ * document gave up in a rename, since its links still lead there (titles.ts). The number is never cut:
  * the words before it are shortened to keep the title within the limit.
  */
 export async function freeTitle(
@@ -183,7 +185,8 @@ export async function freeTitle(
 						eq(newDraft.organizationId, member.organizationId),
 						near(newDraft.title)
 					)
-				))
+				)),
+			...(await oldTitlesStarting(db, member.organizationId, prefix)).map((title) => ({ title }))
 		].map((r) => r.title.trim().toLowerCase())
 	);
 	if (!taken.has(title.toLowerCase())) return title;

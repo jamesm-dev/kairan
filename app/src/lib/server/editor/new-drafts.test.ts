@@ -14,6 +14,7 @@ import {
 	teamOverview
 } from '#lib/server/team/index.ts';
 import { createDocument } from './index.ts';
+import { openOwnerEditor, ownerEdit } from './owner.ts';
 import {
 	MAX_NEW_DRAFTS,
 	discardNewDraft,
@@ -269,6 +270,43 @@ describe('ADR-0017 TSK-74B8E4 TSK-BD7756 drafts of new documents', () => {
 			const next = await freeTitle(db(), member, w.editor, long);
 			expect(next.endsWith(' 2.0')).toBe(true);
 			expect(new TextEncoder().encode(next).length).toBeLessThanOrEqual(100);
+		});
+
+		it('numbers a title another document gave up in a rename, so the draft can be created', async () => {
+			const made = await createDocument(
+				db(),
+				w.A.owner,
+				{ title: 'Closing checklist', text: '1. Lock up.\n', departmentIds: [] },
+				at()
+			);
+			if (!made.ok) throw new Error(made.problem);
+			const before = (await openOwnerEditor(db(), w.A.owner, made.id))!;
+			expect(
+				await ownerEdit(
+					db(),
+					w.A.owner,
+					made.id,
+					{ text: before.text, baseVersion: before.version, title: 'Closing up' },
+					at()
+				)
+			).toEqual({ ok: true, version: before.version });
+			// Links written with the old title still lead to that document, so the import may not take it.
+			const imported = await importNewDraft(
+				db(),
+				w.editor,
+				markdownFile('c.md', '# Closing checklist\n\n1. Count the till.\n'),
+				at()
+			);
+			if (!imported.ok) throw new Error(imported.problem);
+			const draft = (await openNewDraft(db(), w.editor, imported.id))!;
+			expect(draft.title).toBe('Closing checklist 2.0');
+			const created = await createDocument(
+				db(),
+				w.editor,
+				{ title: draft.title, text: draft.text, departmentIds: [] },
+				at()
+			);
+			expect(created.ok ? 'created' : created.problem).toBe('created');
 		});
 	});
 });

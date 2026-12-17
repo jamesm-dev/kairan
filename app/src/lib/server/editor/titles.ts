@@ -48,3 +48,25 @@ export async function titleTaken(
 		? `Another document used to be called “${title}”, and links to it still use that name. Choose another title.`
 		: null;
 }
+
+/**
+ * The titles this team's documents gave up in a rename that begin with `prefix` (lower case), each
+ * once. None of them is free for a new document, for the reason `titleTaken` gives.
+ */
+export async function oldTitlesStarting(
+	db: Db,
+	organizationId: string,
+	prefix: string
+): Promise<string[]> {
+	const rows = await db
+		.selectDistinct({ title: event.before })
+		.from(event)
+		.where(
+			and(
+				eq(event.organizationId, organizationId),
+				eq(event.type, RENAMED),
+				sql`starts_with(lower(${event.before}), ${prefix})`
+			)
+		);
+	return rows.flatMap((r) => (r.title === null ? [] : [r.title]));
+}
