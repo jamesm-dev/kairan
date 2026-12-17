@@ -17,7 +17,9 @@ epic: Live Notices
 The owner's idea, 2026-12-17: "ben and ana is working on the same document and ben changes something,
 ana would be notified via her agent real-time that ben did that and needs her approval. same goes for
 conflicts, approved updates that leads to document being updated, document updates directly from the
-owner", "so team members can immediately adjust things or add comments, check them".
+owner", "so team members can immediately adjust things or add comments, check them". And the same day:
+"user should be able to see their notification/things that need their attention/updates about the
+documents they're working on on the dashbaord".
 
 ## Pitch
 

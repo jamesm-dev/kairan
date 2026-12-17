@@ -164,9 +164,10 @@ them live, through their agent when it is running and by email when nothing is
 **Epics.** [[Agent Access]] · [[Kairan Tools For Agents]] · [[Live Notices]] · [[Notices In The Assistant]] · [[Email When Nobody Is Listening]]
 
 > [!note] Added on 2026-12-17
-> The last three epics, 18 tasks and 49 points, were added at the owner's request. They roughly treble
+> The last three epics, 19 tasks and 52 points, were added at the owner's request. They roughly treble
 > the phase, which had 10 tasks and 26 points. The owner chose to keep them in Phase 3 rather than move
-> email to Phase 5 or add a phase.
+> email to Phase 5 or add a phase. The Dashboard's list of notices (TSK-5A4017) joined the same day, also
+> at the owner's request.
 
 **Exit criteria**
 - [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
@@ -177,7 +178,7 @@ them live, through their agent when it is running and by email when nothing is
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
 **Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds
-later, Ana's Claude tells her it needs her answer."
+later, Ana's Claude tells her it needs her answer, and it is at the top of her Dashboard."
 
 > [!warning] Risks
 > - The Claude app may need OAuth. Early sign: the one-day spike at the start of the phase.

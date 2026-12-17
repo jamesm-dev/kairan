@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 151 tasks, 68 done. Phases 0 and 1 are being built in `app/`.
+> 22 epics in 6 phases · 152 tasks, 68 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
@@ -42,7 +42,7 @@ status: active
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |
 | 3 | [[Agent Access]] | 5 | 12 |
 | 3 | [[Kairan Tools For Agents]] | 5 | 14 |
-| 3 | [[Live Notices]] | 8 | 25 |
+| 3 | [[Live Notices]] | 9 | 28 |
 | 3 | [[Notices In The Assistant]] | 5 | 13 |
 | 3 | [[Email When Nobody Is Listening]] | 5 | 11 |
 | 4 | [[Gated Documents And Overrides]] | 4 | 10 |
