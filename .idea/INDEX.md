@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 151 tasks, 67 done. Phases 0 and 1 are being built in `app/`.
+> 22 epics in 6 phases · 151 tasks, 68 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 

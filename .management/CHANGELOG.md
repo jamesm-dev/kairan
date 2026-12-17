@@ -12,10 +12,10 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-17
 
-Merged into develop through pull requests #10 to #29, on 16 and 17 December. GitHub's checks pass on develop at 700b236. Not released.
+Merged into develop through pull requests #10 to #34, on 16 and 17 December. GitHub's checks pass on develop at 481259b. Not released.
 
 - Downloads as Markdown, a web page, PDF or Word, in Kairan's style or plain, and a calmer documents list with a search — [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
-- New documents save themselves as private drafts, and Word, PDF, web page, Markdown and text files import as drafts — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
+- New documents save themselves as private drafts, and Word, PDF, web page, Markdown and text files import as drafts, a taken title numbered 2.0, 3.0…, even one another document gave up in a rename — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
 - The new-document drawer shows who will see it, as the document then does — [Departments And Document Sharing](../.idea/epics/Departments%20And%20Document%20Sharing.md)
 - A panel beside each document with Pending, Conflicts and History, every change shown old against new; it widens, folds away and opens as a page of its own — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
 - The team owner edits a document and its title in place, official at once and recorded as theirs; links written with an old title still lead to it — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md), [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)

@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 58/75 | in-progress |
+| 1 | Agree on one SOP | 59/75 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/28 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 749 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 700b236, 2026-12-17; both epics have linked runs
-- [x] **Checks** — lint, types and build pass on GitHub for develop at 700b236, 2026-12-17
+- [x] **Tests** — 751 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 481259b, 2026-12-17; both epics have linked runs
+- [x] **Checks** — lint, types and build pass on GitHub for develop at 481259b, 2026-12-17
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -56,7 +56,7 @@ What remains: the model scores, which wait for the owner, and the release.
 - [ ] Selecting a line shows its author, answers, silent answers and reason.
 - [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
 
-What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in six built tasks, listed under In progress on the board.
+What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in five built tasks, listed under In progress on the board.
 
 ## Phase 2 — Settle clashes
 

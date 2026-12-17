@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T10:11:16Z",
+  "generatedAt": "2026-12-17T10:31:05Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -1006,8 +1006,8 @@
         {
           "id": "TSK-BD7756",
           "text": "Beside \"New document\", a person imports a Word, PDF, web page, Markdown or text file up to 5 MB; it becomes a draft of a new document with its title and Markdown (a taken title gets the next free number: 2.0, 3.0…), and says what could not be kept",
-          "description": "",
-          "done": false,
+          "description": "verified by import.test.ts (each of the five formats, what was dropped and left out, a too-big upload refused), new-drafts.test.ts (a draft with its title and Markdown; 2.0 then 3.0, counting on from a number, and a title another document gave up in a rename), drafts.e2e.ts (Markdown, Word and PDF imported in the browser, a file too big refused before it is sent), b58090c, 3943886, 2026-12-17",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
@@ -1701,7 +1701,7 @@
   ],
   "metrics": {
     "tasksTotal": 151,
-    "tasksDone": 67,
+    "tasksDone": 68,
     "epicsTotal": 22,
     "epicsDone": 1,
     "phasesTotal": 6,
@@ -1721,12 +1721,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "749 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 700b236, 2026-12-17; both epics have linked runs"
+      "why": "751 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 481259b, 2026-12-17; both epics have linked runs"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types and build pass on GitHub for develop at 700b236, 2026-12-17"
+      "why": "lint, types and build pass on GitHub for develop at 481259b, 2026-12-17"
     },
     {
       "name": "Pull requests",
