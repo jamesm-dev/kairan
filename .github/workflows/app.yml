@@ -1,0 +1,73 @@
+# Kairan's own checks, on GitHub's Linux machines, for a pull request that changes the app (ADR-0027).
+# Nothing here deploys: Netlify publishes only the `deploy` branch, which is pushed on purpose
+# (app/README.md, "The live site"). The pre-push hook still runs the same checks before every push.
+name: app
+
+# Pull requests only, from the free allowance of a private repository on GitHub Free. A merge into
+# develop or main is the tree its pull request already checked, so it is not checked again.
+#
+# Only when something the app could depend on changed. The plan (.idea/), the board (.management/,
+# except the dashboard's contract, which the tests read), the workflow tools (.claude/, .githooks/),
+# the root's Markdown and app/README.md never reach the app or its build, so a change to them alone
+# starts nothing. (Its formatting is still checked before each push.)
+# Order matters: a later line overrides an earlier. No branch rule requires this check; if one ever
+# does, a pull request it skipped would leave it waiting.
+on:
+  pull_request:
+    paths:
+      - "**"
+      - "!.idea/**"
+      - "!.management/**"
+      - ".management/contract/**"
+      - "!.claude/**"
+      - "!.githooks/**"
+      - "!.github/workflows/release.yml"
+      - "!*.md"
+      - "!app/README.md"
+
+permissions:
+  contents: read
+
+# A new push to the pull request stops the run still going for the one before.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  checks:
+    name: install, lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # Nothing here pushes, so the job's token is not left in the copy the tests run in.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Reads the pnpm version from packageManager in app/package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: app/.nvmrc
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm check
+      - run: pnpm test:unit
+      - run: pnpm e2e:browsers --with-deps
+      - run: pnpm test:e2e
+      # The Netlify output, as a deploy would build it, and one call to it.
+      - run: pnpm build
+      - run: pnpm test:netlify
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: app/reports/
