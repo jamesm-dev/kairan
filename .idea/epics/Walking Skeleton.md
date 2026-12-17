@@ -21,7 +21,7 @@ One page of Kairan is served by the real stack, reading one SOP from a real Post
 - [x] A page shows one seeded SOP and its steps, read from the database by the server — verified by document.e2e.ts on three devices and documents.test.ts, 2026-12-15 (3 pts) ^tsk-2bbf09
 - [x] An unchecked database is brought up to date by checked-in migrations, and a failing migration stops the deploy — verified by db.test.ts, and a broken migration refused over a real connection, 2026-12-15 (2 pts) ^tsk-19c4e2
 - [x] The events table refuses update and delete at the database level, proven by a test — verified by db.test.ts; removing the protection makes it fail, 2026-12-15 (2 pts) ^tsk-24f813
-- [x] Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one — verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16 (3 pts) ^tsk-1f1f76
+- [x] Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one — verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16; from 2026-12-17 the pre-push hook alone, as ADR-0025 removed GitHub's workflows (3 pts) ^tsk-1f1f76
 - [x] A scheduled function and a background function are built beside the app, and each records that it ran — verified by jobs.test.ts and functions.test.ts, and Netlify's packager lists both beside the site, 2026-12-15 (3 pts) ^tsk-b7262a
 - [x] The performance budget is measured locally, and a script repeats the measurement against any address — verified by `pnpm perf`, numbers in SPECS, 2026-12-15 (2 pts) ^tsk-e09d3d
 
@@ -36,6 +36,7 @@ Scaffold SvelteKit with its own tool into `app/`, Drizzle over Postgres (PGlite 
 > [!warning] Risks
 > - The extra functions do not deploy beside the SvelteKit one: the build output has no scheduled function listed.
 > - Windows-only breakage: CI on Linux fails where local passes.
+> - Linux-only breakage, since ADR-0025 took the checks off GitHub on 2026-12-17: every check runs on Windows, and Netlify builds on Linux, so such a fault shows at the first deploy.
 
 ## Related
 

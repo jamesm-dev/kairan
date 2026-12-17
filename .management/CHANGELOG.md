@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-17
 
-Merged into develop through pull requests #10 to #34, on 16 and 17 December. GitHub's checks pass on develop at 481259b. Not released.
+Merged into develop through pull requests #10 to #39, on 16 and 17 December. The checks pass on this computer for develop at 65968fe; GitHub's last passed at 481259b, before ADR-0025 took them off GitHub. Not released.
 
 - Downloads as Markdown, a web page, PDF or Word, in Kairan's style or plain, and a calmer documents list with a search — [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
 - New documents save themselves as private drafts, and Word, PDF, web page, Markdown and text files import as drafts, a taken title numbered 2.0, 3.0…, even one another document gave up in a rename — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
@@ -25,6 +25,7 @@ Merged into develop through pull requests #10 to #34, on 16 and 17 December. Git
 - On the Account page, each as a row that opens a sheet: change your password, which signs out your other browsers; delete your account in a red Danger zone, once you are alone in your team if you own it; and, for the team owner, the team's own AI key from Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek, which nothing uses yet — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md)
 - Each browser in the tests has its own preview server and database; no task in the plan
 - On Supabase, each with the owner's yes: migration 0008 (approval) on 2026-12-16; on 2026-12-17, 0009 (Conflicts, four new empty columns), 0010 (the mark on a deleted account, and the team key's table) and 0011 (the key's company, one of the six). Checked there afterwards: 12 migrations recorded, no key saved
+- The checks run before each push on this computer, no longer on GitHub, and a test left marked `.only` now fails them; no task in the plan — [ADR-0025](../.idea/decisions/ADR-0025%20Checks%20Run%20Before%20Each%20Push%20Not%20On%20GitHub.md)
 
 ## 2026-12-16
 

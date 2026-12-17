@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T10:41:39Z",
+  "generatedAt": "2026-12-17T15:26:01Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -18,7 +18,7 @@
           "done": true
         },
         {
-          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks",
+          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone",
           "done": true
         },
         {
@@ -315,7 +315,7 @@
         {
           "id": "TSK-1F1F76",
           "text": "Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one",
-          "description": "verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16",
+          "description": "verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16; from 2026-12-17 the pre-push hook alone, as ADR-0025 removed GitHub's workflows",
           "done": true,
           "priority": "high",
           "points": 3
@@ -1729,12 +1729,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "751 unit and 309 browser tests (42 skipped) passed on GitHub for develop at 481259b, 2026-12-17; both epics have linked runs"
+      "why": "751 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 65968fe, 2026-12-17, run before the push of the same files; both epics have linked runs. Nothing runs on GitHub since ADR-0025"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types and build pass on GitHub for develop at 481259b, 2026-12-17"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for develop at 65968fe, 2026-12-17"
     },
     {
       "name": "Pull requests",
