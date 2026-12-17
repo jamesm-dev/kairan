@@ -9,14 +9,16 @@ status: active
 # Idea Vault
 
 > [!abstract] State
-> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 30 ideas across 7 themes ·
+> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 44 ideas across 9 themes ·
 > 19 epics in 6 phases · 133 tasks, 67 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
 - [[Agreeing On Changes]] — Teams keep several versions of one document because there is no light way to turn many edits into one agreed text. *(7 ideas, 7 committed)*
-- [[Catching Clashes]] — Nobody is told when someone else contradicts them, so the disagreement surfaces later as a mistake. *(4 ideas, 4 committed)*
-- [[Knowing Why]] — A document says what to do but not why, so the same argument returns every few months. *(2 ideas, 2 committed)*
+- [[Catching Clashes]] — Nobody is told when someone else contradicts them, so the disagreement surfaces later as a mistake. *(9 ideas, 4 committed)*
+- [[Trusting The Mediator]] — A clash checker that is wrong too often gets ignored, and one tested only on its builder's cases cannot be trusted with a new model. *(4 ideas, 0 committed)*
+- [[Paying For Checks]] — Every check costs money on someone's key; the bill has to stay too small to think about, without dropping below the bar. *(4 ideas, 0 committed)*
+- [[Knowing Why]] — A document says what to do but not why, so the same argument returns every few months. *(3 ideas, 2 committed)*
 - [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(5 ideas, 5 committed)*
 - [[Staying Current]] — Documents rot quietly: nobody is asked whether an old section is still true, and long-running drafts go stale against the official text. *(2 ideas, 2 committed)*
 - [[Owning The Files]] — A team's documents end up locked inside whichever tool wrote them; Kairan keeps them as plain Markdown the team can take anywhere and open in Obsidian. *(3 ideas, 3 committed)*
@@ -74,7 +76,12 @@ status: active
 
 ## Promising, unshaped
 
-None. Everything in the spec's v1 list is committed.
+From [[2026-12-17 Brainstorm - The Mediator Agent]]; the rest of that session's ideas are under their
+themes, at `seed` or `exploring`.
+
+- [[Ask Before Labelling]] — [[Trusting The Mediator]], now, 4 / 2 / 4
+- [[One Check Per Round]] — [[Paying For Checks]], now, 4 / 2 / 3
+- [[First-Day Library Scan]] — [[Catching Clashes]], next, 5 / 3 / 3
 
 ## Parked & superseded
 
@@ -116,5 +123,6 @@ None. Everything in the spec's v1 list is committed.
 - [[2026-12-15 Brainstorm - Kairan From The Spec]]
 - [[2026-12-15 Brainstorm - Documents As Markdown Files]]
 - [[2026-12-16 Brainstorm - Document Activity Panel]]
+- [[2026-12-17 Brainstorm - The Mediator Agent]]
 
 How this folder works: [[README]]
