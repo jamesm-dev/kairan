@@ -123,6 +123,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0022 A Team AI Key From Six Companies]]
 - [[ADR-0023 Where The Mediator Runs And How It Is Reached]]
 - [[ADR-0024 Live Notices To People And Their Assistants]]
+- [[ADR-0025 Checks Run Before Each Push Not On GitHub]]
 
 ## Sessions
 
