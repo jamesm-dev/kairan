@@ -138,6 +138,7 @@ Recorded at the owner's request on 2026-12-17, from Claude's answers to the thre
 
 ## Related
 
+- Amended by: [[ADR-0024 Live Notices To People And Their Assistants]] (rule 7: a signal now tells people to look)
 - Builds on: [[ADR-0008 The Mediator Runs After Submit And Only Advises]] · [[ADR-0010 Background Jobs Answer Only To Kairan]] · [[ADR-0009 Personal Access Tokens For Agents]] · [[ADR-0002 Claude As The V1 Mediator]] · [[ADR-0022 A Team AI Key From Six Companies]] · [[ADR-0001 Same Hosting As Payday]]
 - Ideas: [[Self-Hosted Open Model]] · [[One Check Per Round]] · [[Check My Draft On Request]]
 - Epics: [[Clash Check On Submit]] · [[Kairan Tools For Agents]] · [[Agent Access]]

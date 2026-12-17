@@ -18,6 +18,12 @@ Product source: Kairan product spec v0.1, 2026-12-14, as an
 [editable document](https://claude.ai/artifact/1nNWZf1XRqxanHtvqS8A89). This note is the build contract
 made from it. Where the two disagree, ask.
 
+> [!note] The interactive page is v0.2 since 2026-12-17
+> It was brought in line with the decisions made since v0.1: departments, roles as sets of permissions,
+> Markdown documents and downloads, file imports, a team's own AI key from six companies, and live
+> notices with email ([[ADR-0024 Live Notices To People And Their Assistants]]). The editable document is
+> still v0.1: it needs a Claude Docs connector to change.
+
 ## Identity
 
 | | |
@@ -25,7 +31,7 @@ made from it. Where the two disagree, ask.
 | Name | Kairan (回覧), after the board Japanese neighbours pass from house to house |
 | One-liner | One doc. Everyone's input. A record of why. |
 | Domain | kairanhq.com, named in the spec; ownership not confirmed |
-| Repo / package | `kairan`, local only so far |
+| Repo / package | `kairan`, a private GitHub repository: work goes into `develop` by pull request, released phases into `main` |
 | License | Not chosen |
 
 ## Users and job
@@ -49,7 +55,8 @@ The second half of that number is a proposal; the spec gives the signal without 
 - [[Accounts And Document Access]], [[Departments And Document Sharing]], [[SOP Editor With Drafts]],
   [[Downloads And Obsidian Vaults]], [[Approval Rounds]], [[Decision Record Beside The Document]]
 - [[Clash Check On Submit]], [[Settling A Clash]], [[Wording And Combined Versions]]
-- [[Agent Access]], [[Kairan Tools For Agents]]
+- [[Agent Access]], [[Kairan Tools For Agents]], [[Live Notices]], [[Notices In The Assistant]],
+  [[Email When Nobody Is Listening]]
 - [[Gated Documents And Overrides]], [[Reopening Approved Lines]], [[Freshness And Draft Warnings]]
 - [[Own AI Key Per Workspace]], [[Safe To Rely On]]
 
@@ -58,7 +65,7 @@ The second half of that number is a proposal; the spec gives the signal without 
 | Out of v1 | Why |
 |---|---|
 | [[Import And Sync]] | A product of its own; one SOP can be pasted in |
-| [[Email Notifications]] | The spec puts it later; v1 tells people in the app and through their agent |
+| [[Comments On A Change]] | Wanted, as its own epic after this plan; when built, comments reach people live through [[Live Notices]] |
 | [[Paid Plans]] | Prices are open, and billing proves nothing about the mediator |
 | [[Real-Time Co-Editing]] | Works against private drafts and explicit submit |
 | [[Custom Approval Rules]] | One set of rules until real teams show where it fails |
@@ -68,6 +75,10 @@ The second half of that number is a proposal; the spec gives the signal without 
 Departments were on this list until 2026-12-15, when the owner brought them into v1:
 [[ADR-0012 Team Department And Document Access]], since replaced by
 [[ADR-0013 Roles Are Sets Of Permissions]].
+
+[[Email Notifications]] was on this list until 2026-12-17, when the owner asked that everything
+involving other team members reach them live through their own assistant, with email for anyone whose
+assistant is not running: [[ADR-0024 Live Notices To People And Their Assistants]].
 
 ## Stack
 
@@ -80,14 +91,15 @@ Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resol
 | Package manager | pnpm 12, pinned in `packageManager` | Catches undeclared dependencies; quick in CI. Costs one more tool. | npm — already there, allows undeclared imports. |
 | Database | Supabase Postgres, reached only by the server; PGlite in development and tests | Closing a round needs transactions and row locks, and the log needs a trigger that refuses edits. Costs: no backups and a pause after a quiet week on the free plan. See [[ADR-0001 Same Hosting As Payday]]. | SQLite — no disk on Netlify. A document store — no row locks across records. |
 | Data access / migrations | Drizzle ORM 0.45 with the `postgres` driver; checked-in SQL migrations run by the deploy | Typed queries close to SQL, and migrations a person can read. Costs two dependencies. Payday had to stay on `postgres` 3.4.9; rechecked at setup, 4.3.0 works with Drizzle 0.45.4 (migrations, seed and both jobs run over a real connection). | Prisma — heavier client. Raw SQL — no typed schema. |
-| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links | No outside service, and email is out of v1. Costs: the security work is ours, and no emailed reset. See [[ADR-0003 Password Sign-In And Invite Links]]. | Google sign-in, emailed links, Supabase Auth — each adds a service or a lock-in. |
+| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links | No outside service for signing in. Email arrives in Phase 3 for notices only, never for sign-in ([[ADR-0024 Live Notices To People And Their Assistants]]). Costs: the security work is ours, and no emailed reset. See [[ADR-0003 Password Sign-In And Invite Links]]. | Google sign-in, emailed links, Supabase Auth — each adds a service or a lock-in. |
 | Mediator | Claude through `@anthropic-ai/sdk`, structured output; `claude-opus-5-5` until the spike decides | The biggest risk deserves the strongest default, then evidence. Costs money per check, paid by the owner. See [[ADR-0002 Claude As The V1 Mediator]]. | Several providers at once — multiplies the testing. Text comparison alone — cannot see that "day 1" and "before they start" clash. |
 | Background work | Netlify scheduled and background functions | Deadlines close with nobody there; AI checks outlast a page load. Costs being safe to run twice. See [[ADR-0007 Deadlines Close On Schedule And On Read]] and [[ADR-0008 The Mediator Runs After Submit And Only Advises]]. | A queue service — another account for a small volume. |
 | Agent interface | MCP over HTTP with `@modelcontextprotocol/sdk` | The spec requires it, with the same actions as the web app. See [[ADR-0009 Personal Access Tokens For Agents]]. | A plain API — every agent would need its own adapter. |
+| Live notices | Supabase Realtime: a private channel per person that carries only "something new for you"; the person's assistant or open page then reads the notice from Kairan with their own access. Email through a sending service chosen in Phase 3 | Anything that involves another team member reaches them within about two seconds, and the database is already Supabase. Costs: Supabase's connection caps (200 on Free, 500 on Pro), a per-person pass the Phase 3 spike must prove, and one more service for email. See [[ADR-0024 Live Notices To People And Their Assistants]]. | Asking every few seconds — slow, or costly at scale. An always-on server of our own — Netlify functions stop after 60 s. |
 | Styling / UI | Tailwind CSS 4, themed with the design tokens from the spec page only: black, white, mint `#b8f5d0`, Space Grotesk and Inter, light and dark. Mobile-first: unprefixed classes are the phone layout | The owner's choice, 2026-12-15. One vocabulary for every screen, phone-first by default. Costs a build plugin and long class lists. See [[ADR-0011 Tailwind CSS For Styling]] | Scoped Svelte CSS (the first choice, until the owner asked for Tailwind); Tailwind's default palette, which brings colours that are not Kairan's. |
 | Testing | Vitest for rules and server code, Playwright for flows at phone and laptop width, the labelled set for the mediator | Rounds and clashes are all edge cases; two people acting in two browsers is the real test. Costs browser downloads in CI. | Unit tests alone — cannot prove two people see the right thing. |
 | Lint / format / typecheck | ESLint, Prettier, svelte-check, as offered by the `sv` scaffolder | The maintained Svelte set. Costs three tools. | Biome — recheck its `.svelte` support at setup. |
-| CI | GitHub Actions: install, lint, typecheck, test, build | Runs the checks on Linux, not only on this Windows laptop. Needs a GitHub repository, which does not exist yet. | The pre-push hook alone — can be skipped. |
+| CI | GitHub Actions: install, lint, typecheck, test, build | Runs the checks on Linux, not only on this Windows laptop: on every pull request and every push to `develop` and `main`. | The pre-push hook alone — can be skipped. |
 | Hosting / deploy | Netlify Free, deployed on purpose from a `deploy` branch | $0 and proven in Payday. Costs 15 of 300 monthly credits per deploy. | See [[ADR-0001 Same Hosting As Payday]]. |
 | Secrets / env | `.env` locally, ignored by git; documented empty in `.env.example`; Netlify settings in production | The database password and the Claude key must never be committed. | A secrets manager — too much for one owner. |
 
@@ -113,6 +125,7 @@ after.
 | Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 6 ms with 100 steps and 5,000 events, database in the same process, 2026-12-15. Members do not exist yet. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
+| Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | not yet measured; planned in Phase 3 |
 | JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 37.5 KB, 2026-12-15 |
 
 ## Mediator quality bar

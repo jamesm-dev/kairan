@@ -28,6 +28,8 @@ An agent can do everything its person can do in the web app, under the same rule
 Tools are thin wrappers over the service functions the web routes use. `request_reopen` and `confirm_section` join in Phase 4 with the features they need.
 
 No tool reaches the mediator: a submit leaves its check in the database, and `get_pending` shows the findings. See [[ADR-0023 Where The Mediator Runs And How It Is Reached]].
+Since 2026-12-17 people are also told live when something involves them, and their assistant fetches
+the details through these tools: [[Live Notices]], [[ADR-0024 Live Notices To People And Their Assistants]].
 
 ## Dependencies
 
@@ -42,3 +44,4 @@ No tool reaches the mediator: a submit leaves its check in the database, and `ge
 - Theme: [[People And Agents]]
 - From: [[MCP Server For Agents]]
 - Phase: 3, in [[ROADMAP]]
+- Builds on it: [[Live Notices]], [[Notices In The Assistant]]

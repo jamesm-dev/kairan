@@ -18,7 +18,7 @@ Dashboard: /management, dev only
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 58/75 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
-| 3 | Agents join in | 0/10 | planned |
+| 3 | Agents join in | 0/28 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
 | 5 | Ready for a real team | 1/10 | planned |
 
@@ -74,6 +74,8 @@ Not started.
 - [ ] One scenario run through the web and through the tools leaves the same events, apart from "via agent".
 - [ ] A withdrawn token stops working on the next request.
 - [ ] A decision is recorded on how the Claude app connects.
+- [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
+- [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
 Not started.
 
