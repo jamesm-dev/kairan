@@ -17,7 +17,7 @@ status: active
 | 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
 | 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | in-progress |
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | planned |
-| 3 | Agents join in | An AI agent does everything its person can, recorded as that person | planned |
+| 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | planned |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
 | 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
 
@@ -157,22 +157,36 @@ she agrees. Here is the record of it."
 ## Phase 3 — Agents join in
 
 **Goal.** A person's AI agent can do everything they can do in Kairan, and the record always shows whose
-agent it was.
+agent it was. Since 2026-12-17, also: everything on a document that involves other team members reaches
+them live, through their agent when it is running and by email when nothing is
+([[ADR-0024 Live Notices To People And Their Assistants]]).
 
-**Epics.** [[Agent Access]] · [[Kairan Tools For Agents]]
+**Epics.** [[Agent Access]] · [[Kairan Tools For Agents]] · [[Live Notices]] · [[Notices In The Assistant]] · [[Email When Nobody Is Listening]]
+
+> [!note] Added on 2026-12-17
+> The last three epics, 18 tasks and 49 points, were added at the owner's request. They roughly treble
+> the phase, which had 10 tasks and 26 points. The owner chose to keep them in Phase 3 rather than move
+> email to Phase 5 or add a phase.
 
 **Exit criteria**
 - [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
 - [ ] One scenario run through the web and through the tools leaves the same events, apart from "via agent".
 - [ ] A withdrawn token stops working on the next request.
 - [ ] A decision is recorded on how the Claude app connects.
+- [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
+- [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
-**Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent."
+**Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds
+later, Ana's Claude tells her it needs her answer."
 
 > [!warning] Risks
 > - The Claude app may need OAuth. Early sign: the one-day spike at the start of the phase.
+> - A private live channel per person may not be securable without Supabase's own sign-in. Early sign:
+>   the one-day spike at the start of [[Live Notices]].
+> - Claude Code channels are a research preview.
 
-**Non-goals.** Tools for features that arrive in Phase 4; a public directory listing.
+**Non-goals.** Tools for features that arrive in Phase 4; a public directory listing; typing into one
+text together ([[Real-Time Co-Editing]]); comments ([[Comments On A Change]], a later epic).
 
 ---
 

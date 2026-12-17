@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T23:06:40Z",
+  "generatedAt": "2026-12-17T10:01:39Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -130,8 +130,8 @@
       "n": 3,
       "name": "Agents join in",
       "status": "planned",
-      "goal": "A person's AI agent can do everything they can do in Kairan, and the record always shows whose agent it was.",
-      "demo": "\"I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent.\"",
+      "goal": "A person's AI agent can do everything they can do in Kairan, and the record always shows whose agent it was. Since 2026-12-17, also: everything on a document that involves other team members reaches them live, through their agent when it is running and by email when nothing is ([[ADR-0024 Live Notices To People And Their Assistants]]).",
+      "demo": "\"I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds later, Ana's Claude tells her it needs her answer.\"",
       "exitCriteria": [
         {
           "text": "Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.",
@@ -148,10 +148,18 @@
         {
           "text": "A decision is recorded on how the Claude app connects.",
           "done": false
+        },
+        {
+          "text": "Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.",
+          "done": false
+        },
+        {
+          "text": "Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.",
+          "done": false
         }
       ],
       "nonGoals": [
-        "Tools for features that arrive in Phase 4; a public directory listing."
+        "Tools for features that arrive in Phase 4; a public directory listing; typing into one text together (Real-Time Co-Editing); comments (Comments On A Change, a later epic)."
       ]
     },
     {
@@ -1227,6 +1235,57 @@
       ]
     },
     {
+      "title": "Email When Nobody Is Listening",
+      "phase": 3,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "Email Notifications"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-2B288C",
+          "text": "An email service and a sending address are chosen and set up; the service's key is a Netlify secret, listed in `.env.example` with an empty value",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6B9F1C",
+          "text": "A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-7FA0DF",
+          "text": "Six hours before a deadline, everyone asked who has not answered gets one reminder",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-56963D",
+          "text": "An email names who, which document, what kind and any deadline, with a link, and never holds the document's text",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-2A0386",
+          "text": "Each person can turn email off for each kind except \"needs your answer\", on the Account page, and every email links there",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
       "title": "Kairan Tools For Agents",
       "phase": 3,
       "status": "planned",
@@ -1274,6 +1333,132 @@
           "done": false,
           "priority": "low",
           "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Live Notices",
+      "phase": 3,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "Live Notices Through Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-B9F038",
+          "text": "A one-day spike settles how a person's private live channel is secured without Supabase's own sign-in: a pass Kairan signs opens only that person's channel, a signal arrives within 2 seconds, and the result is written into ADR-0024",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-C0DD7B",
+          "text": "Every event other people can see on a document makes a notice for everyone who can see that document at that moment, except whoever caused it; notices that need someone are marked so (a round asking them, a clash with their change, an objection to or return of their change). Proven for each kind of event, and nobody without access is told",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-5A77BB",
+          "text": "Notices are written by `record()` in the same transaction as their event, in a new table in the `kairan` schema, by a migration",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-4D2A02",
+          "text": "`get_updates` returns a person's notices since a marker, each with who, what, why and any deadline, only about documents they can still see, and moves the marker; the Dashboard reads the same list",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-B3DBC5",
+          "text": "Once the transaction commits, a signal carrying no document text reaches the person's private channel within 2 seconds; another person's pass cannot join it; a lost signal loses nothing, because the list catches up from the marker",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-E4C688",
+          "text": "An open Kairan page shows a new notice without reloading",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-FAADCB",
+          "text": "Everything comes live by default; each person can move a kind to one daily summary, except \"needs your answer\" and \"a clash with your change\", which always come live",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-372AA7",
+          "text": "Tests need no network: an in-process signal stands in for Supabase's live service, and one browser test shows Ana's open page receiving Ben's change",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Notices In The Assistant",
+      "phase": 3,
+      "status": "planned",
+      "theme": "People And Agents",
+      "sources": [
+        "Live Notices Through Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-BAE3A1",
+          "text": "A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-3B8447",
+          "text": "The helper reconnects after a drop and catches up from the marker, so each notice arrives once and none is lost",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-3EE1CA",
+          "text": "MCP clients that support resource subscriptions are told when the person's notices change; others see them on their next `get_updates` or `get_pending`",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-AD356A",
+          "text": "A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive and nothing is answered",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-49C36D",
+          "text": "One page tells a person how to add the helper to Claude Code with their key, and what it can and cannot do",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
         }
       ]
     },
@@ -1515,9 +1700,9 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 133,
+    "tasksTotal": 151,
     "tasksDone": 67,
-    "epicsTotal": 19,
+    "epicsTotal": 22,
     "epicsDone": 1,
     "phasesTotal": 6,
     "phasesDone": 0

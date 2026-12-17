@@ -1,7 +1,7 @@
 ---
 title: People And Agents
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-17
 tags: [moc, theme, access]
 status: active
 ---
@@ -21,11 +21,14 @@ People and their AI tools both write to team documents, and it is often unclear 
 | [[Departments And Org-Wide Access]] | now | 3 / 4 / 3 | committed |
 | [[MCP Server For Agents]] | next | 5 / 3 / 4 | committed |
 | [[Bring Your Own AI Key]] | later | 3 / 3 / 4 | committed |
+| [[Live Notices Through Agents]] | next | 5 / 4 / 3 | committed |
+| [[Email Notifications]] | next | 4 / 2 / 4 | committed |
 
 ## Open questions
 
 > [!question]
 > - Can the Claude app connect with a personal access token, or does it need full OAuth?
+> - Can one person's live channel be secured with a pass Kairan signs, without Supabase's own sign-in?
 
 ## Related themes
 

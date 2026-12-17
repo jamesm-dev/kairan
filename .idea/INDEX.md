@@ -9,20 +9,20 @@ status: active
 # Idea Vault
 
 > [!abstract] State
-> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 44 ideas across 9 themes ·
-> 19 epics in 6 phases · 133 tasks, 67 done. Phases 0 and 1 are being built in `app/`.
+> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
+> 22 epics in 6 phases · 151 tasks, 67 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
-- [[Agreeing On Changes]] — Teams keep several versions of one document because there is no light way to turn many edits into one agreed text. *(7 ideas, 7 committed)*
+- [[Agreeing On Changes]] — Teams keep several versions of one document because there is no light way to turn many edits into one agreed text. *(8 ideas, 7 committed)*
 - [[Catching Clashes]] — Nobody is told when someone else contradicts them, so the disagreement surfaces later as a mistake. *(9 ideas, 4 committed)*
 - [[Trusting The Mediator]] — A clash checker that is wrong too often gets ignored, and one tested only on its builder's cases cannot be trusted with a new model. *(4 ideas, 0 committed)*
 - [[Paying For Checks]] — Every check costs money on someone's key; the bill has to stay too small to think about, without dropping below the bar. *(4 ideas, 0 committed)*
 - [[Knowing Why]] — A document says what to do but not why, so the same argument returns every few months. *(3 ideas, 2 committed)*
-- [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(5 ideas, 5 committed)*
+- [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(7 ideas, 7 committed)*
 - [[Staying Current]] — Documents rot quietly: nobody is asked whether an old section is still true, and long-running drafts go stale against the official text. *(2 ideas, 2 committed)*
 - [[Owning The Files]] — A team's documents end up locked inside whichever tool wrote them; Kairan keeps them as plain Markdown the team can take anywhere and open in Obsidian. *(3 ideas, 3 committed)*
-- [[Growing Past V1]] — What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. *(7 ideas, 0 committed)*
+- [[Growing Past V1]] — What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. *(6 ideas, 0 committed)*
 
 ## Epics
 
@@ -42,6 +42,9 @@ status: active
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |
 | 3 | [[Agent Access]] | 5 | 12 |
 | 3 | [[Kairan Tools For Agents]] | 5 | 14 |
+| 3 | [[Live Notices]] | 8 | 25 |
+| 3 | [[Notices In The Assistant]] | 5 | 13 |
+| 3 | [[Email When Nobody Is Listening]] | 5 | 11 |
 | 4 | [[Gated Documents And Overrides]] | 4 | 10 |
 | 4 | [[Reopening Approved Lines]] | 3 | 7 |
 | 4 | [[Freshness And Draft Warnings]] | 4 | 11 |
@@ -71,6 +74,8 @@ status: active
 - [[Departments And Org-Wide Access]] → [[Departments And Document Sharing]], Phase 1
 - [[MCP Server For Agents]] → [[Agent Access]], Phase 3
 - [[Bring Your Own AI Key]] → [[Own AI Key Per Workspace]], Phase 5
+- [[Live Notices Through Agents]] → [[Live Notices]], [[Notices In The Assistant]], Phase 3
+- [[Email Notifications]] → [[Email When Nobody Is Listening]], Phase 3
 - [[Freshness Checks]] → [[Freshness And Draft Warnings]], Phase 4
 - [[Draft Collision Warnings]] → [[Freshness And Draft Warnings]], Phase 4
 
@@ -86,7 +91,6 @@ themes, at `seed` or `exploring`.
 ## Parked & superseded
 
 - [[Import And Sync]]
-- [[Email Notifications]]
 - [[Custom Approval Rules]]
 - [[Real-Time Co-Editing]]
 - [[Compliance Exports And Erasure]]
@@ -118,6 +122,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0021 Password Changes Account Deletion And The Team Key]]
 - [[ADR-0022 A Team AI Key From Six Companies]]
 - [[ADR-0023 Where The Mediator Runs And How It Is Reached]]
+- [[ADR-0024 Live Notices To People And Their Assistants]]
 
 ## Sessions
 
@@ -125,5 +130,6 @@ themes, at `seed` or `exploring`.
 - [[2026-12-15 Brainstorm - Documents As Markdown Files]]
 - [[2026-12-16 Brainstorm - Document Activity Panel]]
 - [[2026-12-17 Brainstorm - The Mediator Agent]]
+- [[2026-12-17 Brainstorm - Live Notices]]
 
 How this folder works: [[README]]

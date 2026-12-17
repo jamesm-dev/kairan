@@ -1,18 +1,24 @@
 ---
 title: Email Notifications
 created: 2026-12-15
-updated: 2026-12-15
-tags: [idea, later]
-status: parked
-theme: Growing Past V1
-horizon: later
+updated: 2026-12-17
+tags: [idea, access]
+status: committed
+theme: People And Agents
+horizon: next
 impact: 4
 effort: 2
 confidence: 4
-epic:
+epic: Email When Nobody Is Listening
 ---
 
 # Email Notifications
+
+> [!note] Brought forward on 2026-12-17
+> Parked until then. The owner wants people told in real time through their agents
+> ([[Live Notices Through Agents]]), and chose email for when no assistant is running, in Phase 3. It
+> moved from [[Growing Past V1]] to [[People And Agents]] and became the epic
+> [[Email When Nobody Is Listening]].
 
 ## Pitch
 
@@ -35,6 +41,6 @@ Batches, deadlines and clashes reach people by email. v1 tells people in the app
 
 ## Related
 
-- Theme: [[Growing Past V1]]
-- See also: [[Silence Counts As Yes]], [[Accounts And Invite Links]]
-- Session: [[2026-12-15 Brainstorm - Kairan From The Spec]]
+- Theme: [[People And Agents]] (until 2026-12-17: [[Growing Past V1]])
+- See also: [[Silence Counts As Yes]], [[Accounts And Invite Links]], [[Live Notices Through Agents]]
+- Session: [[2026-12-15 Brainstorm - Kairan From The Spec]] · [[2026-12-17 Brainstorm - Live Notices]]
