@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [progress, management]
 status: active
 ---
@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 59/75 | in-progress |
+| 1 | Agree on one SOP | 60/76 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/29 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 751 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 65968fe, 2026-12-17, run before the push of the same files; both epics have linked runs. Nothing runs on GitHub since ADR-0025
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for develop at 65968fe, 2026-12-17
+- [x] **Tests** — 757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18, run before the push of 9d0e6d9; both epics have linked runs. Nothing runs on GitHub since ADR-0025
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
