@@ -25,7 +25,10 @@ A short capture for `/epic`, not a full session: one idea from the owner, with t
 - **Corrections from the user:** "I want this real-time if possible so team members can immediately
   adjust things or add comments, check them". Then: "if team member has comments, it should also be
   real-time. basically everything that involves other team members should be caught by their agents
-  real-time if they're up" — so the rule is every event others can see, not a list of kinds.
+  real-time if they're up" — so the rule is every event others can see, not a list of kinds. Later the
+  same day: "user should be able to see their notification/things that need their attention/updates
+  about the documents they're working on on the dashbaord" — so the Dashboard leads with what needs
+  them, then updates on documents they work on (TSK-5A4017 in [[Live Notices]]).
 
 ## Ideas produced
 

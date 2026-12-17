@@ -18,7 +18,7 @@ Dashboard: /management, dev only
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 59/75 | in-progress |
 | 2 | Settle clashes | 0/16 | planned |
-| 3 | Agents join in | 0/28 | planned |
+| 3 | Agents join in | 0/29 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
 | 5 | Ready for a real team | 1/10 | planned |
 

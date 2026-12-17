@@ -77,7 +77,9 @@ in [[Live Notices]].
    nothing: the list catches up from the marker.
 4. **Assistants listen with their person's key** ([[ADR-0009 Personal Access Tokens For Agents]]):
    Claude Code through a Kairan channel helper, other MCP clients through MCP subscriptions where they
-   support them, anything else when it asks. An open Kairan page listens too.
+   support them, anything else when it asks. An open Kairan page listens too, and the Dashboard lists
+   a person's notices: what needs them first, then updates on documents they work on (the owner's
+   request, 2026-12-17).
 5. **An assistant tells, and never answers.** No notice carries an action, and `respond` still needs
    the person's own words.
 6. **Email when nobody is listening.** A notice that needs an answer and is not picked up for 15 minutes
