@@ -28,6 +28,7 @@ import {
 import { holdersOf, permissionsOn } from '#lib/server/access/index.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
+	account,
 	department,
 	document,
 	documentDepartment,
@@ -54,6 +55,7 @@ import {
 } from '#lib/server/team/index.ts';
 import { clashesOn } from './clash.ts';
 import { CHANGE_AGREED, CHANGE_BACK } from './events.ts';
+import { LEFT, letGoOfAll } from './leaving.ts';
 import { mergeSteps, stepsOf, type Step } from './merge.ts';
 
 /** Who the record names for what happens by itself: a round going out. */
@@ -455,6 +457,14 @@ async function settle(
 			.where(eq(submission.id, change.id));
 		events.push(entry(change, CHANGE_BACK, author, at, { ...about, after: why }));
 	};
+	// Its author left the team as it was submitted: leaving sends a change back at once, and this one too
+	// goes back rather than become official without them (ADR-0026 rule 5).
+	const departed = await authorGone(tx, change);
+	if (departed) {
+		await back(LEFT);
+		if (departed === 'deleted') await letGoOfAll(tx, change.accountId, now);
+		return;
+	}
 	if (result === 'back') return back('objected');
 
 	const sections = await sectionsOf(tx, doc.id);
@@ -491,6 +501,27 @@ async function settle(
 		.set({ status: 'agreed', settledAt: now })
 		.where(eq(submission.id, change.id));
 	await forget(tx, change.id);
+}
+
+/** Whether a change's author is no longer in its team: removed, or their account deleted. */
+export async function authorGone(
+	tx: Db,
+	change: Pick<Waiting, 'accountId' | 'organizationId'>
+): Promise<'removed' | 'deleted' | null> {
+	const [author] = await tx
+		.select({ deletedAt: account.deletedAt, membership: membership.id })
+		.from(account)
+		.leftJoin(
+			membership,
+			and(
+				eq(membership.accountId, account.id),
+				eq(membership.organizationId, change.organizationId),
+				isNull(membership.removedAt)
+			)
+		)
+		.where(eq(account.id, change.accountId));
+	if (!author || author.deletedAt) return 'deleted';
+	return author.membership ? null : 'removed';
 }
 
 /** Deletes what a change would have made, once nobody needs it: the record keeps what became official. */

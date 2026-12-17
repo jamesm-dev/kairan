@@ -85,7 +85,7 @@ export type PendingChange = {
 export type BackChange = {
 	id: string;
 	at: Date;
-	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled';
+	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled' | 'left';
 	wants: string;
 	reason: string;
 	steps: PendingStep[];

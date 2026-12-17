@@ -30,6 +30,7 @@ import {
 	session
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 
 import { PERMISSION_LABELS, PERMISSIONS, type Permission } from '#lib/permissions.ts';
 
@@ -1097,7 +1098,8 @@ export async function endMembership(
 
 /**
  * Ends a membership (never the owner's), signs the person out everywhere, and takes them out of every
- * department, in one recorded change. Their label stays in the record.
+ * department, in one recorded change. Their waiting changes go back to them (ADR-0026). Their label
+ * stays in the record.
  */
 export async function removeMember(
 	db: Db,
@@ -1125,6 +1127,9 @@ export async function removeMember(
 	];
 	try {
 		await record(db, events, async (tx) => {
+			// Their waiting changes go back to them first (ADR-0026), which locks those documents before the
+			// membership, in the order sharing takes them.
+			await sendBackOnLeaving(tx, owner.organizationId, person, now, events);
 			// Their membership, locked and read again: if they left or were removed a moment ago, there is
 			// nothing to remove, and the record must not say there was.
 			const [held] = await tx

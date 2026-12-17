@@ -1,7 +1,7 @@
 ---
 title: ADR-0019 How Rounds Go Out And Close
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 tags: [adr, decision, agreeing]
 status: accepted
 decision: First change at once, later ones grouped
@@ -93,5 +93,6 @@ What is settled together:
 
 ## Related
 
+- Amended by: [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]] (a change also goes back when its author leaves the team)
 - Builds on: [[ADR-0018 Activity Panel Approval Gate And Owner Edits]] · [[ADR-0006 Rules The Spec Leaves Open]] · [[ADR-0007 Deadlines Close On Schedule And On Read]] · [[ADR-0005 One Event Log With Current-State Tables]]
 - Epics: [[Approval Rounds]] · [[Document Activity Panel]]

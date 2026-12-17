@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
-import { event, submissionStep } from '#lib/server/db/schema.ts';
+import { account, event, membership, submission, submissionStep } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { documentHistory } from '#lib/server/documents/history.ts';
 import { openEditor, saveDraft } from '#lib/server/editor/index.ts';
@@ -432,18 +432,41 @@ describe('TSK-496B7B two waiting changes to the same step', () => {
 		);
 	});
 
-	it('TSK-707A42 a private draft is never a version, and someone removed leaves theirs to the others', async () => {
+	it('TSK-707A42 a private draft is never a version, and someone removed takes theirs out of the clash', async () => {
 		const s = await quick(['Editor', 'Editor']);
 		const [one, two] = s.people as [string, string];
 		await submit(s, one, TWICE, 'It was wrong on Friday.', T0);
 		await saveDraft(db(), two, s.id, { text: AT_5, baseVersion: 1 }, at(1));
 		expect((await view(s, one, at(1))).clashes).toEqual([]);
 
+		// Their change goes back to them as they leave (ADR-0026): no clash is left, and the other waits on.
 		const b = await clashing();
 		expect(await removeMember(db(), b.s.owner, b.two, at(2))).toMatchObject({ ok: true });
-		expect((await clash(b.s, b.one, at(2))).versions[0]!.who).toBe('Member 3');
-		expect(await take(b.s, b.s.owner, b.one, at(2))).toEqual({ ok: true });
+		expect((await view(b.s, b.one, at(2))).clashes).toEqual([]);
+		expect(await states(b.s)).toEqual(['waiting', 'back']);
 		expect((await openEditor(db(), b.two, b.s.id)) === null).toBe(true);
+	});
+
+	it('TSK-2DAB7D a version given up for another goes with its author once their account is gone', async () => {
+		const { s, one, two } = await clashing();
+		// As if they left as it came in, and leaving missed it; then their account was deleted.
+		await db()
+			.update(membership)
+			.set({ removedAt: at(1) })
+			.where(eq(membership.accountId, two));
+		await db()
+			.update(account)
+			.set({ deletedAt: at(1) })
+			.where(eq(account.id, two));
+		expect(await take(s, s.owner, one, at(2))).toEqual({ ok: true });
+		const [theirs] = await db().select().from(submission).where(eq(submission.accountId, two));
+		expect(theirs).toMatchObject({
+			status: 'back',
+			backWhy: 'settled',
+			text: null,
+			handledAt: at(2)
+		});
+		expect(await db().$count(submissionStep, eq(submissionStep.submissionId, theirs!.id))).toBe(0);
 	});
 
 	it('a step kept from before versions were told apart still clashes', async () => {

@@ -53,7 +53,8 @@
 			'A step it changes was changed by someone else before it was agreed to, so it was not used.',
 		taken: 'You took it back.',
 		long: 'With the other changes, it would have made the document too long.',
-		settled: 'The team owner settled a clash with another version of the step it changes.'
+		settled: 'The team owner settled a clash with another version of the step it changes.',
+		left: 'You left the team while it waited, so it was not used.'
 	};
 	/** How many objections there are, and how many it takes. */
 	function tally({ standing, answers }: PendingChange): string {
