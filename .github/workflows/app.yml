@@ -6,10 +6,36 @@ name: app
 # Once per change: a branch with a pull request is checked by the pull_request run, and develop
 # and main on every push. Both at once ran each job twice, and macOS runners are scarce enough that
 # the second copy could wait 15 minutes and be cancelled.
+#
+# Only when something the app could depend on changed. The plan (.idea/), the board (.management/,
+# except the dashboard's contract, which the tests read), the workflow tools (.claude/, .githooks/,
+# selftest.yml has its own checks) and the root's Markdown never reach the app or its build, so a
+# change to them alone costs no runner minutes. Order matters: a later line overrides an earlier.
+# No branch rule requires this check; if one ever does, a skipped run would leave it waiting.
 on:
   push:
     branches: [main, develop]
+    paths:
+      - '**'
+      - '!.idea/**'
+      - '!.management/**'
+      - '.management/contract/**'
+      - '!.claude/**'
+      - '!.githooks/**'
+      - '!.github/workflows/selftest.yml'
+      - '!.github/workflows/release.yml'
+      - '!*.md'
   pull_request:
+    paths:
+      - '**'
+      - '!.idea/**'
+      - '!.management/**'
+      - '.management/contract/**'
+      - '!.claude/**'
+      - '!.githooks/**'
+      - '!.github/workflows/selftest.yml'
+      - '!.github/workflows/release.yml'
+      - '!*.md'
 
 permissions:
   contents: read

@@ -87,7 +87,8 @@ measurements, and order. It needs only `bash`, `find`, `sed`, `tr` and `awk`, so
 project before any package manager exists. Exit `2` means it could not run, including "nothing built
 yet". [project-log.sh](.claude/scripts/project-log.sh) is the project's commit history without
 tateru's own; read commits through it. [selftest.sh](.claude/scripts/selftest.sh) checks tateru's own machinery — every hook and
-script — and runs in CI on each push. **Run it after changing any hook or script**; a hook that
+script — and runs in CI whenever a file it reads changes: on Linux for a pull request, and on Linux, macOS
+and Windows for each push to `develop` and `main`. **Run it after changing any hook or script**; a hook that
 silently stops firing looks exactly like a project where nobody commits.
 
 ## Commands
