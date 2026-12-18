@@ -385,16 +385,20 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 				.where(eq(document.id, HOLIDAY));
 			// Large steps of text that packs small on disk, so many of them fit in little room: reading
 			// all their words on every page view would cost seconds.
+			const [activity] = await own.db
+				.select({ organizationId: document.organizationId })
+				.from(document)
+				.where(eq(document.id, ACTIVITY_DOCUMENT.id));
 			const big = 'Ask the manager first. '.repeat(4_000);
 			const actions = 400;
-			const add = async (from: number, to: number) => {
-				for (let a = from; a < to; a++)
+			const add = async (documentId: string, organizationId: string, to: number) => {
+				for (let a = 0; a < to; a++)
 					await record(
 						own.db,
 						[
 							{
-								documentId: HOLIDAY,
-								organizationId: holiday!.organizationId!,
+								documentId,
+								organizationId,
 								sectionId: randomUUID(),
 								type: 'section.edited',
 								actorLabel: 'Member 3',
@@ -408,23 +412,25 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 						() => Promise.resolve()
 					);
 			};
-			// The quickest of three views, so that a pause on a busy machine counts once at most.
-			const quickest = async () => {
-				let ms = Number.POSITIVE_INFINITY;
-				let page: Awaited<ReturnType<typeof documentHistory>> = null;
-				for (let i = 0; i < 3; i++) {
-					const started = performance.now();
-					page = await documentHistory(own.db, owner!.id, HOLIDAY);
-					ms = Math.min(ms, performance.now() - started);
-				}
-				return { page: page!, ms };
+			// The same kind of page, on one document with a page of large actions in its log and on
+			// another with 400. Each is timed in turn, the quickest of five kept, so a busy moment on the
+			// machine (the push runs every test file at once) slows both and never only one.
+			await add(ACTIVITY_DOCUMENT.id, activity!.organizationId!, HISTORY_PAGE);
+			await add(HOLIDAY, holiday!.organizationId!, actions);
+			const view = async (documentId: string) => {
+				const started = performance.now();
+				const page = (await documentHistory(own.db, owner!.id, documentId))!;
+				return { page, ms: performance.now() - started };
 			};
-			// The same page, once with a page of large actions in the log and once with 400: timed on the
-			// same machine at the same moment, so a slower machine slows both.
-			await add(0, HISTORY_PAGE);
-			const few = await quickest();
-			await add(HISTORY_PAGE, actions);
-			const many = await quickest();
+			let few = await view(ACTIVITY_DOCUMENT.id);
+			let many = await view(HOLIDAY);
+			for (let i = 1; i < 5; i++) {
+				const f = await view(ACTIVITY_DOCUMENT.id);
+				if (f.ms < few.ms) few = f;
+				const m = await view(HOLIDAY);
+				if (m.ms < many.ms) many = m;
+			}
+			expect(few.page.entries[0]).toMatchObject({ reason: `Big ${HISTORY_PAGE - 1}` });
 			expect(many.page.entries).toHaveLength(HISTORY_PAGE);
 			expect(many.page.entries[0]).toMatchObject({
 				reason: `Big ${actions - 1}`,
