@@ -56,6 +56,38 @@ Only `--mediator claude` calls the Claude API, and it costs money; `--model` and
 `ANTHROPIC_API_KEY=` and your key in a file named `.env` here, which git ignores.
 Scores are saved in `evals/mediator/results/`.
 
+## Which clash checker runs, and where
+
+One place picks it: `src/lib/server/mediator/choose.ts`, from `MEDIATOR`, where Kairan runs and the keys it has
+([ADR-0031](../.idea/decisions/ADR-0031%20How%20The%20Clash%20Checker%20Is%20Picked.md)).
+
+- On a laptop, with nothing set, it is the free practice checker: a plain program, no network, no cost. Every
+  change you submit is checked by it, and what it finds says "practice" everywhere.
+- `MEDIATOR=claude` is the only way a laptop makes a paid call. An `ANTHROPIC_API_KEY` in `.env` alone never does.
+- `MEDIATOR=off` turns checking off. Everything else in Kairan works the same, and each change reads "The clash
+  checker is off".
+- On the published site, with nothing set, it is Claude on Kairan's own key, or off when there is no key.
+  ADR-0031 has the whole table. Teams' own saved keys stay unused until a model passes the clash test.
+- The browser tests always use the practice checker (the `ai-off` project turns it off), whatever `.env` says,
+  so running them never costs money.
+
+The worker that does the checking runs on a laptop inside the dev server, started after each change is saved,
+with a timer of about 10 seconds that picks up what is due later. Published, it is the `check-background`
+Netlify function, started by each change and by the 15-minute `tick`. Unit tests never start either.
+
+## Try the clash checker on the demo
+
+The demo is only in a local copy. Sign-in shows the demo account; the others use the same password.
+
+1. Run `pnpm dev`, open the address it prints and sign in as `editor@kairan.test` with `demo-password`.
+2. Open the document **Day one handover**. It has three people's steps, and its team turns the approval gate on,
+   so a change waits for agreement. The line "Laptop on day 1" was last edited by `writer@kairan.test`.
+3. Edit the line to say "Laptop on day 3", give a reason, and submit it. Within a few seconds the practice
+   checker finds that "day 3" and "day 1" clash.
+4. Sign out and sign in as `writer@kairan.test`. The clash is waiting for you, with the other person's words and
+   reason quoted. Keep your line, accept theirs, or say it is not a clash.
+5. Start again by deleting `.pglite/`. `demo@kairan.test` is the team owner and sees everything.
+
 ## Where things are
 
 | Folder                                        | Holds                                                                      |
@@ -67,6 +99,8 @@ Scores are saved in `evals/mediator/results/`.
 | `src/lib/server/rounds/`, `lib/rounds.ts`     | Agreeing to a change before it counts, and the rules of it                 |
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
+| `src/lib/server/checks/`, `findings/`         | The waiting line and its worker, and what the checker found                |
+| `src/lib/clashes.ts`                          | Rules for clashes the checker finds: pure functions                        |
 | `drizzle/`                                    | Migrations. Change `schema.ts`, run `pnpm db:generate`, read what it wrote |
 
 The record (`kairan.event`) can only be added to. The database itself refuses to change or delete an

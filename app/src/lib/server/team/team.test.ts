@@ -780,6 +780,7 @@ describe('teams', () => {
 			expect(overview.departments.map((x) => [x.name, roleName(x.roleId)]).sort()).toEqual([
 				['HR', 'Editor'],
 				['Leadership', 'Approver'],
+				['Onboarding', 'Approver'],
 				['People leads', 'Approver'],
 				['Sales', 'Viewer']
 			]);
@@ -787,19 +788,20 @@ describe('teams', () => {
 				expect.arrayContaining([
 					['HR', ['New starter checklist', 'Holiday requests', 'Expense claims']],
 					['Sales', ['Price list', 'Expense claims', 'Discount approvals']],
-					['Leadership', ['Board meeting notes']]
+					['Leadership', ['Board meeting notes']],
+					['Onboarding', ['Day one handover']]
 				])
 			);
 			const [other] = await d.select().from(account).where(eq(account.email, 'other@kairan.test'));
 			const otherTeam = (await teamOverview(d, other!.id, T0))!;
 			expect(otherTeam.name).toBe('Other team');
 			expect(otherTeam.id).not.toBe(overview.id);
-			expect(await d.$count(document)).toBe(8);
+			expect(await d.$count(document)).toBe(9);
 			expect(await d.$count(documentShare)).toBe(1);
 			const entriesNow = await d.$count(event);
 			expect(await seedDemoAccount(d, later(2000))).toBe(false);
 			expect(await d.$count(event)).toBe(entriesNow);
-			expect(await d.$count(document)).toBe(8);
+			expect(await d.$count(document)).toBe(9);
 			expect(dept('Leadership').memberIds).toEqual([]);
 			expect(dept('HR').memberIds).toContain(byEmail('editor@kairan.test').accountId);
 			expect(dept('HR').memberIds).not.toContain(byEmail('viewer@kairan.test').accountId);

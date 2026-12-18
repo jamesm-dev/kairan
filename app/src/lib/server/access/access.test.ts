@@ -480,6 +480,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			};
 			const all = [
 				'New starter checklist',
+				'Day one handover',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
@@ -496,6 +497,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			]);
 			expect(await titles('editor@kairan.test')).toEqual([
 				'New starter checklist',
+				'Day one handover',
 				'Holiday requests',
 				'Expense claims',
 				'Office opening hours',
@@ -503,6 +505,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			]);
 			expect(await titles('approver@kairan.test')).toEqual([
 				'New starter checklist',
+				'Day one handover',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
