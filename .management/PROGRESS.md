@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18, run before the push of 9d0e6d9; both epics have linked runs. Nothing runs on GitHub since ADR-0025
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18
+- [x] **Tests** — 757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18, run before the push of 4edada1; both epics have linked runs. GitHub checks pull requests that change the app again (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -35,7 +35,7 @@ Dashboard: /management, dev only
 ## Phase 0 — Walking skeleton
 
 - [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
-- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone
+- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027), once its billing hold is cleared
 - [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
 - [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
 - [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.
