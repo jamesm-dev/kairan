@@ -1,3 +1,4 @@
+import { and, eq, lte, or } from 'drizzle-orm';
 import { checkEntry } from '../db/schema.ts';
 import type { Change } from '../mediator/mediator.ts';
 import type { Db } from '../db/types.ts';
@@ -22,7 +23,8 @@ type Common = {
 };
 
 export type EnqueueCheck = Common & {
-	submissionId: string;
+	/** Null for a direct change, official at once: it was never submitted, and `revision` is the document's new version. */
+	submissionId: string | null;
 	revision: number;
 	/** The waiting steps, as the mediator takes them. Stored as a snapshot and cleared when done. */
 	changes: Change[];
@@ -83,4 +85,19 @@ export function enqueueCheck(tx: Db, input: EnqueueCheck): Promise<string> {
 /** The same for a combine or a pass job. */
 export function enqueueJob(tx: Db, input: EnqueueJob): Promise<string> {
 	return insert(tx, input.kind, input);
+}
+
+/**
+ * What the worker may take at `now`: waiting, and not to be tried before a later time; or taken by a worker
+ * whose time ran out (it died), which is tried again.
+ */
+export const isDue = (now: Date) =>
+	or(
+		and(eq(checkEntry.status, 'waiting'), lte(checkEntry.notBefore, now)),
+		and(eq(checkEntry.status, 'taken'), lte(checkEntry.takenUntil, now))
+	);
+
+/** Whether anything in the waiting line is due: what the schedule asks before it starts the worker. */
+export async function hasDue(db: Db, now: Date): Promise<boolean> {
+	return (await db.$count(checkEntry, isDue(now))) > 0;
 }

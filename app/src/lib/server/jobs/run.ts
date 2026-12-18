@@ -9,8 +9,10 @@ import type { Db } from '#lib/server/db/types.ts';
 export async function runJob(
 	db: Db,
 	job: string,
-	work: () => Promise<void>,
-	clock: () => Date = () => new Date()
+	work: (id: number) => Promise<void>,
+	clock: () => Date = () => new Date(),
+	/** A fixed code stored in place of the error's own words, for jobs whose errors may carry private text. */
+	fixedError?: string
 ): Promise<void> {
 	const [row] = await db
 		.insert(jobRun)
@@ -20,9 +22,9 @@ export async function runJob(
 	const finish = (error: string | null) =>
 		db.update(jobRun).set({ finishedAt: clock(), error }).where(eq(jobRun.id, row.id));
 	try {
-		await work();
+		await work(row.id);
 	} catch (error) {
-		await finish(error instanceof Error ? error.message : String(error));
+		await finish(fixedError ?? (error instanceof Error ? error.message : String(error)));
 		throw error;
 	}
 	await finish(null);

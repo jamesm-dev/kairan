@@ -1,3 +1,4 @@
+import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
 import { required } from '#lib/server/jobs/required.ts';
@@ -6,16 +7,13 @@ import { required } from '#lib/server/jobs/required.ts';
 export default async () => {
 	const { db, close } = openPostgres(required('DATABASE_URL'));
 	try {
-		await tick(db, async () => {
-			const response = await fetch(
-				new URL('/.netlify/functions/check-background', required('URL')),
-				{
-					method: 'POST',
-					headers: { authorization: `Bearer ${required('JOB_SECRET')}` }
-				}
-			);
-			if (!response.ok) throw new Error(`The background job answered ${response.status}.`);
-		});
+		await tick(
+			db,
+			// The address and the secret are the site's own settings, never anything a request said.
+			() => postToBackground({ url: required('URL'), secret: required('JOB_SECRET') }),
+			() => new Date(),
+			{ off: checkerIsOff(process.env) }
+		);
 	} finally {
 		await close();
 	}

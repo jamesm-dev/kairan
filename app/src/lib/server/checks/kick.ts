@@ -16,6 +16,13 @@ const FAILED = 'The waiting line could not be kicked; it will be drained on the 
  * fixed line: no document text, no key, not even the error, which could carry either.
  */
 export function kick(): Promise<void> {
+	const p = send();
+	pending.add(p);
+	void p.then(() => pending.delete(p));
+	return p;
+}
+
+function send(): Promise<void> {
 	const fn = kicker;
 	if (!fn) return Promise.resolve();
 	try {
@@ -29,5 +36,26 @@ export function kick(): Promise<void> {
 		// A failed kick is not a failed change.
 		console.error(FAILED);
 		return Promise.resolve();
+	}
+}
+
+/** Kicks that have not answered yet. */
+const pending = new Set<Promise<void>>();
+
+/**
+ * Waits for the kicks still in flight, for at most about two seconds, and never rejects. A request calls it
+ * after its response is made: on the published site the function may freeze once the answer is sent, and a
+ * start that has not left would only come with the timer.
+ */
+export async function settleKicks(boundMs = 2_000): Promise<void> {
+	if (pending.size === 0) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const bound = new Promise<void>((resolve) => {
+		timer = setTimeout(resolve, boundMs);
+	});
+	try {
+		await Promise.race([Promise.all([...pending]).then(() => undefined), bound]);
+	} finally {
+		clearTimeout(timer);
 	}
 }

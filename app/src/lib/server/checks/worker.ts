@@ -1,0 +1,755 @@
+/**
+ * The clash checker's worker (ADR-0008, ADR-0023, ADR-0031): it drains the waiting line. It takes the
+ * entries that are due, a few at a time and oldest first, so two workers never take one; asks the checker
+ * the line's setting picks; and writes what comes back, all or nothing, under the checker's own label. A
+ * failed check is tried again later and finally left as it is; it never leaves half of a result.
+ *
+ * It runs inside the Netlify function `check-background` and, on a computer, inside the dev server, so
+ * nothing here may import `$app/*` or the in-process database.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { splitBlocks } from '#lib/documents/markdown/index.ts';
+import { nextTryAt, type Checker } from '#lib/clashes.ts';
+import {
+	checkEntry,
+	document,
+	foundClash,
+	submissionStep,
+	submission
+} from '#lib/server/db/schema.ts';
+import type { Db } from '#lib/server/db/types.ts';
+import { lockDocument, sectionsOf } from '#lib/server/editor/rewrite.ts';
+import { clashesOn } from '#lib/server/rounds/clash.ts';
+import { teamKeyFor } from '#lib/server/team/key.ts';
+import { claudeMediator } from '../mediator/claude.ts';
+import { claudeSuggester } from '../mediator/claude-suggest.ts';
+import {
+	chooseMediator,
+	TEAM_KEYS_ALLOWED,
+	type Chosen,
+	type MediatorSetting
+} from '../mediator/choose.ts';
+import { verify, type CheckResult, type Mediator } from '../mediator/mediator.ts';
+import { practiceMediator } from '../mediator/practice.ts';
+import { practiceSuggester, type Suggester } from '../mediator/suggest.ts';
+import { changeId } from './changes.ts';
+import { lastEditorOf, pairsOf, prepareCheck, type OtherRef } from './input.ts';
+import { isDue } from './line.ts';
+import type { CheckEntry } from './line.ts';
+import {
+	finishQuietly,
+	Gone,
+	Lost,
+	renewLease,
+	Requeue,
+	whoIsAsked,
+	writeCheck,
+	writeSuggestions,
+	type ClashToWrite,
+	type Ctx,
+	type Lease,
+	type Outcome,
+	type SuggestionToWrite
+} from './write.ts';
+
+export type Used = Exclude<Chosen, { kind: 'off' }>;
+
+export type Deps = {
+	/** `MEDIATOR`. */
+	setting?: MediatorSetting | undefined;
+	/** The published site: no key and no setting means the checker is off, not the practice one. */
+	hosted: boolean;
+	/** `ANTHROPIC_API_KEY`: Kairan's own key. */
+	ownerKey?: string | undefined;
+	/** What opens a team's saved key (`lockFrom(TEAM_KEY_SECRET)`), or null. */
+	lock: Buffer | null;
+	/** How a key becomes a client: replaced in tests, which never reach the network. */
+	client?: (key: string) => Anthropic;
+	/** Replaces the checker itself: tests only. */
+	mediator?: (used: Used) => Mediator;
+	/** Replaces the suggester: tests only. */
+	suggester?: (used: Used) => Suggester;
+	/** How many entries one drain takes. */
+	batch?: number;
+	/** How many Claude checks one payer may start in a minute. */
+	perMinute?: number;
+	/** How long a worker may hold an entry before another may take it over. */
+	leaseMs?: number;
+};
+
+export const BATCH = 3;
+/** A conservative pace under an API account's request limit (ADR-0023 rule 4). */
+export const PER_MINUTE = 20;
+export const LEASE_MS = 5 * 60 * 1000;
+/** After a key or credit error the entry waits this long, and it uses no try. */
+export const KEY_WAIT_MS = 30 * 60 * 1000;
+const MINUTE = 60 * 1000;
+/** A check keeps waiting on a key or credit error this long, and then stays as it is. */
+const KEY_GIVE_UP_MS = 7 * 24 * 60 * MINUTE;
+/** The wording calls one check may make, and so the most it may spend on them. */
+export const MOST_WORDING = 10;
+/** The most a suggested step may grow to, against the step it replaces. */
+const GROWTH = 3;
+const MOST_GROWTH_BASE = 2_000;
+/** The clashes one check may open: a checker run wild must not fill a document with them. */
+const MOST_CLASHES = 20;
+/** Held while entries are taken, so two workers never count the pace on the same numbers. */
+const TAKE_LOCK = 7_461_023;
+
+/** What is written in `error`: a fixed code, never a message, which could carry document text or a key. */
+export const CODES = {
+	failed: 'checker_failed',
+	key: 'key_or_credit',
+	input: 'no_input',
+	gaveUp: 'gave_up'
+} as const;
+
+export type DrainResult = {
+	taken: number;
+	done: number;
+	failed: number;
+	retried: number;
+	paced: number;
+};
+
+const none = (): DrainResult => ({ taken: 0, done: 0, failed: 0, retried: 0, paced: 0 });
+
+type Taken = { entry: CheckEntry; used: Used; lease: Date };
+
+/** A key that does not work, or an account with no credit left: waiting longer may mend it, trying does not. */
+function keyOrCredit(error: unknown): boolean {
+	const e = error as { status?: unknown; message?: unknown } | null;
+	const status = typeof e?.status === 'number' ? e.status : 0;
+	if (status === 401 || status === 402 || status === 403) return true;
+	return status === 400 && typeof e?.message === 'string' && /credit balance/i.test(e.message);
+}
+
+/**
+ * Takes the entries that are due. Nothing is taken when the checker is off for it: not by the setting, and
+ * not for a published site that has no key. Claude checks are paced per payer, counted from the database.
+ */
+async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; paced: number }> {
+	const batch = deps.batch ?? BATCH;
+	const perMinute = deps.perMinute ?? PER_MINUTE;
+	const leaseMs = deps.leaseMs ?? LEASE_MS;
+	const lease = new Date(now.getTime() + leaseMs);
+	return db.transaction(async (tx) => {
+		await tx.execute(sql`select pg_advisory_xact_lock(${TAKE_LOCK})`);
+		const due = await tx
+			.select()
+			.from(checkEntry)
+			.where(isDue(now))
+			.orderBy(asc(checkEntry.enqueuedAt), asc(checkEntry.id))
+			.limit(batch * 4)
+			.for('update', { skipLocked: true });
+		const keys = new Map<string, { provider: string; key: string } | null>();
+		const recent = new Map<string | null, number>();
+		const started = new Map<string | null, number>();
+		const out: Taken[] = [];
+		let paced = 0;
+		for (const entry of due) {
+			if (out.length >= batch) break;
+			// A change has one check that counts: the newest. An older one that waits is out of date (its
+			// steps were revised, or taken out), and is finished without a call.
+			if (entry.kind === 'check' && entry.submissionId) {
+				const newer = await tx.$count(
+					checkEntry,
+					and(
+						eq(checkEntry.submissionId, entry.submissionId),
+						eq(checkEntry.kind, 'check'),
+						inArray(checkEntry.status, ['waiting', 'taken']),
+						ne(checkEntry.id, entry.id),
+						or(
+							gt(checkEntry.enqueuedAt, entry.enqueuedAt),
+							and(eq(checkEntry.enqueuedAt, entry.enqueuedAt), gt(checkEntry.id, entry.id))
+						)
+					)
+				);
+				if (newer > 0) {
+					await tx
+						.update(checkEntry)
+						.set({
+							status: 'done',
+							changes: null,
+							error: null,
+							checker: null,
+							paidBy: null,
+							finishedAt: now
+						})
+						.where(eq(checkEntry.id, entry.id));
+					continue;
+				}
+			}
+			if (!keys.has(entry.organizationId))
+				// A team's key is not even opened until a model has passed the clash test (ADR-0022 rule 5).
+				keys.set(
+					entry.organizationId,
+					TEAM_KEYS_ALLOWED ? await teamKeyFor(tx, deps.lock, entry.organizationId) : null
+				);
+			const chosen = chooseMediator({
+				setting: deps.setting,
+				hosted: deps.hosted,
+				teamKey: keys.get(entry.organizationId) ?? null,
+				ownerKey: deps.ownerKey
+			});
+			if (chosen.kind === 'off') continue;
+			const payer =
+				chosen.kind === 'claude' && chosen.paidBy === 'team' ? entry.organizationId : null;
+			if (chosen.kind === 'claude') {
+				if (!recent.has(payer)) {
+					// When an entry was taken is its lease, less the lease's length.
+					const since = new Date(now.getTime() - MINUTE + leaseMs);
+					recent.set(
+						payer,
+						await tx.$count(
+							checkEntry,
+							and(
+								eq(checkEntry.checker, 'claude'),
+								payer === null ? isNull(checkEntry.paidBy) : eq(checkEntry.paidBy, payer),
+								gt(checkEntry.takenUntil, since)
+							)
+						)
+					);
+				}
+				if ((recent.get(payer) ?? 0) + (started.get(payer) ?? 0) >= perMinute) {
+					paced += 1;
+					continue;
+				}
+				started.set(payer, (started.get(payer) ?? 0) + 1);
+			}
+			// An entry whose worker died counts as a try, or one that kills its worker would be taken forever.
+			const retaken = entry.status === 'taken';
+			const tries = entry.tries + (retaken ? 1 : 0);
+			if (retaken && nextTryAt(tries, now) === null) {
+				await tx
+					.update(checkEntry)
+					.set({ status: 'failed', tries, changes: null, error: CODES.gaveUp, finishedAt: now })
+					.where(eq(checkEntry.id, entry.id));
+				continue;
+			}
+			await tx
+				.update(checkEntry)
+				.set({
+					status: 'taken',
+					takenUntil: lease,
+					tries,
+					checker: chosen.kind,
+					paidBy: payer
+				})
+				.where(eq(checkEntry.id, entry.id));
+			out.push({
+				entry: { ...entry, tries, status: 'taken', takenUntil: lease },
+				used: chosen,
+				lease
+			});
+		}
+		return { taken: out, paced };
+	});
+}
+
+/** The entry did not work out: another try later, or, after the last, left as it is. */
+async function fail(db: Db, t: Taken, error: unknown, now: Date): Promise<'failed' | 'retried'> {
+	const mine = and(
+		eq(checkEntry.id, t.entry.id),
+		eq(checkEntry.status, 'taken'),
+		eq(checkEntry.takenUntil, t.lease)
+	);
+	if (keyOrCredit(error)) {
+		// A key that stays bad for a week is left as it is, like any other check that cannot be done.
+		if (now.getTime() - t.entry.enqueuedAt.getTime() >= KEY_GIVE_UP_MS) {
+			await db
+				.update(checkEntry)
+				.set({ status: 'failed', changes: null, error: CODES.key, finishedAt: now })
+				.where(mine);
+			return 'failed';
+		}
+		// Not the document's fault and no try used: it waits for a mended key or a topped-up account.
+		await db
+			.update(checkEntry)
+			.set({
+				status: 'waiting',
+				notBefore: new Date(now.getTime() + KEY_WAIT_MS),
+				error: CODES.key
+			})
+			.where(mine);
+		return 'retried';
+	}
+	const code = error instanceof BadInput ? CODES.input : CODES.failed;
+	const tries = t.entry.tries + 1;
+	const next = code === CODES.input ? null : nextTryAt(tries, now);
+	if (next === null) {
+		await db
+			.update(checkEntry)
+			.set({ status: 'failed', tries, changes: null, error: code, finishedAt: now })
+			.where(mine);
+		return 'failed';
+	}
+	await db
+		.update(checkEntry)
+		.set({ status: 'waiting', tries, notBefore: next, error: code })
+		.where(mine);
+	return 'retried';
+}
+
+class BadInput extends Error {}
+
+/** The change went official while it was read: back in the line at once, no try used. */
+async function putBack(db: Db, t: Taken, now: Date, paid: Outcome | null = null): Promise<void> {
+	// A call already made keeps what it cost on the waiting entry (the columns are counts, so it does not look
+	// done), and the next call adds to it.
+	await db
+		.update(checkEntry)
+		.set({
+			status: 'waiting',
+			notBefore: now,
+			error: null,
+			...(paid
+				? { model: paid.model, tokensIn: paid.tokensIn, tokensOut: paid.tokensOut, ms: paid.ms }
+				: {})
+		})
+		.where(
+			and(
+				eq(checkEntry.id, t.entry.id),
+				eq(checkEntry.status, 'taken'),
+				eq(checkEntry.takenUntil, t.lease)
+			)
+		);
+}
+
+const fitsLength = (step: string, suggested: string) =>
+	suggested.length <= Math.max(MOST_GROWTH_BASE, step.length * GROWTH);
+
+/** Whether a suggestion can stand in for the step: one block of the step's own kind, of a sane length. */
+function fitsStep(step: string, suggested: string): boolean {
+	return sameKind(step, suggested) && fitsLength(step, suggested);
+}
+
+const clampInt = (n: unknown) => {
+	const v = Math.trunc(Number(n));
+	return Number.isFinite(v) && v > 0 ? Math.min(v, 2_000_000_000) : 0;
+};
+
+type Done = 'done' | 'skipped';
+type Finish = () => Promise<Done>;
+
+const settle = <T>(run: () => Promise<T>) =>
+	(async () => run())().then(
+		(v) => ({ ok: true as const, v }),
+		(e: unknown) => ({ ok: false as const, e })
+	);
+
+function mediatorFor(deps: Deps, used: Used): Mediator {
+	if (deps.mediator) return deps.mediator(used);
+	if (used.kind === 'practice') return practiceMediator();
+	const client = deps.client ? deps.client(used.key) : new Anthropic({ apiKey: used.key });
+	return claudeMediator(client, { model: used.model, effort: used.effort });
+}
+
+function suggesterFor(deps: Deps, used: Used): Suggester {
+	if (deps.suggester) return deps.suggester(used);
+	if (used.kind === 'practice') return practiceSuggester();
+	const client = deps.client ? deps.client(used.key) : new Anthropic({ apiKey: used.key });
+	return claudeSuggester(client, { model: used.model, effort: used.effort });
+}
+
+/** A wording suggestion replaces one step: it must be exactly one block, of the kind the step is. */
+function sameKind(step: string, suggested: string): boolean {
+	const was = splitBlocks(step);
+	const now = splitBlocks(suggested);
+	return was.length === 1 && now.length === 1 && was[0]!.kind === now[0]!.kind;
+}
+
+const LABELS = ['contradiction', 'wording', 'addition'] as const;
+
+/** Reads what the entry needs and starts the call; the returned function writes what comes back. */
+async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
+	const { entry, used } = t;
+	const checker: Checker = used.kind;
+	const quiet: Finish = async () => {
+		await finishQuietly(db, t, now);
+		return 'skipped';
+	};
+	// A slow phase asks for more time first, while the entry is still this worker's. The time is the
+	// drain's own `now` and what has passed since, never the clock.
+	const leaseMs = deps.leaseMs ?? LEASE_MS;
+	const startedAt = performance.now();
+	const renew = () =>
+		renewLease(db, t, new Date(now.getTime() + Math.ceil(performance.now() - startedAt) + leaseMs));
+	if (entry.kind === 'check') {
+		const p = await prepareCheck(db, entry);
+		if ('skipped' in p) {
+			if (p.skipped === 'bad') throw new BadInput();
+			return quiet;
+		}
+		await renew();
+		const mediator = mediatorFor(deps, used);
+		const began = performance.now();
+		const called = settle(() => mediator.check(p.input));
+		return async () => {
+			const answered = await called;
+			if (!answered.ok) throw answered.e;
+			const res: CheckResult = answered.v;
+			// Whatever the checker says is checked again here: it may only quote what is really there.
+			const checked = verify(p.input, {
+				contradictions: res.contradictions,
+				labels: Object.entries(res.labels).map(([change, label]) => ({ change, label }))
+			});
+			const clashes =
+				checked.contradictions.length > 0 && !p.official
+					? await clashesOn(db, entry.documentId, p.waiting)
+					: [];
+			const covered = (sectionId: string, ref: OtherRef) =>
+				(ref.replaces ?? ref.sectionId) === sectionId &&
+				clashes.some(
+					(c) =>
+						c.sectionId === sectionId &&
+						p.submission !== null &&
+						c.sides.some((s) => s.change.id === p.submission?.id) &&
+						c.sides.some((s) => s.change.id === ref.submissionId)
+				);
+			const { pairs, covered: held } = pairsOf(p, checked.contradictions, covered);
+			const editors = new Map<string, string | null>();
+			const toWrite: ClashToWrite[] = [];
+			const editorOf = async (line: string) => {
+				if (!editors.has(line))
+					editors.set(line, await lastEditorOf(db, entry.documentId, entry.organizationId, line));
+				return editors.get(line) ?? null;
+			};
+			for (const pair of pairs.slice(0, MOST_CLASHES)) {
+				// A direct change is an official line already: its person is that line's last editor.
+				const changeSide = p.submission ? p.submission.accountId : p.author;
+				let otherSide = pair.other.line
+					? await editorOf(pair.other.sectionId)
+					: pair.other.ref.accountId;
+				// One person cannot be both sides: nobody is left to ask about their own words.
+				if (otherSide === changeSide) otherSide = null;
+				toWrite.push({
+					sectionId: pair.ownSectionId,
+					text: pair.ownText,
+					quote: pair.changeQuote,
+					otherSubmissionId: pair.other.line ? null : pair.other.ref.submissionId,
+					otherSectionId: pair.other.line ? pair.other.sectionId : pair.other.ref.sectionId,
+					otherText: pair.other.line ? pair.other.text : pair.other.ref.text,
+					otherQuote: pair.otherQuote,
+					why: pair.why,
+					changeSide,
+					otherSide,
+					otherReason: pair.other.line ? null : pair.other.ref.reason,
+					reason: p.reason
+				});
+			}
+			const clashing = new Set(pairs.slice(0, MOST_CLASHES).map((x) => x.ownIndex));
+			const labels: { sectionId: string; label: (typeof LABELS)[number] }[] = [];
+			const suggestions: SuggestionToWrite[] = [];
+			const suggester = suggesterFor(deps, used);
+			const around = p.input.document.sections;
+			const asking: { sectionId: string; words: string }[] = [];
+			for (const [i, step] of p.own.entries()) {
+				const sectionId = p.ownSections[i];
+				const label = checked.labels[changeId(i)];
+				if (!sectionId || !LABELS.some((l) => l === label)) continue;
+				// "Contradiction" only where a clash is shown for the step, or a same-step clash covers it.
+				if (label === 'contradiction' && !clashing.has(i) && !held.has(i)) continue;
+				labels.push({ sectionId, label: label as (typeof LABELS)[number] });
+				const words = step.after;
+				if (
+					label === 'wording' &&
+					words &&
+					(step.type === 'edit' || step.type === 'add') &&
+					asking.length < MOST_WORDING
+				)
+					asking.push({ sectionId, words });
+			}
+			// The wording calls cost money and time: a few at most, all at once, with more time asked for first.
+			if (asking.length > 0) await renew();
+			const better = await Promise.all(
+				asking.map(async ({ words }) => {
+					try {
+						return await suggester.wording(words, { title: p.title, steps: around });
+					} catch {
+						// Wording is advice, and the check still stands without it.
+						return null;
+					}
+				})
+			);
+			asking.forEach(({ sectionId, words }, k) => {
+				const text = better[k];
+				if (
+					typeof text === 'string' &&
+					text.trim() !== '' &&
+					text !== words &&
+					fitsStep(words, text)
+				)
+					suggestions.push({
+						kind: 'wording',
+						submissionId: p.submission?.id ?? null,
+						sectionId,
+						seen: words,
+						baseVersion: p.version,
+						was: words,
+						text
+					});
+			});
+			const spent = suggester.usage();
+			const ctx: Ctx = {
+				documentId: entry.documentId,
+				organizationId: entry.organizationId,
+				now,
+				checker,
+				practice: used.kind === 'practice'
+			};
+			const outcome: Outcome = {
+				checker,
+				model: String(res.model ?? used.kind).slice(0, 200),
+				tokensIn: clampInt(entry.tokensIn + clampInt(res.tokensIn) + clampInt(spent.tokensIn)),
+				tokensOut: clampInt(entry.tokensOut + clampInt(res.tokensOut) + clampInt(spent.tokensOut)),
+				ms: clampInt(entry.ms + Math.max(res.ms, performance.now() - began)),
+				misquoted: clampInt(res.misquoted) + checked.misquoted,
+				now
+			};
+			try {
+				await renew();
+				await writeCheck(db, t, {
+					submission: p.submission,
+					own: p.own,
+					ctx,
+					outcome,
+					labels,
+					clashes: toWrite,
+					suggestions,
+					asked: (c) => whoIsAsked(c, p.submission?.id ?? null)
+				});
+			} catch (error) {
+				if (error instanceof Gone) {
+					await finishQuietly(db, t, now, outcome);
+					return 'skipped';
+				}
+				if (error instanceof Lost) return 'skipped';
+				if (error instanceof Requeue) {
+					await putBack(db, t, now, outcome);
+					return 'skipped';
+				}
+				throw error;
+			}
+			return 'done';
+		};
+	}
+
+	// The version and the steps are read together: a pass is made of one version and nothing else.
+	const read = await db.transaction(async (tx) => {
+		// Under the document's lock, so the version and the steps are of one commit.
+		await lockDocument(tx, entry.documentId);
+		const [found] = await tx
+			.select({ title: document.title, version: document.version })
+			.from(document)
+			.where(eq(document.id, entry.documentId));
+		const steps = (await sectionsOf(tx, entry.documentId)).map(({ id, text }) => ({ id, text }));
+		return { doc: found, sections: steps };
+	});
+	const { doc, sections } = read;
+	if (!doc) return quiet;
+	// A pass was queued for one version of the document: made on another, it would be advice on words that
+	// are no longer there.
+	if (entry.kind === 'pass' && entry.revision !== null && doc.version !== entry.revision)
+		return quiet;
+	await renew();
+	const suggester = suggesterFor(deps, used);
+	const ctx: Ctx = {
+		documentId: entry.documentId,
+		organizationId: entry.organizationId,
+		now,
+		checker,
+		practice: used.kind === 'practice'
+	};
+	const began = performance.now();
+	const outcomeOf = (): Outcome => {
+		const spent = suggester.usage();
+		return {
+			checker,
+			model: used.kind === 'claude' ? used.model : suggester.name,
+			tokensIn: clampInt(spent.tokensIn),
+			tokensOut: clampInt(spent.tokensOut),
+			ms: clampInt(performance.now() - began),
+			misquoted: null,
+			now
+		};
+	};
+	if (entry.kind === 'pass') {
+		if (sections.length === 0) return quiet;
+		const called = settle(() => suggester.pass(sections, { title: doc.title, steps: sections }));
+		return async () => {
+			const answered = await called;
+			if (!answered.ok) throw answered.e;
+			await renew();
+			const was = new Map(sections.map((s) => [s.id, s.text]));
+			const seen = new Set<string>();
+			const rows: SuggestionToWrite[] = [];
+			for (const s of answered.v) {
+				const before = was.get(s.id);
+				if (before === undefined || seen.has(s.id) || typeof s.text !== 'string') continue;
+				seen.add(s.id);
+				if (s.text === before || s.text.trim() === '' || !fitsStep(before, s.text)) continue;
+				rows.push({
+					kind: 'pass',
+					submissionId: null,
+					sectionId: s.id,
+					seen: before,
+					baseVersion: doc.version,
+					was: before,
+					text: s.text
+				});
+			}
+			return finishJob(db, t, ctx, outcomeOf(), rows, quiet);
+		};
+	}
+
+	// A combine is for one step: the versions of it that clash.
+	if (!entry.sectionId) throw new BadInput();
+	const versions = await versionsFor(db, entry);
+	if (versions.length < 2) return quiet;
+	const called = settle(() => suggester.combine(versions, { title: doc.title, steps: sections }));
+	return async () => {
+		const answered = await called;
+		if (!answered.ok) throw answered.e;
+		await renew();
+		const text = answered.v;
+		if (typeof text !== 'string' || text.trim() === '') throw new Error('empty');
+		return finishJob(
+			db,
+			t,
+			ctx,
+			outcomeOf(),
+			[
+				{
+					kind: 'combined',
+					submissionId: entry.submissionId,
+					sectionId: entry.sectionId,
+					foundClashId: entry.foundClashId,
+					// The versions as they stood, so taking it later can tell whether they still do.
+					seen: JSON.stringify(versions),
+					baseVersion: doc.version,
+					was: null,
+					text
+				}
+			],
+			quiet
+		);
+	};
+}
+
+/** The words of each version of the step a combine is for. */
+async function versionsFor(db: Db, entry: CheckEntry): Promise<string[]> {
+	if (entry.foundClashId) {
+		const [clash] = await db
+			.select({
+				text: foundClash.text,
+				otherText: foundClash.otherText,
+				documentId: foundClash.documentId
+			})
+			.from(foundClash)
+			.where(eq(foundClash.id, entry.foundClashId));
+		if (!clash || clash.documentId !== entry.documentId) return [];
+		return [...new Set([clash.text, clash.otherText])].filter((v) => v.trim() !== '');
+	}
+	if (!entry.sectionId) return [];
+	const rows = await db
+		.select({ after: submissionStep.after })
+		.from(submissionStep)
+		.innerJoin(submission, eq(submission.id, submissionStep.submissionId))
+		.where(
+			and(
+				eq(submission.documentId, entry.documentId),
+				eq(submission.status, 'waiting'),
+				eq(submissionStep.sectionId, entry.sectionId),
+				eq(submissionStep.kind, 'edited')
+			)
+		)
+		.orderBy(asc(submission.submittedAt), asc(submission.id));
+	return [...new Set(rows.map((r) => r.after ?? ''))].filter((v) => v.trim() !== '');
+}
+
+async function finishJob(
+	db: Db,
+	l: Lease,
+	ctx: Ctx,
+	outcome: Outcome,
+	suggestions: SuggestionToWrite[],
+	quiet: Finish
+): Promise<Done> {
+	try {
+		await writeSuggestions(db, l, { ctx, outcome, suggestions });
+	} catch (error) {
+		if (error instanceof Lost) return 'skipped';
+		if (error instanceof Gone) return quiet();
+		throw error;
+	}
+	return 'done';
+}
+
+/**
+ * One turn of the worker: takes what is due and does it. With the checker off, nothing is taken at all.
+ * Never throws for one entry's failure: each is dealt with on its own.
+ */
+export async function drain(db: Db, now: Date, deps: Deps): Promise<DrainResult> {
+	if (deps.setting === 'off') return none();
+	const { taken, paced } = await take(db, now, deps);
+	const result = { ...none(), taken: taken.length, paced };
+	const jobs: { t: Taken; finish: Finish }[] = [];
+	// Reading goes one entry after another; the calls to the checker, once started, overlap.
+	for (const t of taken) {
+		try {
+			jobs.push({ t, finish: await start(db, t, deps, now) });
+		} catch (error) {
+			jobs.push({
+				t,
+				finish: () => {
+					throw error;
+				}
+			});
+		}
+	}
+	for (const { t, finish } of jobs) {
+		try {
+			if ((await finish()) === 'done') result.done += 1;
+		} catch (error) {
+			// Another worker has the entry now: it is theirs, and nothing of ours is written.
+			if (error instanceof Lost) continue;
+			try {
+				result[await fail(db, t, error, now)] += 1;
+			} catch {
+				// The database is away: the entry stays taken, and is tried again once its time is up.
+			}
+		}
+	}
+	return result;
+}
+
+export type DrainOptions = {
+	/** The longest to keep going; a Netlify background function has 15 minutes. */
+	budgetMs?: number;
+	sleep?: (ms: number) => Promise<void>;
+};
+
+/** Drains until nothing is due, waiting out the pace while there is time. */
+export async function drainAll(
+	db: Db,
+	deps: Deps,
+	clock: () => Date,
+	{
+		budgetMs = 10 * MINUTE,
+		sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+	}: DrainOptions = {}
+): Promise<DrainResult> {
+	const began = clock().getTime();
+	const total = none();
+	for (;;) {
+		const r = await drain(db, clock(), deps);
+		for (const k of Object.keys(total) as (keyof DrainResult)[]) total[k] += r[k];
+		if (clock().getTime() - began >= budgetMs) break;
+		if (r.taken > 0) continue;
+		if (r.paced === 0) break;
+		await sleep(5_000);
+	}
+	return total;
+}

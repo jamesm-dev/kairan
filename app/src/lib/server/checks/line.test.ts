@@ -239,7 +239,7 @@ describe('enqueueCheck', () => {
 				async (tx) => {
 					await enqueueCheck(tx, {
 						...base(),
-						submissionId: null as unknown as string,
+						submissionId: null,
 						revision: 1,
 						changes: []
 					});
@@ -263,7 +263,7 @@ describe('enqueueCheck', () => {
 			(tx) =>
 				enqueueCheck(tx, {
 					...base(),
-					submissionId: null as unknown as string,
+					submissionId: null,
 					revision: 2,
 					changes
 				})
@@ -280,7 +280,7 @@ describe('enqueueJob', () => {
 	it('writes a combine for a step and, optionally, a found clash and the team paying', async () => {
 		const checkId = await enqueueCheck(opened.db, {
 			...base(),
-			submissionId: null as unknown as string,
+			submissionId: null,
 			revision: 1,
 			changes: []
 		});
