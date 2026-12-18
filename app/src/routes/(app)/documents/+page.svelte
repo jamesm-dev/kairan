@@ -154,6 +154,14 @@
 		</form>
 	{/if}
 
+	{#if data.canArchive}
+		<p class="text-sm">
+			<a class="text-mute underline hover:text-ink" href={resolve('/(app)/documents/archived')}>
+				Archived
+			</a>
+		</p>
+	{/if}
+
 	{#if data.documents.length > 0 && shown.length === 0}
 		<p class="py-6 text-center text-mute" role="status">
 			No document is called “{query.trim()}”.

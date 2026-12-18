@@ -115,6 +115,8 @@ export type DocumentPending = {
 	clashesForYou: number;
 	/** The reader may write here, so also a version that combines others. */
 	writes: boolean;
+	/** The document is archived: its changes cannot be opened as drafts again. */
+	archived: boolean;
 };
 
 export const PENDING_SHOWN = 20;
@@ -278,6 +280,7 @@ export async function documentPending(
 	const [doc] = await db
 		.select({
 			title: document.title,
+			archivedAt: document.archivedAt,
 			organizationId: document.organizationId,
 			ownerId: organization.ownerAccountId
 		})
@@ -324,7 +327,8 @@ export async function documentPending(
 			clashes: [],
 			clashCount: 0,
 			clashesForYou: 0,
-			writes
+			writes,
+			archived: doc.archivedAt !== null
 		};
 
 	const answers = await answersOf(
@@ -415,6 +419,7 @@ export async function documentPending(
 		clashCount: clashes.length,
 		clashesForYou: clashes.filter((c) => waitsFor(c, viewerId, manages)).length,
 		writes,
+		archived: doc.archivedAt !== null,
 		waiting: shown.map((s): PendingChange => {
 			const read = steps.get(s.id)!;
 			const yours = mine.get(s.id);
@@ -489,6 +494,7 @@ export async function waitingFor(db: Db, accountId: string, now: Date): Promise<
 			and(
 				eq(submissionAnswer.accountId, accountId),
 				isNull(submissionAnswer.answer),
+				isNull(document.archivedAt),
 				eq(submission.status, 'waiting'),
 				gt(submission.deadline, now)
 			)
@@ -503,7 +509,8 @@ export async function waitingFor(db: Db, accountId: string, now: Date): Promise<
 			and(
 				eq(submission.accountId, accountId),
 				eq(submission.status, 'back'),
-				isNull(submission.handledAt)
+				isNull(submission.handledAt),
+				isNull(document.archivedAt)
 			)
 		)
 		.groupBy(document.id, document.title)
@@ -536,6 +543,7 @@ async function clashesFor(
 		.where(
 			and(
 				eq(submission.status, 'waiting'),
+				isNull(document.archivedAt),
 				// Only where two people change the same step, so nothing else is looked at further.
 				sql`exists (select 1 from ${submissionStep} a join ${submission} o on o.document_id = ${submission.documentId} and o.status = 'waiting' and o.account_id <> ${submission.accountId} join ${submissionStep} b on b.submission_id = o.id and b.section_id = a.section_id and b.kind in ('edited', 'removed') where a.submission_id = ${submission.id} and a.kind in ('edited', 'removed'))`,
 				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId})`

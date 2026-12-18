@@ -37,6 +37,10 @@
 		};
 	};
 
+	// The offer is announced through its status line and never takes the focus: a save from the text box
+	// (Ctrl+S) must not turn the next Space or Enter into a Yes. Its buttons are in the page's own form,
+	// so it works without script too: Yes goes to the review, No saves again and says no more.
+
 	function onkeydown(event: KeyboardEvent) {
 		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
 			event.preventDefault();
@@ -102,6 +106,31 @@
 				? 'It still waits as it was. Once you send this, everyone is asked again.'
 				: 'It still waits as it was, until you send this.'}
 		</p>
+	{/if}
+	{#if form?.offer}
+		<section aria-label="Ready to submit" class="{savedBox} space-y-3">
+			<p role="status" class="font-medium">Submit this and raise it for approval?</p>
+			<p class="flex flex-wrap gap-2">
+				<button
+					type="submit"
+					form="editor"
+					formaction="?/review"
+					disabled={pending}
+					class={solidSm}
+				>
+					Yes, review and submit
+				</button>
+				<button
+					type="submit"
+					form="editor"
+					formaction="?/decline"
+					disabled={pending}
+					class={ghostSm}
+				>
+					No, keep editing
+				</button>
+			</p>
+		</section>
 	{/if}
 	{#if form?.problem}
 		<p role="alert" class={problemBox}>{form.problem}</p>

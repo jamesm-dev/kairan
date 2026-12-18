@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import { ACTIVITY_COOKIE, activityState } from '#lib/activity.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { openDocument } from '#lib/server/access/index.ts';
+import { archiveDocument, restoreDocument } from '#lib/server/documents/archive.ts';
 import { diffBudget } from '#lib/documents/diff.ts';
 import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
@@ -65,6 +66,38 @@ export const actions = {
 				movedOn: result.version !== undefined
 			});
 		redirect(303, resolve('/(app)/documents/[id]', { id: event.params.id }));
+	},
+
+	/** Someone holding doc:delete takes the document out of every list (TSK-20EB87). */
+	archive: async (event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		return answer(
+			'archive',
+			await archiveDocument(
+				await getDb(),
+				actor,
+				event.params.id,
+				{ reason: text(data, 'reason') },
+				new Date()
+			)
+		);
+	},
+
+	/** ... and brings it back. */
+	restore: async (event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		return answer(
+			'restore',
+			await restoreDocument(
+				await getDb(),
+				actor,
+				event.params.id,
+				{ reason: text(data, 'reason') },
+				new Date()
+			)
+		);
 	},
 
 	place: async (event) => {

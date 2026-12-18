@@ -169,18 +169,30 @@ function idList(value: unknown): string[] | null {
 	return [...new Set(value)];
 }
 
-/** The actor's team, and the document when it is in that team and they hold doc:edit on it. */
+/** The actor's team, and the document when it is in that team, in use, and they hold doc:edit on it. */
 async function editable(db: Db, actorId: string, documentId: unknown) {
 	const member = await memberOf(db, actorId);
 	if (!member || !isId(documentId)) return null;
 	const [doc] = await db
-		.select({ id: document.id, title: document.title, version: document.version })
+		.select({
+			id: document.id,
+			title: document.title,
+			version: document.version,
+			archivedAt: document.archivedAt
+		})
 		.from(document)
 		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
-	if (!doc) return null;
+	// An archived document is read-only: no draft, no submission, until it is brought back.
+	if (!doc || doc.archivedAt) return null;
 	if (!(await permissionsOn(db, actorId, doc.id)).has('doc:edit')) return null;
 	return { member, doc };
 }
+
+/** Whether the document is archived now. Asked under its row lock, so an archive cannot slip in after. */
+const archivedNow = async (db: Db, documentId: string) =>
+	(
+		await db.select({ at: document.archivedAt }).from(document).where(eq(document.id, documentId))
+	)[0]?.at != null;
 
 const draftOf = async (db: Db, documentId: string, accountId: string) =>
 	(
@@ -618,9 +630,11 @@ export async function saveDraft(
 		input.baseVersion > doc.version
 	)
 		return problem('Open the document again, then save.');
-	await db.transaction(async (tx) => {
+	const saved = await db.transaction(async (tx) => {
 		// Under the lock, so two saves (or a save and a submit) take turns.
 		const [now1] = await lockDocument(tx, doc.id);
+		// Archived since it was looked at: nothing is written.
+		if (await archivedNow(tx, doc.id)) return false;
 		const mine = await draftOf(tx, doc.id, actorId);
 		const baseVersion =
 			mine && !input.rebase
@@ -641,7 +655,9 @@ export async function saveDraft(
 				target: [draft.documentId, draft.accountId],
 				set: { baseVersion, text: checked.text, savedAt: now }
 			});
+		return true;
 	});
+	if (!saved) return problem(NOT_FOUND);
 	return { ok: true };
 }
 
@@ -739,6 +755,8 @@ export async function submitDraft(
 	// Take the lock, then read again what was read before: another change may have got in first.
 	const unmoved = async (tx: Db) => {
 		const [now1] = await lockDocument(tx, doc.id);
+		// Archived since it was looked at: nothing is written.
+		if (await archivedNow(tx, doc.id)) throw new Stop(problem(NOT_FOUND));
 		const again = await draftOf(tx, doc.id, actorId);
 		if (!now1 || now1.version !== doc.version || !again || again.baseVersion !== mine.baseVersion)
 			throw new Stop(problem(STALE));

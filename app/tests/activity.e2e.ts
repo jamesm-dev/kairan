@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { noSideways } from './agreeing.ts';
 
 const PASSWORD = 'demo-password';
 const OWNER = 'demo@kairan.test';
@@ -20,6 +21,9 @@ async function signInAs(page: Page, email: string, info = test.info()) {
 
 /** From xl (80rem) up the panel sits beside the text; below it is a drawer. */
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1280;
+
+/** Below md (48rem) the panel is a sheet from the bottom. */
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
 /** The round button that brings the panel. It also says how many changes wait for an answer. */
 const round = (page: Page) =>
@@ -107,13 +111,58 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await expect(changes.nth(4)).toContainText('You changed 1 step and removed 1 step');
 	});
 
-	test('on a phone it is a drawer over the page, closed until asked for', async ({ page }) => {
-		test.skip(wide(page), 'A wide screen shows it beside the text instead.');
+	test('on a phone it is a sheet from the bottom, and nothing runs off the page', async ({
+		page
+	}) => {
+		test.skip(!isPhone(page), 'Wider screens show it as a drawer or beside the text.');
 		await signInAs(page, OWNER);
 		await page.goto(CHECKLIST);
 		const panel = await openPanel(page);
+		const screen = page.viewportSize()!;
+		// It slides up; wait for it to rest.
+		await expect
+			.poll(async () =>
+				Math.abs(
+					(await panel.boundingBox())!.y + (await panel.boundingBox())!.height - screen.height
+				)
+			)
+			.toBeLessThanOrEqual(1);
+		const at = (await panel.boundingBox())!;
+		// A sheet: the full width, resting on the bottom edge, with page left above it.
+		expect(at.x).toBeLessThanOrEqual(1);
+		expect(at.width).toBeGreaterThanOrEqual(screen.width - 1);
+		expect(Math.abs(at.y + at.height - screen.height)).toBeLessThanOrEqual(1);
+		expect(at.y).toBeGreaterThan(0);
+		await expect.poll(() => noSideways(page)).toBeLessThanOrEqual(0);
+
+		// Escape closes it, and so does a tap outside it.
+		await page.keyboard.press('Escape');
+		await expect(panel).toBeHidden();
+		await round(page).click();
+		await expect(panel).toBeVisible();
+		await page.mouse.click(screen.width / 2, 8);
+		await expect(panel).toBeHidden();
+		await round(page).click();
 		await panel.getByRole('button', { name: 'Close' }).click();
 		await expect(panel).toBeHidden();
+	});
+
+	test.describe('without script', () => {
+		test.use({ javaScriptEnabled: false });
+
+		test('the sheet opens and closes on Escape or a tap outside', async ({ page }) => {
+			test.skip(!isPhone(page), 'Only a phone shows it as a sheet.');
+			await signInAs(page, OWNER);
+			await page.goto(CHECKLIST);
+			const panel = page.getByRole('complementary', { name: 'Activity' });
+			await round(page).click();
+			await expect(panel).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(panel).toBeHidden();
+			await round(page).click();
+			await page.mouse.click(page.viewportSize()!.width / 2, 8);
+			await expect(panel).toBeHidden();
+		});
 	});
 
 	test('on a wide screen it sits beside the text, and folding it away is remembered', async ({

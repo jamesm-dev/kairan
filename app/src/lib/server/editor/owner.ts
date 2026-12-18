@@ -49,15 +49,21 @@ export type OwnerEditor = {
 	links: LinkTarget[];
 };
 
-/** The actor's membership and the document, when they own the team the document belongs to. */
+/** The actor's membership and the document, when they own the team it belongs to and it is in use. */
 async function owned(db: Db, actorId: string, documentId: unknown) {
 	const member = await memberOf(db, actorId);
 	if (!member?.isOwner || !isId(documentId)) return null;
 	const [doc] = await db
-		.select({ id: document.id, title: document.title, version: document.version })
+		.select({
+			id: document.id,
+			title: document.title,
+			version: document.version,
+			archivedAt: document.archivedAt
+		})
 		.from(document)
 		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
-	return doc ? { member, doc } : null;
+	// An archived document is read-only, for its owner too, until it is brought back.
+	return doc && !doc.archivedAt ? { member, doc } : null;
 }
 
 /** What the document's page needs to be edited in place. Null for everyone but its team's owner. */

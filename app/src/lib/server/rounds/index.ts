@@ -811,6 +811,7 @@ export async function takeBack(
  * back, to start again from it. On a text that has moved on, the draft is the change made on it when its
  * steps still fit; when they do not, it is the text as it was submitted, and the editor says that the
  * document changed since. Writes no event: like every draft, it is the author's own workspace.
+ * Refused, with nothing changed, while the document is archived.
  */
 export async function openAsDraft(
 	db: Db,
@@ -825,6 +826,12 @@ export async function openAsDraft(
 	return stopped(
 		db.transaction(async (tx) => {
 			const [doc] = await lockDocument(tx, documentId);
+			// An archived document cannot be edited: the change stays as it is, to open once it is back.
+			const [row] = await tx
+				.select({ archivedAt: document.archivedAt })
+				.from(document)
+				.where(eq(document.id, documentId));
+			if (row?.archivedAt) throw new Stop(problem(NOT_FOUND));
 			const change = await changeOn(tx, documentId, submissionId);
 			if (!doc || !change || change.accountId !== actorId) throw new Stop(problem(NOT_FOUND));
 			const waits = change.status === 'waiting';

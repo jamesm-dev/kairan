@@ -41,7 +41,9 @@ import type { Db } from '#lib/server/db/types.ts';
 import { DEMO_DOCUMENT_ID } from '#lib/server/documents/demo.ts';
 import {
 	readDocument,
+	listArchivedIn,
 	listDocumentsIn,
+	type ArchivedListing,
 	type DocumentListing,
 	type DocumentView
 } from '#lib/server/documents/read.ts';
@@ -59,9 +61,14 @@ const isId = (value: unknown): value is string =>
  * and only an ACTIVE membership in the document's team counts. `accountId` / `documentId` narrow it.
  * A document with any placement row is not "open to the team", whoever the row names.
  */
-function grantRows(db: Db, only: { accountId?: string; documentId?: string }): Promise<Grant[]> {
+function grantRows(
+	db: Db,
+	only: { accountId?: string; documentId?: string; inUse?: boolean }
+): Promise<Grant[]> {
+	// Lists leave archived documents out; permissionsOn and can never do, so one can still be brought back.
 	const narrow = and(
 		isNotNull(document.organizationId),
+		only.inUse ? isNull(document.archivedAt) : undefined,
 		only.documentId ? eq(document.id, only.documentId) : undefined,
 		only.accountId ? eq(membership.accountId, only.accountId) : undefined
 	);
@@ -236,12 +243,13 @@ export async function documentIdsWith(
 }
 
 /**
- * Every document the person holds doc:read on, oldest first (created_at, id), in ONE query by the same
- * rules. For every id: included ⟺ permissionsOn(...).has('doc:read'). A test holds the two together.
+ * Every document in use the person holds doc:read on, oldest first (created_at, id), in ONE query by the
+ * same rules. For every id: included ⟺ permissionsOn(...).has('doc:read') and the document is not
+ * archived. A test holds the two together.
  */
 export async function readableDocumentIds(db: Db, accountId: string): Promise<string[]> {
 	if (!isId(accountId)) return [];
-	const rows = await grantRows(db, { accountId });
+	const rows = await grantRows(db, { accountId, inUse: true });
 	return [...combine(rows).values()]
 		.filter((c) => c.permissions.has('doc:read'))
 		.sort(
@@ -531,7 +539,12 @@ export async function openDocument(
 	return {
 		document: { ...view, html },
 		hasDraft,
-		permissions: inOrder(permissions),
+		// An archived document is read-only: nothing that changes its text is offered. doc:delete stays, to restore it.
+		permissions: inOrder(
+			view.archivedAt
+				? new Set([...permissions].filter((p) => p !== 'doc:edit' && p !== 'doc:approve'))
+				: permissions
+		),
 		reach: await reachOf(db, accountId, documentId, row.organizationId)
 	};
 }
@@ -540,6 +553,23 @@ export async function openDocument(
 export async function listDocumentsFor(db: Db, accountId: string): Promise<DocumentListing[]> {
 	const ids = await readableDocumentIds(db, accountId);
 	return listDocumentsIn(db, ids);
+}
+
+/** Whether the person holds doc:delete on any document they can read: whether they have an Archived list. */
+export async function mayArchiveAny(db: Db, accountId: string): Promise<boolean> {
+	return (await documentIdsWith(db, accountId, 'doc:delete')).size > 0;
+}
+
+/**
+ * The archived documents the person may bring back: those they hold doc:read and doc:delete on, oldest
+ * first. Null exactly when `mayArchiveAny` is false: they have no such list.
+ */
+export async function listArchivedFor(
+	db: Db,
+	accountId: string
+): Promise<ArchivedListing[] | null> {
+	const ids = await documentIdsWith(db, accountId, 'doc:delete');
+	return ids.size === 0 ? null : listArchivedIn(db, [...ids]);
 }
 
 /** /example only, no account: DEMO_DOCUMENT_ID, and only while it belongs to no team; otherwise null. */

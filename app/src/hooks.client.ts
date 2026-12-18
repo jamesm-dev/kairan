@@ -1,4 +1,16 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
+import { keepPreference } from '#lib/preference.ts';
+import { TIME_ZONE_COOKIE } from '#lib/time-zone.ts';
+
+// The reader's time zone, for the server to write times in from the next visit on (no inline script).
+try {
+	keepPreference(
+		TIME_ZONE_COOKIE,
+		encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+	);
+} catch {
+	// Without a zone, times stay in UTC.
+}
 
 /**
  * A link or a button pressed while a page's scripts are still loading starts an ordinary visit. Safari

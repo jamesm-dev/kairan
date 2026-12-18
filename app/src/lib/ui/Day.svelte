@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { formatDay, zoneOf } from '#lib/time-zone.ts';
 
 	let { at }: { at: Date } = $props();
 
-	// The server does not know the reader's time zone, so it writes the date in UTC. The browser then
-	// corrects it, which can move it by a day.
-	let timeZone = $state<string | undefined>('UTC');
-	onMount(() => (timeZone = undefined));
-	const day = $derived(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone }));
+	// The zone comes from a cookie the browser saved, so the server and the browser write the same day.
+	const zone = $derived(zoneOf(page.data.timeZone));
 </script>
 
-<time datetime={at.toISOString()}>{day.format(at)}</time>
+<time datetime={at.toISOString()}>{formatDay(at, zone)}</time>

@@ -3,6 +3,7 @@
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
 	import Activity from './Activity.svelte';
+	import Archive from './Archive.svelte';
 	import OwnerEdit from './OwnerEdit.svelte';
 	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
@@ -16,6 +17,9 @@
 	// too, writes a private draft. Only the owner gets the forms in `reach.manage`.
 	const isOwner = $derived(data.page.reach.manage !== null);
 	const drafts = $derived(data.page.permissions.includes('doc:edit'));
+	// An archived document is read-only: no pencil, whoever owns it.
+	const archivedAt = $derived(doc.archivedAt);
+	const canDelete = $derived(data.page.permissions.includes('doc:delete'));
 	const refused = $derived(
 		form?.where === 'edit' && form.version !== undefined
 			? {
@@ -42,6 +46,8 @@
 	<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
 </DocumentBar>
 
+<Archive {archivedAt} {canDelete} {form} />
+
 {#if data.editor}
 	<!-- What is typed belongs to one document: another one starts afresh. -->
 	{#key doc.id}
@@ -55,7 +61,7 @@
 {:else}
 	<DocumentBody
 		{doc}
-		edit={isOwner ? `${here}?edit` : drafts ? ownDraft : undefined}
+		edit={archivedAt ? undefined : isOwner ? `${here}?edit` : drafts ? ownDraft : undefined}
 		draft={drafts && data.page.hasDraft ? ownDraft : undefined}
 	/>
 {/if}

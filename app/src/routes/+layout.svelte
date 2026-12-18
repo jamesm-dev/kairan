@@ -2,9 +2,11 @@
 	import '@fontsource-variable/inter';
 	import '@fontsource-variable/space-grotesk';
 	import '../app.css';
-	import { onNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { invalidate, onNavigate } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { zoneOf } from '#lib/time-zone.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import type { LayoutProps } from './$types';
@@ -13,6 +15,13 @@
 
 	// A signed-in person on the app's own pages has the shell (sidebar, its own <main>), not this header.
 	const inShell = $derived(!!data.account && !!page.route.id?.startsWith('/(app)'));
+
+	// hooks.client.ts has saved the browser's zone by now. If the server wrote this page for another one (a
+	// first visit, or a journey), load again once, so every time shows the reader's own zone without a reload.
+	onMount(() => {
+		const mine = zoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone);
+		if (mine !== data.timeZone) void invalidate('app:zone');
+	});
 
 	// Pages fade and slide into each other where the browser can do it, unless the person asked for
 	// less motion or only the query or the hash changed.

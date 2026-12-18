@@ -1,16 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { formatMoment, zoneOf } from '#lib/time-zone.ts';
 
-	/** A day and a time, in the reader's own time zone. */
+	/** A day and a time, in the reader's own time zone, which is named (UTC when it is not known). */
 	let { at }: { at: Date } = $props();
 
-	// The server does not know the reader's time zone, so it writes the time in UTC. The browser then
-	// corrects it.
-	let timeZone = $state<string | undefined>('UTC');
-	onMount(() => (timeZone = undefined));
-	const when = $derived(
-		new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone })
-	);
+	// The zone comes from a cookie the browser saved, so the server and the browser write the same time.
+	const zone = $derived(zoneOf(page.data.timeZone));
 </script>
 
-<time datetime={at.toISOString()}>{when.format(at)}</time>
+<time datetime={at.toISOString()}>{formatMoment(at, zone)}</time>

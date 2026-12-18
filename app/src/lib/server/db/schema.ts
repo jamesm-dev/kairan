@@ -32,7 +32,9 @@ export const document = kairan.table(
 		// Where changes need agreeing to (ADR-0018): at most one round goes out in this many hours (0: each
 		// change goes out at once), and people have this many to answer (ADR-0019).
 		roundEveryHours: integer('round_every_hours').notNull().default(24),
-		answerHours: integer('answer_hours').notNull().default(48)
+		answerHours: integer('answer_hours').notNull().default(48),
+		// When someone with doc:delete archived it; null while it is in use. The record keeps everything.
+		archivedAt: instant('archived_at')
 	},
 	(t) => [
 		index('document_organization').on(t.organizationId),

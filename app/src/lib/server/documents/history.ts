@@ -201,6 +201,8 @@ function groups(rows: Row[]): Row[][] {
 function titleOf(rows: Row[]): string {
 	const count = (type: string) => rows.filter((r) => r.type === type && !r.quiet).length;
 	if (count('document.created') > 0) return 'Created it';
+	if (count('document.archived') > 0) return 'Archived it';
+	if (count('document.restored') > 0) return 'Brought it back';
 	if (count(CHANGE_BACK) > 0) return 'Asked for a change that was sent back';
 	if (count(CLASH_SETTLED) > 0) return 'Settled a clash over a step';
 	if (count(CLASH_ACCEPTED) > 0) return 'Accepted another version of a step';
