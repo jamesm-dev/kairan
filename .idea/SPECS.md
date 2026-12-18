@@ -276,9 +276,10 @@ goes with a replay test (migration 0013), the "Why?" of each line, Obsidian vaul
 action proven permission by permission. A browser test plays three people to an official SOP.
 
 - **Ran green:** lint, types, 817 unit tests, the build and the Netlify check. In the full browser
-  run 356 tests passed and 2 failed, a slow server start and a button covered for a moment; both
-  passed when run again alone, and the slow start now has more time. The clash checker's Phase 2
-  tests, unfinished beside this code, are not counted.
+  run 356 tests passed and 2 failed, each only beside the others: a long role name covered the
+  Remove button on a phone's Team page, fixed in 255ac00, and a test's own server took 43 s to
+  start where its setup allowed 30, now given longer. The clash checker's Phase 2 tests, unfinished
+  beside this code, are not counted.
 - **Performance budget:** measured with 100 steps, 20 members and 5,000 events; see the table. The
   2026-12-15 figures had measured the redirect to sign in, and the check now builds a real 100-step
   document. Scripts are at 79.6 KB of 80: the next addition to the document page must pay for itself.

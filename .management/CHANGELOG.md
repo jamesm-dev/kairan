@@ -23,6 +23,7 @@ Phase 1 is finished on its branch, in a pull request into develop, not yet merge
 - A draft that looks finished offers once to be submitted; the editor works with a keyboard alone and on a phone; imports refuse bad files in plain words — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
 - The Team page lists the personal invites sent and withdraws them — [Departments And Document Sharing](../.idea/epics/Departments%20And%20Document%20Sharing.md)
 - On a phone the activity panel opens as a sheet from the bottom — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
+- On a phone, a long role name no longer pushes a member's Remove button off the Team page — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md)
 - A browser test plays three people from sign-up to an official SOP: one agrees, one objects, one never answers
 - The document page loads less: 79.6 KB of scripts and 76.4 ms on the server at p95 with 100 steps, 20 members and 5,000 entries
 - Migration 0013 adds where each step goes to the record. It is not on Supabase yet: that needs the owner's yes before any release
