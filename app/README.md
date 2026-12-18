@@ -45,12 +45,14 @@ working on the instructions, 24 in `holdout.json` for judging them. **Do not rea
 you change the instructions**, or its score stops meaning anything.
 
 ```sh
-pnpm eval:mediator --model claude-opus-5-5 --limit 3      # a cheap first try
-pnpm eval:mediator --model claude-opus-5-5 --runs 3       # the dev set, three times
-pnpm eval:mediator --model claude-opus-5-5 --set holdout --runs 3
+pnpm eval:mediator                                         # the free practice checker, no network
+pnpm eval:mediator --task wording                          # do its suggested wordings keep the meaning?
+pnpm eval:mediator --mediator claude --limit 3             # a cheap first try with Claude
+pnpm eval:mediator --mediator claude --runs 3              # the dev set, three times
+pnpm eval:mediator --mediator claude --set holdout --runs 3
 ```
 
-This calls the Claude API and costs money. Sign in with `ant auth login`, or put
+Only `--mediator claude` calls the Claude API, and it costs money; `--model` and `--effort` work only with it. Sign in with `ant auth login`, or put
 `ANTHROPIC_API_KEY=` and your key in a file named `.env` here, which git ignores.
 Scores are saved in `evals/mediator/results/`.
 

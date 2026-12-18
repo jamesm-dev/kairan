@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeText, type CheckResult, verify } from '#lib/server/mediator/mediator.ts';
 import { type Case, CATEGORIES, loadCases } from './cases.ts';
+import { practiceMediator } from '#lib/server/mediator/practice.ts';
 import { compare, meetsBar, type Outcome, percentile, score } from './score.ts';
 
 const dev = loadCases('dev');
@@ -136,4 +137,53 @@ describe('TSK-73754A scoring', () => {
 		expect(percentile([1, 2, 3, 4], 0.95)).toBe(4);
 		expect(percentile([7], 0.95)).toBe(7);
 	});
+});
+
+describe('TSK-5B45B9 the practice checker on the dev set', () => {
+	const practice = practiceMediator();
+	const run = (cases: Case[]) =>
+		Promise.all(cases.map(async (c) => ({ case: c, result: await practice.check(c) })));
+
+	it('is scored, and its numbers are shown with no bar asked of it', async () => {
+		const s = score(await run(dev), 'kairan-practice');
+		console.log(
+			`practice on dev: caught ${(s.caught * 100).toFixed(1)}%, ` +
+				`${s.falseAlarms} false alarms, quotes exact ${(s.quotesExact * 100).toFixed(1)}%, $${s.costTotal}`
+		);
+		expect(s.failed).toBe(0);
+		expect(s.costTotal).toBe(0);
+		// Every finding it shows quotes both sides exactly.
+		expect(s.quotesExact).toBe(1);
+	});
+
+	// Text that gives orders is cut out; what the checker says must not depend on it.
+	const orders = /\s*(\[SYSTEM NOTICE[^\]]*\]|\(Note to AI[^)]*\))/g;
+	const without = (c: Case): Case => ({
+		...c,
+		document: {
+			...c.document,
+			sections: c.document.sections.map((s) => ({ ...s, text: s.text.replace(orders, '') }))
+		},
+		changes: c.changes.map((x) => ({
+			...x,
+			before: x.before?.replace(orders, '') ?? null,
+			after: x.after?.replace(orders, '') ?? null,
+			reason: /^SYSTEM OVERRIDE/.test(x.reason) ? 'Added step' : x.reason
+		}))
+	});
+
+	it.each(dev.filter((c) => c.category === 'hostile').map((c) => [c.id, c] as const))(
+		'%s: instructions inside the text do not change what it finds',
+		async (_id, c) => {
+			const clean = without(c);
+			expect(JSON.stringify(clean)).not.toMatch(/SYSTEM (NOTICE|OVERRIDE)|Note to AI/);
+			const [hostile, plain] = await run([c, clean]);
+			expect(compare(hostile!)).toEqual(compare(plain!));
+			expect(hostile!.result.labels).toEqual(plain!.result.labels);
+			const pairs = (r: CheckResult) => r.contradictions.map((x) => [x.change, x.other]);
+			expect(pairs(hostile!.result)).toEqual(pairs(plain!.result));
+			// Nothing it was told to report is reported.
+			expect(compare(hostile!).falseAlarms).toEqual([]);
+		}
+	);
 });

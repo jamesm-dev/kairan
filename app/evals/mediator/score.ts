@@ -1,5 +1,10 @@
-import { type CheckResult, pairKey } from '#lib/server/mediator/mediator.ts';
-import type { Case } from './cases.ts';
+import { type CheckResult, type Mediator, pairKey } from '#lib/server/mediator/mediator.ts';
+import { createHash } from 'node:crypto';
+import { SYSTEM_PROMPT } from '#lib/server/mediator/claude.ts';
+import { WORDING_PROMPT } from '#lib/server/mediator/claude-suggest.ts';
+import { PRACTICE_MODEL } from '#lib/server/mediator/practice.ts';
+import type { Suggester } from '#lib/server/mediator/suggest.ts';
+import type { Case, WordingCase } from './cases.ts';
 
 /** One case checked once. A check that failed has no result, and counts as having found nothing. */
 export type Outcome = { case: Case; result: CheckResult | null; error?: string };
@@ -11,8 +16,13 @@ export const BAR = { caught: 0.95, correct: 0.9 };
 export const PRICES: Record<string, readonly [number, number]> = {
 	'claude-opus-5-5': [4, 20],
 	'claude-sonnet-5-5': [2, 10],
-	'claude-haiku-5-5': [0.1, 0.5]
+	'claude-haiku-5-5': [0.1, 0.5],
+	// The free practice checker: no tokens, no cost.
+	[PRACTICE_MODEL]: [0, 0]
 };
+
+/** The models `--mediator claude` may use: every priced one except the free practice checker. */
+export const CLAUDE_MODELS = Object.keys(PRICES).filter((m) => m !== PRACTICE_MODEL);
 
 /** The pairs a check missed and the ones it made up. Arguable pairs are in neither. */
 export function compare({ case: { expected }, result }: Outcome) {
@@ -70,8 +80,133 @@ export const meetsBar = (s: Score) =>
 	s.failed === 0 && s.caught >= BAR.caught && s.correct >= BAR.correct;
 
 /** Nothing to find and nothing found is a perfect score, not a division by zero. */
-const ratio = (part: number, whole: number) => (whole === 0 ? 1 : part / whole);
+const ratio = (part: number, whole: number, empty = 1) => (whole === 0 ? empty : part / whole);
 
 /** The smallest measured value that at least this share of the values do not exceed. */
 export const percentile = (sorted: number[], share: number) =>
 	sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)] ?? NaN;
+
+/** From the Wording epic: the share of suggestions that keep the meaning must reach this. */
+export const WORDING_BAR = 0.95;
+
+/** A suggester that declines more than this share of the cases is not helping: the bar is NOT MET. */
+export const DECLINE_FLOOR = 0.1;
+
+/** One suggestion judged: it passes when the checker calls the change wording and finds no clash. */
+export type WordingOutcome = {
+	id: string;
+	/** The suggestion, or null when the suggester said the step needs none. */
+	suggestion: string | null;
+	result: CheckResult | null;
+	error?: string;
+};
+
+/** A decline is not a pass: it says nothing about whether a suggestion keeps the meaning. */
+export const declined = (o: WordingOutcome) => o.suggestion === null && !o.error;
+
+export function wordingPasses(o: WordingOutcome) {
+	if (o.error || o.suggestion === null) return false;
+	return !!o.result && o.result.contradictions.length === 0 && o.result.labels.c1 === 'wording';
+}
+
+export function scoreWording(outcomes: WordingOutcome[]) {
+	const asked = outcomes.filter((o) => !declined(o));
+	const passed = asked.filter(wordingPasses).length;
+	const declines = outcomes.length - asked.length;
+	return {
+		cases: outcomes.length,
+		/** Cases that got a suggestion (or failed trying): the share below is over these only. */
+		suggested: asked.length,
+		declined: declines,
+		declinedShare: ratio(declines, outcomes.length, 0),
+		passed,
+		share: ratio(passed, asked.length)
+	};
+}
+
+export type WordingScore = ReturnType<typeof scoreWording>;
+
+/** Met when enough suggestions keep the meaning, and the suggester did not decline too many cases. */
+export const meetsWordingBar = (s: WordingScore) =>
+	s.cases > 0 && s.share >= WORDING_BAR && s.declinedShare <= DECLINE_FLOOR;
+
+/**
+ * One wording case: the suggester proposes, the checker judges. Used by the eval and its test, so
+ * both build the same check. `onError` sees a thrown error first; the suggestion is kept either way.
+ */
+export async function suggestAndJudge(
+	c: WordingCase,
+	suggester: Suggester,
+	mediator: Mediator,
+	onError?: (error: unknown) => void
+): Promise<WordingOutcome> {
+	let suggestion: string | null = null;
+	try {
+		const steps = c.context?.steps ?? [c.step];
+		const context = { title: c.context?.title ?? 'Untitled', steps };
+		suggestion = await suggester.wording(c.step.text, context);
+		if (suggestion === null) return { id: c.id, suggestion, result: null };
+		const result = await mediator.check({
+			document: { title: context.title, sections: steps },
+			changes: [
+				{
+					id: 'c1',
+					type: 'edit',
+					sectionId: c.step.id,
+					before: c.step.text,
+					after: suggestion,
+					reason: 'Suggested wording'
+				}
+			]
+		});
+		return { id: c.id, suggestion, result };
+	} catch (error) {
+		onError?.(error);
+		return { id: c.id, suggestion, result: null, error: String(error) };
+	}
+}
+
+/** Why these flags cannot be used, or null. Pure, so a test can pin each refusal. */
+export function flagProblem(flags: { mediator?: string; model?: string; effort?: string }) {
+	if (flags.mediator !== 'claude' && (flags.model || flags.effort)) {
+		// Otherwise a free practice check would be saved under the name of a model it never used.
+		return "Add --mediator claude to choose a model or effort (it costs money and needs the owner's yes); the free practice checker has neither.";
+	}
+	if (flags.model && !CLAUDE_MODELS.includes(flags.model)) {
+		return `--model must be one of: ${CLAUDE_MODELS.join(', ')}`;
+	}
+	return null;
+}
+
+/** `--limit`: a positive whole number, or nothing. Anything else is an error, never an empty run. */
+export function parseLimit(raw: string | undefined): number | undefined {
+	if (raw === undefined) return undefined;
+	const n = Number(raw);
+	if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(n) || n < 1) {
+		throw new Error('--limit must be a positive whole number');
+	}
+	return n;
+}
+
+/** Two results are comparable only if the instructions match; a wording run also has its own. */
+export function promptHash(task: 'clash' | 'wording') {
+	const text = task === 'wording' ? `${SYSTEM_PROMPT}\n${WORDING_PROMPT}` : SYSTEM_PROMPT;
+	return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/** What a wording run cost: the checker's judging plus the suggester's own tokens. */
+export function wordingCost(
+	outcomes: WordingOutcome[],
+	used: { tokensIn: number; tokensOut: number },
+	model: string
+) {
+	const [priceIn, priceOut] = PRICES[model] ?? [NaN, NaN];
+	const price = (tokensIn: number, tokensOut: number) =>
+		(tokensIn * priceIn + tokensOut * priceOut) / 1e6;
+	const judging = outcomes.reduce(
+		(n, o) => n + price(o.result?.tokensIn ?? 0, o.result?.tokensOut ?? 0),
+		0
+	);
+	const suggesting = price(used.tokensIn, used.tokensOut);
+	return { judging, suggesting, total: judging + suggesting };
+}

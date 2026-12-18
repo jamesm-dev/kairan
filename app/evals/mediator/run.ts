@@ -1,121 +1,222 @@
 /**
- * Scores a model on the labelled set. Every run calls the Claude API and costs money.
+ * Scores the checker on the labelled set, built through the app's own `chooseMediator`.
  *
- *   pnpm eval:mediator --model claude-opus-5-5
- *   pnpm eval:mediator --model claude-haiku-5-5 --set holdout --runs 3
- *   pnpm eval:mediator --model claude-opus-5-5 --limit 3        a cheap first try
+ *   node evals/mediator/run.ts --mediator practice                   free, no network, any time
+ *   pnpm eval:mediator --mediator claude --model claude-opus-5-5     PAID: only when the owner says yes
+ *   pnpm eval:mediator --mediator claude --set holdout --runs 3      PAID
+ *   pnpm eval:mediator --mediator practice --task wording            do suggestions keep the meaning?
  *
- * Needs ANTHROPIC_API_KEY (app/.env is read), or an earlier `ant auth login`. The result is also written to results/.
- * On the holdout set it prints totals and no case, so that nobody tunes the prompt to it.
+ * `claude` needs ANTHROPIC_API_KEY (app/.env is read) or an earlier `ant auth login`, and costs money; `practice` never touches the
+ * network and is saved as model kairan-practice at $0. On the holdout set it prints totals and no case.
+ * `--task wording` always uses cases/wording.json: the suggester proposes, the checker judges.
  */
-import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
-import { claudeMediator, type Effort, SYSTEM_PROMPT } from '#lib/server/mediator/claude.ts';
-import { type Case, CATEGORIES, loadCases, type SetName, SETS } from './cases.ts';
-import { BAR, compare, meetsBar, type Outcome, PRICES, score } from './score.ts';
+import { CLAUDE_EFFORT, CLAUDE_MODEL, chooseMediator } from '#lib/server/mediator/choose.ts';
+import { claudeMediator, type Effort } from '#lib/server/mediator/claude.ts';
+import { claudeSuggester } from '#lib/server/mediator/claude-suggest.ts';
+import type { Mediator } from '#lib/server/mediator/mediator.ts';
+import { PRACTICE_MODEL, practiceMediator } from '#lib/server/mediator/practice.ts';
+import { practiceSuggester, type Suggester } from '#lib/server/mediator/suggest.ts';
+import { type Case, CATEGORIES, loadCases, loadWordingCases, type SetName, SETS } from './cases.ts';
+import {
+	BAR,
+	declined,
+	compare,
+	DECLINE_FLOOR,
+	flagProblem,
+	meetsBar,
+	meetsWordingBar,
+	type Outcome,
+	parseLimit,
+	promptHash,
+	score,
+	scoreWording,
+	suggestAndJudge,
+	WORDING_BAR,
+	wordingCost,
+	wordingPasses
+} from './score.ts';
 
 const { values } = parseArgs({
 	options: {
+		mediator: { type: 'string', default: 'practice' },
+		task: { type: 'string', default: 'clash' },
 		model: { type: 'string' },
 		set: { type: 'string', default: 'dev' },
 		runs: { type: 'string', default: '1' },
-		effort: { type: 'string', default: 'medium' },
+		effort: { type: 'string' },
 		limit: { type: 'string' }
 	}
 });
-const model = values.model ?? '';
+const kind = values.mediator;
+const task = values.task;
 const set = values.set as SetName;
-const effort = values.effort as Effort;
 const runs = Number(values.runs);
-if (!PRICES[model]) fail(`--model must be one of: ${Object.keys(PRICES).join(', ')}`);
+if (kind !== 'claude' && kind !== 'practice') fail('--mediator must be claude or practice');
+if (task !== 'clash' && task !== 'wording') fail('--task must be clash or wording');
 if (!SETS.includes(set)) fail(`--set must be one of: ${SETS.join(', ')}`);
-if (!['low', 'medium', 'high'].includes(effort)) fail('--effort must be low, medium or high');
 if (!Number.isInteger(runs) || runs < 1 || runs > 5) fail('--runs must be 1 to 5');
-
-const cases = loadCases(set).slice(0, values.limit ? Number(values.limit) : undefined);
-const mediator = claudeMediator(new Anthropic({ maxRetries: 4, timeout: 180_000 }), {
-	model,
-	effort
-});
-const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
-
-console.log(`${model}, effort ${effort}, ${cases.length} ${set} cases, ${runs} run(s)\n`);
-const scores = [];
-const all: Outcome[] = [];
-for (let run = 1; run <= runs; run += 1) {
-	const outcomes = await pool(cases, 6, async (c): Promise<Outcome> => {
-		try {
-			return { case: c, result: await mediator.check(c) };
-		} catch (error) {
-			// No key, a wrong one, or no credit fails every case the same way: stop, do not score it.
-			const hopeless = [
-				Anthropic.CredentialsError,
-				Anthropic.AuthenticationError,
-				Anthropic.PermissionDeniedError,
-				Anthropic.PaymentRequiredError
-			].some((kind) => error instanceof kind);
-			if (hopeless) fail(`Stopped, nothing was scored. ${(error as Error).message}`);
-			return { case: c, result: null, error: String(error) };
-		}
-	});
-	const s = score(outcomes, model);
-	scores.push(s);
-	all.push(...outcomes);
-	console.log(
-		`run ${run}: caught ${percent(s.caught)}, flags correct ${percent(s.correct)}, ` +
-			`labels right ${percent(s.labelsRight)}, quotes exact ${percent(s.quotesExact)}, ` +
-			`${s.failed} failed, ${s.secondsTypical.toFixed(1)} s typical, ` +
-			`${s.secondsSlow.toFixed(1)} s slow, $${s.costTotal.toFixed(3)}`
-	);
+if (values.effort && !['low', 'medium', 'high'].includes(values.effort)) {
+	fail('--effort must be low, medium or high');
 }
 
-const total = score(all, model);
-const byCategory = CATEGORIES.map((category) => {
-	const part = all.filter((o) => o.case.category === category).map(compare);
-	const count = (key: 'caught' | 'missed' | 'falseAlarms') =>
-		part.reduce((n, p) => n + p[key].length, 0);
-	return {
-		category,
-		checks: part.length,
-		caught: count('caught'),
-		missed: count('missed'),
-		falseAlarms: count('falseAlarms')
-	};
+// The same choice the app makes: MEDIATOR=claude with the owner's key, or the free practice checker.
+const chosen = chooseMediator({
+	setting: kind,
+	hosted: false,
+	ownerKey: process.env.ANTHROPIC_API_KEY
 });
-console.table(byCategory);
-if (set === 'dev') for (const line of mistakes(all)) console.log(line);
+const flags = flagProblem({ mediator: kind, model: values.model, effort: values.effort });
+if (flags) fail(flags);
+let limit: number | undefined;
+try {
+	limit = parseLimit(values.limit);
+} catch (error) {
+	fail((error as Error).message);
+}
 
-const worst = scores.every(meetsBar);
-console.log(
-	`\nBar: caught at least ${percent(BAR.caught)}, flags correct at least ${percent(BAR.correct)}, ` +
-		`no failed check, in every run. ${worst ? 'MET' : 'NOT MET'}. ` +
-		`Per check: $${total.costPerCheck.toFixed(4)}.`
-);
+// With no key in the environment the SDK finds an earlier `ant auth login` by itself.
+const client =
+	kind === 'claude'
+		? new Anthropic({
+				...(chosen.kind === 'claude' ? { apiKey: chosen.key } : {}),
+				maxRetries: 4,
+				timeout: 180_000
+			})
+		: null;
+const model = client ? (values.model ?? CLAUDE_MODEL) : PRACTICE_MODEL;
+const effort = (values.effort ?? (client ? CLAUDE_EFFORT : 'medium')) as Effort;
+const mediator: Mediator = client ? claudeMediator(client, { model, effort }) : practiceMediator();
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const prompt = promptHash(task);
+
+/** No key, a wrong one, or no credit fails every case the same way: stop, do not score it. */
+function stopIfHopeless(error: unknown) {
+	const hopeless = [
+		Anthropic.CredentialsError,
+		Anthropic.AuthenticationError,
+		Anthropic.PermissionDeniedError,
+		Anthropic.PaymentRequiredError
+	].some((k) => error instanceof k);
+	if (hopeless) fail(`Stopped, nothing was scored. ${(error as Error).message}`);
+}
 
 const when = new Date().toISOString();
-const result = {
-	when,
-	model,
-	effort,
-	set,
-	cases: cases.length,
-	// Two results can be compared only if they used the same instructions.
-	prompt: createHash('sha256').update(SYSTEM_PROMPT).digest('hex').slice(0, 12),
-	metBar: worst,
-	total,
-	runs: scores,
-	byCategory
-};
-if (values.limit) console.log('Not saved: --limit leaves cases out.');
-else {
-	const name = `${when.slice(0, 16).replace(/[:T]/g, '-')}-${model}-${effort}-${set}.json`;
+const stamp = when.slice(0, 16).replace(/[:T]/g, '-');
+function save(name: string, result: unknown) {
+	if (limit !== undefined) return console.log('Not saved: --limit leaves cases out.');
 	writeFileSync(
 		new URL(`./results/${name}`, import.meta.url),
 		JSON.stringify(result, null, '\t') + '\n'
 	);
 	console.log(`Saved to evals/mediator/results/${name}`);
+}
+
+if (task === 'wording') await runWording();
+else await runClash();
+
+async function runWording() {
+	const cases = loadWordingCases().slice(0, limit);
+	const suggester: Suggester = client
+		? claudeSuggester(client, { model, effort })
+		: practiceSuggester();
+	console.log(`wording: ${suggester.name} suggests, ${model} judges, ${cases.length} cases\n`);
+	const outcomes = await pool(cases, 6, (c) =>
+		suggestAndJudge(c, suggester, mediator, stopIfHopeless)
+	);
+	const s = scoreWording(outcomes);
+	for (const o of outcomes.filter((x) => !declined(x) && !wordingPasses(x))) {
+		console.log(`${o.id} did not keep the meaning: ${o.error ?? JSON.stringify(o.suggestion)}`);
+	}
+	const met = meetsWordingBar(s);
+	console.log(
+		`wording: ${s.passed}/${s.suggested} suggestions keep the meaning (${percent(s.share)}); ` +
+			`${s.declined} of ${s.cases} cases got no suggestion (${percent(s.declinedShare)}). ` +
+			`Bar: at least ${percent(WORDING_BAR)} keep it and no more than ${percent(DECLINE_FLOOR)} ` +
+			`declined: ${met ? 'MET' : 'NOT MET'}.`
+	);
+	const spent = wordingCost(outcomes, suggester.usage(), model);
+	const { judging, suggesting } = spent;
+	console.log(
+		`Cost $${spent.total.toFixed(3)} (judging $${judging.toFixed(3)}, suggesting $${suggesting.toFixed(3)}).`
+	);
+	save(`${stamp}-${model}-${effort}-wording.json`, {
+		when,
+		task: 'wording',
+		model,
+		suggester: suggester.name,
+		effort,
+		prompt,
+		metBar: met,
+		...s,
+		judgingCost: judging,
+		suggestingCost: suggesting,
+		cost: spent.total
+	});
+}
+
+async function runClash() {
+	const cases = loadCases(set).slice(0, limit);
+	console.log(`${model}, effort ${effort}, ${cases.length} ${set} cases, ${runs} run(s)\n`);
+	const scores = [];
+	const all: Outcome[] = [];
+	for (let run = 1; run <= runs; run += 1) {
+		const outcomes = await pool(cases, 6, async (c): Promise<Outcome> => {
+			try {
+				return { case: c, result: await mediator.check(c) };
+			} catch (error) {
+				stopIfHopeless(error);
+				return { case: c, result: null, error: String(error) };
+			}
+		});
+		const s = score(outcomes, model);
+		scores.push(s);
+		all.push(...outcomes);
+		console.log(
+			`run ${run}: caught ${percent(s.caught)}, flags correct ${percent(s.correct)}, ` +
+				`labels right ${percent(s.labelsRight)}, quotes exact ${percent(s.quotesExact)}, ` +
+				`${s.failed} failed, ${s.secondsTypical.toFixed(1)} s typical, ` +
+				`${s.secondsSlow.toFixed(1)} s slow, $${s.costTotal.toFixed(3)}`
+		);
+	}
+
+	const total = score(all, model);
+	const byCategory = CATEGORIES.map((category) => {
+		const part = all.filter((o) => o.case.category === category).map(compare);
+		const count = (key: 'caught' | 'missed' | 'falseAlarms') =>
+			part.reduce((n, p) => n + p[key].length, 0);
+		return {
+			category,
+			checks: part.length,
+			caught: count('caught'),
+			missed: count('missed'),
+			falseAlarms: count('falseAlarms')
+		};
+	});
+	console.table(byCategory);
+	if (set === 'dev') for (const line of mistakes(all)) console.log(line);
+
+	const worst = scores.every(meetsBar);
+	console.log(
+		`\nBar: caught at least ${percent(BAR.caught)}, flags correct at least ${percent(BAR.correct)}, ` +
+			`no failed check, in every run. ${worst ? 'MET' : 'NOT MET'}. ` +
+			`Per check: $${total.costPerCheck.toFixed(4)}.` +
+			(kind === 'practice' ? ' (The practice checker is not held to the bar.)' : '')
+	);
+	save(`${stamp}-${model}-${effort}-${set}.json`, {
+		when,
+		model,
+		effort,
+		set,
+		cases: cases.length,
+		prompt,
+		metBar: worst,
+		total,
+		runs: scores,
+		byCategory
+	});
 }
 
 function* mistakes(outcomes: Outcome[]) {

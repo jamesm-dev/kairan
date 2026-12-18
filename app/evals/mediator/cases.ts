@@ -54,3 +54,23 @@ export function loadCases(set: SetName): Case[] {
 	const file = new URL(`./cases/${set}.json`, import.meta.url);
 	return z.array(Case).parse(JSON.parse(readFileSync(file, 'utf8')));
 }
+
+/** One step the suggester is asked to reword. `keep` names what must not change, for people to read. */
+const WordingCase = z.strictObject({
+	id: z.string(),
+	step: z.strictObject({ id: z.string(), text: z.string().min(1) }),
+	context: z
+		.strictObject({
+			title: z.string(),
+			steps: z.array(z.strictObject({ id: z.string(), text: z.string().min(1) })).min(1)
+		})
+		.optional(),
+	keep: z.array(z.string().min(1)).min(1),
+	why: z.string()
+});
+export type WordingCase = z.infer<typeof WordingCase>;
+
+export function loadWordingCases(): WordingCase[] {
+	const file = new URL('./cases/wording.json', import.meta.url);
+	return z.array(WordingCase).parse(JSON.parse(readFileSync(file, 'utf8')));
+}

@@ -36,7 +36,8 @@ All run from `app/`. Empty means not wired up.
 | build | `pnpm build`, then `pnpm test:netlify` |
 | performance budget | `pnpm perf` |
 | new migration | `pnpm db:generate --name <what>` after changing `schema.ts` |
-| score a model (costs money) | `pnpm eval:mediator --model <id>` |
+| score the practice checker (free) | `pnpm eval:mediator` |
+| score a model (costs money) | `pnpm eval:mediator --mediator claude --model <id>` |
 
 ## Lanes
 
@@ -111,4 +112,4 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
 | `app/netlify/functions/` | Each file becomes a public address | It must refuse strangers (ADR-0010) |
 
 Never run automatically: `pnpm db:migrate` or `pnpm db:seed` against a real address, a push to the
-`deploy` branch, `pnpm eval:mediator` (it costs money).
+`deploy` branch, `pnpm eval:mediator --mediator claude` (it costs money).
