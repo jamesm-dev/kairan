@@ -147,6 +147,15 @@ Rules that are easy to break without noticing:
   into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
   in us-east-2, migrated and seeded. Its connection details are only in `app/.env.supabase`, which git
   ignores: never print them. The Netlify site does not exist until the owner says yes.
+- `.management/` always matches the code and `.idea/` (the owner, 2026-12-18: "always always updated").
+  A pull request that changes `app/` or `.idea/` carries its `.management/` update: criteria ticked
+  with the tests that pass at its push, the regenerated board, a CHANGELOG line. For those ticks and
+  the board, this overrides `/work-on`'s "never write to `.idea/` or `.management/`"; plan changes still
+  go through `/shape` or `/epic`. If it cannot (the owner merged first, or only the merge gives the
+  evidence), a docs pull request refreshes the board straight after the merge, before any other work.
+  After every merge, link the pull request in `board.db`. Anything else that describes Kairan changes
+  in the same piece of work: README files, `.claude/team/stack.md`, and the owner's claude.ai pages
+  (the spec page is public, so it shows only merged or about-to-merge plan).
 
 ## Conventions
 
