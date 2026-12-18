@@ -1,9 +1,9 @@
 ---
 title: Clash Check On Submit
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-19
 tags: [epic, clashes]
-status: planned
+status: in-progress
 theme: Catching Clashes
 phase: 2
 sources: [Contradiction Detection]
@@ -41,5 +41,6 @@ Submitting leaves a "check needed" entry in the database, and the worker takes e
 ## Related
 
 - Theme: [[Catching Clashes]]
-- From: [[Contradiction Detection]]
+- From: [[Contradiction Detection]] · [[Free Number And Day Check]]
+- Decisions: [[ADR-0031 How The Clash Checker Is Picked]] · [[ADR-0032 Settling Clashes The Checker Finds]]
 - Phase: 2, in [[ROADMAP]]

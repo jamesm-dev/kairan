@@ -1,9 +1,9 @@
 ---
 title: Wording And Combined Versions
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [epic, clashes]
-status: planned
+status: in-progress
 theme: Catching Clashes
 phase: 2
 sources: [Final Wording Pass]
@@ -37,4 +37,5 @@ Suggestions enter through the same submit path as a person's change, so there is
 
 - Theme: [[Catching Clashes]]
 - From: [[Final Wording Pass]]
+- Decisions: [[ADR-0031 How The Clash Checker Is Picked]] · [[ADR-0032 Settling Clashes The Checker Finds]]
 - Phase: 2, in [[ROADMAP]]

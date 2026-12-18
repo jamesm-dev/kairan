@@ -1,7 +1,7 @@
 ---
 title: Paying For Checks
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-19
 tags: [moc, theme, cost]
 status: active
 ---
@@ -19,7 +19,7 @@ without dropping below the quality bar.
 | Idea | Horizon | I / E / C | Status |
 |---|---|---|---|
 | [[One Check Per Round]] | now | 4 / 2 / 3 | promising |
-| [[Free Number And Day Check]] | now | 3 / 2 / 3 | exploring |
+| [[Free Number And Day Check]] | now | 3 / 2 / 3 | committed |
 | [[Escalate Doubtful Checks To A Stronger Model]] | next | 3 / 3 / 3 | exploring |
 | [[Self-Hosted Open Model]] | someday | 2 / 5 / 2 | seed |
 
