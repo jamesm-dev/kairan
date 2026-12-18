@@ -71,14 +71,15 @@ export async function seedDemo(db: Db, now: Date): Promise<boolean> {
 				at: now,
 				after: TITLE
 			},
-			...steps.map((s) => ({
+			...steps.map((s, i) => ({
 				documentId: DEMO_DOCUMENT_ID,
 				sectionId: s.id,
 				type: 'section.added',
 				actorLabel,
 				at: now,
 				after: s.text,
-				reason: s.reason
+				reason: s.reason,
+				place: i === 0 ? 'first' : steps[i - 1]!.id
 			}))
 		],
 		async (tx) => {

@@ -12,6 +12,7 @@
  * they were not shown: one change is never longer than a document may be.
  */
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import type { Permission } from '#lib/permissions.ts';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
 import { compareText, diffBudget, type DiffBudget } from '#lib/documents/diff.ts';
 import { goesOutAt, standing, type Answer, type Standing } from '#lib/rounds.ts';
@@ -272,10 +273,17 @@ export async function documentPending(
 	{
 		budget = diffBudget(),
 		only,
-		now = new Date()
-	}: { budget?: DiffBudget; only?: string; now?: Date } = {}
+		now = new Date(),
+		known
+	}: {
+		budget?: DiffBudget;
+		only?: string;
+		now?: Date;
+		/** What `openDocument` already worked out, whole, for this same person and document: not asked twice. */
+		known?: ReadonlySet<Permission>;
+	} = {}
 ): Promise<DocumentPending | null> {
-	const permissions = await permissionsOn(db, viewerId, documentId);
+	const permissions = known ?? (await permissionsOn(db, viewerId, documentId));
 	if (!permissions.has('doc:read')) return null;
 	const [doc] = await db
 		.select({

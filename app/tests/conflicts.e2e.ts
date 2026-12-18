@@ -114,7 +114,9 @@ test.describe('TSK-496B7B a clash over one step', () => {
 			await expect(approver.getByText('Nothing is waiting.')).toBeVisible();
 			await approver.goto(path);
 			await expect(
-				approver.getByRole('listitem').filter({ hasText: /^Second step, twice and slowly$/ })
+				approver
+					.getByRole('listitem')
+					.filter({ hasText: /^Second step, twice and slowly\s*(Why\?)?$/ })
 			).toBeVisible();
 			await approver.context().close();
 		} finally {

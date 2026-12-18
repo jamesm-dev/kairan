@@ -1,5 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Permission } from '#lib/permissions.ts';
+import { permissionsOn } from '#lib/server/access/index.ts';
 import { setDocumentPlacement } from '#lib/server/access/manage.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { department, event, organization } from '#lib/server/db/schema.ts';
@@ -24,6 +26,25 @@ describe('Pending beside a document, and what waits for each person', () => {
 	afterAll(() => opened.close());
 	const { shop, submit, changes, only, say } = shops(db);
 	const pending = async (viewer: string, id: string) => (await documentPending(db(), viewer, id))!;
+
+	it('takes the permissions the page already worked out, and still refuses without doc:read', async () => {
+		const s = await shop(['Editor', 'Approver']);
+		const [author, approver] = s.people as [string, string];
+		await submit(s, author, COUNTED, WHY, T0);
+		const own = await documentPending(db(), approver, s.id, { now: at(1) });
+		const known = await documentPending(db(), approver, s.id, {
+			now: at(1),
+			known: await permissionsOn(db(), approver, s.id)
+		});
+		expect(own).not.toBeNull();
+		expect(known).toEqual(own);
+		expect(
+			await documentPending(db(), approver, s.id, {
+				now: at(1),
+				known: new Set<Permission>(['doc:edit', 'doc:approve'])
+			})
+		).toBeNull();
+	});
 
 	it('TSK-463F8B lists a waiting change with its author, reason, deadline, answers and comparison', async () => {
 		const s = await shop(['Editor', 'Approver', 'Approver', 'Viewer']);

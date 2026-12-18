@@ -478,7 +478,13 @@ export async function createDocument(
 			db,
 			[
 				entry('document.created', { after: titled.title }),
-				...blocks.map((b) => entry('section.added', { sectionId: b.id, after: b.text })),
+				...blocks.map((b, i) =>
+					entry('section.added', {
+						sectionId: b.id,
+						after: b.text,
+						place: i === 0 ? 'first' : blocks[i - 1]!.id
+					})
+				),
 				...placed.map((d) => entry('document.placed', { before: '', after: d.name })),
 				...shares.map((s) =>
 					entry('document.shared', {

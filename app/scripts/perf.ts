@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium, devices } from '@playwright/test';
 import { createBuilder, preview } from 'vite';
+import { splitBlocks } from '#lib/documents/markdown/blocks.ts';
 import { createAccount } from '#lib/server/accounts/index.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { record } from '#lib/server/db/record.ts';
@@ -23,6 +24,8 @@ import { createInvite, createTeam, joinWithInvite, teamOverview } from '#lib/ser
 
 const BUDGET = { serverMs: 200, openMs: 2500, scriptKb: 80 };
 const REQUESTS = 100;
+/** KAIRAN_PERF_DETAIL=1 also lists what the pretend phone fetched, to see what the time went on. */
+const DETAIL = process.env.KAIRAN_PERF_DETAIL === '1';
 const MEMBERS = 20;
 const OWNER = { email: 'owner@perf.test', password: 'perf-password-1' };
 
@@ -94,7 +97,8 @@ async function measure(url: URL, cookie?: string) {
 	}
 
 	return {
-		steps: html.match(/<li[ >]/g)?.length ?? 0,
+		// The document's own numbered lines; the page's other lists (menus, History) are not steps.
+		steps: html.match(/<li [^>]*data-line=/g)?.length ?? 0,
 		serverMs: p95(server),
 		wholeMs: p95(whole),
 		openMs: await openOnPhone(url, cookie),
@@ -126,7 +130,15 @@ async function openOnPhone(url: URL, cookie?: string): Promise<number> {
 				uploadThroughput: (750 * 1024) / 8
 			});
 			await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+			const sizes: string[] = [];
+			if (DETAIL)
+				page.on('response', (r) =>
+					sizes.push(
+						`${r.status()} ${r.headers()['content-encoding'] ?? '-'} ${r.headers()['content-length'] ?? '?'} ${new URL(r.url()).pathname}`
+					)
+				);
 			await page.goto(url.href, { waitUntil: 'networkidle' });
+			if (DETAIL && i === 0) console.log(sizes.join('\n'));
 			times.push(
 				await page.evaluate(
 					() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? NaN
@@ -186,13 +198,27 @@ async function fill(url: string): Promise<{ id: string; organizationId: string }
 		if (!joined.ok) throw new Error(joined.problem);
 	}
 	const id = randomUUID();
-	const steps = Array.from({ length: 110 }, (_, position) => ({
+	// Real Markdown, cut into sections the way the editor cuts it, so the page draws 100 numbered
+	// steps, each with its line link, and not one long paragraph.
+	const source = Array.from({ length: 10 }, (_, h) =>
+		[
+			`## Delivery ${h + 1}\n\n`,
+			...Array.from(
+				{ length: 10 },
+				(_, s) =>
+					`${s + 1}. Step ${h * 10 + s + 1}: check the delivery note against the order and sign for what arrived\n`
+			),
+			'\n'
+		].join('')
+	).join('');
+	const steps = splitBlocks(source).map((b, position) => ({
 		id: randomUUID(),
 		documentId: id,
 		position,
-		kind: position % 12 === 0 ? ('heading' as const) : ('step' as const),
-		text: `Step ${position}: check the delivery note against the order and sign for what arrived`
+		kind: b.kind,
+		text: b.text
 	}));
+	if (steps.filter((s) => s.kind === 'step').length !== 100) throw new Error('Not 100 steps.');
 	const entries = Array.from({ length: 5000 }, (_, i) => {
 		const step = steps[i % steps.length]!;
 		return {

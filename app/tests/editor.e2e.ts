@@ -111,7 +111,9 @@ test.describe('TSK-FA09F5 making a document', () => {
 		await createDocument(page, title);
 		// The document's own heading; the activity panel beside it has one too.
 		await expect(page.getByRole('heading', { level: 2, name: 'Start', exact: true })).toBeVisible();
-		await expect(page.getByRole('listitem').filter({ hasText: /^First step$/ })).toBeVisible();
+		await expect(
+			page.getByRole('listitem').filter({ hasText: /^First step\s*(Why\?)?$/ })
+		).toBeVisible();
 	});
 
 	test('a document made inside a department is seen by that department', async ({ page }, info) => {

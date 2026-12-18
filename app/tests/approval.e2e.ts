@@ -61,7 +61,9 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 			await expect(waiting(writer).locator('mark')).toHaveText(', twice');
 			await expect(writer.getByRole('button', { name: 'Agree', exact: true })).toHaveCount(0);
 			await writer.goto(path);
-			await expect(writer.getByRole('listitem').filter({ hasText: /^Second step$/ })).toBeVisible();
+			await expect(
+				writer.getByRole('listitem').filter({ hasText: /^Second step\s*(Why\?)?$/ })
+			).toBeVisible();
 
 			// The approver finds it on their Dashboard, objects with a reason, then agrees after all.
 			await approver.goto('/dashboard');
@@ -96,7 +98,7 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 			await expect(history(lead).first()).toContainText('You agreed');
 			await lead.goto(path);
 			await expect(
-				lead.getByRole('listitem').filter({ hasText: /^Second step, twice$/ })
+				lead.getByRole('listitem').filter({ hasText: /^Second step, twice\s*(Why\?)?$/ })
 			).toBeVisible();
 			await lead.goto('/dashboard');
 			await expect(lead.getByRole('link', { name: title })).toHaveCount(1);
@@ -134,7 +136,7 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 			);
 			await approver.goto(path);
 			await expect(
-				approver.getByRole('listitem').filter({ hasText: /^First step$/ })
+				approver.getByRole('listitem').filter({ hasText: /^First step\s*(Why\?)?$/ })
 			).toBeVisible();
 
 			await writer.goto('/dashboard');
@@ -362,7 +364,9 @@ test.describe('TSK-707A42 only the people asked can answer, and only the owner c
 			await writer.goto(`${path}/edit`);
 			await submit(writer, 'First step', 'Step one', 'Shorter', 'Submit changes');
 			await expect(writer).toHaveURL(new RegExp(`${path}$`));
-			await expect(writer.getByRole('listitem').filter({ hasText: /^Step one$/ })).toBeVisible();
+			await expect(
+				writer.getByRole('listitem').filter({ hasText: /^Step one\s*(Why\?)?$/ })
+			).toBeVisible();
 		} finally {
 			await writer.context().close();
 		}

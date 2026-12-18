@@ -1,0 +1,1 @@
+ALTER TABLE "kairan"."event" ADD COLUMN "place" text;

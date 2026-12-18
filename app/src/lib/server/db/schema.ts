@@ -95,7 +95,11 @@ export const event = kairan.table(
 		reason: text('reason'),
 		// The waiting change this is about (ADR-0018): asking, each answer, and the steps it changed once
 		// agreed. Null for everything else, and for every entry from before rounds existed.
-		submissionId: uuid('submission_id').references((): AnyPgColumn => submission.id)
+		submissionId: uuid('submission_id').references((): AnyPgColumn => submission.id),
+		// Where a 'section.added' or 'section.moved' step goes: the id of the step it comes right after, or
+		// 'first'. Entries of one change are written in the order of their places, so replaying them one by
+		// one gives the document's order (documents/replay.ts). Null for everything else and for old entries.
+		place: text('place')
 	},
 	(t) => [
 		index('event_document').on(t.documentId, t.id),

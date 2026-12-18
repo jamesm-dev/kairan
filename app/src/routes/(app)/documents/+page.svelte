@@ -8,6 +8,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import ImportSheet from '#lib/ui/ImportSheet.svelte';
 	import { problemBox, solidLg } from '#lib/ui/styles.ts';
+	import VaultSheet from '#lib/ui/VaultSheet.svelte';
 	import type { DocumentListing } from '#lib/server/documents/read.ts';
 	import type { PageProps } from './$types';
 
@@ -34,6 +35,7 @@
 	onMount(() => (mounted = true));
 	const SHEET = 'download-sheet';
 	const IMPORT = 'import-sheet';
+	const VAULT = 'vault-sheet';
 	// Discarding deletes words someone typed: it asks first, once there is script to ask with.
 	const confirmDiscard = (title: string) => (e: SubmitEvent) => {
 		if (!confirm(`Discard “${title || 'Untitled'}”? Its text is deleted.`)) e.preventDefault();
@@ -154,11 +156,18 @@
 		</form>
 	{/if}
 
-	{#if data.canArchive}
-		<p class="text-sm">
-			<a class="text-mute underline hover:text-ink" href={resolve('/(app)/documents/archived')}>
-				Archived
-			</a>
+	{#if data.canArchive || (data.vault && data.documents.length > 0)}
+		<p class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+			{#if data.canArchive}
+				<a class="text-mute underline hover:text-ink" href={resolve('/(app)/documents/archived')}>
+					Archived
+				</a>
+			{/if}
+			{#if data.vault && data.documents.length > 0}
+				<button type="button" popovertarget={VAULT} class="text-mute underline hover:text-ink">
+					Download as an Obsidian vault
+				</button>
+			{/if}
 		</p>
 	{/if}
 
@@ -172,6 +181,9 @@
 </div>
 
 <DownloadSheet id={SHEET} doc={chosen} />
+{#if data.vault}
+	<VaultSheet id={VAULT} vault={data.vault} />
+{/if}
 {#if canCreate}
 	<ImportSheet id={IMPORT} importing={data.importing} problem={importProblem ?? null} />
 {/if}

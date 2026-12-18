@@ -84,6 +84,11 @@ describe('TSK-CF5A83 asked once per draft', () => {
 		expect(wasOffered(withOffered(cookie, b), a)).toBe(true);
 	});
 
+	it('drops anything in the cookie that is not a draft key', () => {
+		const key = draftKey('doc-1', 3);
+		expect(withOffered('junk,<b>x</b>,doc-2.1,a.b', key)).toBe(`doc-2.1,${key}`);
+	});
+
 	it('keeps only the newest drafts', () => {
 		let cookie = '';
 		for (let i = 0; i < 40; i++) cookie = withOffered(cookie, draftKey(`d${i}`, 1));

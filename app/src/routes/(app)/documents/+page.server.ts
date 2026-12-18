@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor, mayArchiveAny } from '#lib/server/access/index.ts';
+import { vaultChoices } from '#lib/server/documents/download/vault.ts';
 import { FORM_ROOM, formUpTo } from '#lib/server/documents/form-limit.ts';
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from '#lib/server/documents/import.ts';
 import { createPlaces } from '#lib/server/editor/index.ts';
@@ -19,6 +20,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const places = await createPlaces(db, locals.account.id);
 	return {
 		documents: await listDocumentsFor(db, locals.account.id),
+		// What may go into an Obsidian vault zip: the team, and the departments the person may see.
+		vault: await vaultChoices(db, locals.account.id),
 		// Whether the person may archive anywhere: then the page links to the archived ones.
 		canArchive: await mayArchiveAny(db, locals.account.id),
 		// Only whether the person may create: the page needs no names.

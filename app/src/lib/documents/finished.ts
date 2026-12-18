@@ -82,8 +82,11 @@ const KEEP = 30;
 export const wasOffered = (cookie: string | undefined, key: string) =>
 	(cookie ?? '').split(',').includes(key);
 
+/** What a key looks like; anything else in the cookie is dropped rather than written back. */
+const KEY = /^[\w-]{1,64}\.\d{1,9}$/;
+
 /** The cookie's new value with `key` added, keeping the newest few. */
 export function withOffered(cookie: string | undefined, key: string): string {
-	const keys = (cookie ?? '').split(',').filter((k) => k !== '' && k !== key);
+	const keys = (cookie ?? '').split(',').filter((k) => KEY.test(k) && k !== key);
 	return [...keys, key].slice(-KEEP).join(',');
 }

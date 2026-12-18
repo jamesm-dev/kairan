@@ -164,6 +164,20 @@ describe('TSK-BA34F3 the History beside a document', () => {
 		expect(await documentHistory(opened.db, owner, 'not an id')).toBeNull();
 	});
 
+	it('takes the permissions the page already worked out, and still refuses without doc:read', async () => {
+		const owner = await idOf(DEMO_ACCOUNT.email);
+		const own = await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id);
+		const known = await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id, {
+			permissions: new Set(['doc:read'])
+		});
+		expect(known).toEqual(own);
+		expect(
+			await documentHistory(opened.db, owner, ACTIVITY_DOCUMENT.id, {
+				permissions: new Set(['doc:edit'])
+			})
+		).toBeNull();
+	});
+
 	it('pages back a set number of actions at a time, never splitting one', async () => {
 		const editor = await idOf('editor@kairan.test');
 		const start = (await openEditor(opened.db, editor, HOLIDAY))!;

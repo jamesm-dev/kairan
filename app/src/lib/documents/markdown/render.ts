@@ -10,7 +10,22 @@ export type SafeHtml = string & { readonly __safeHtml: unique symbol };
 
 /** What a `[[link]]` resolves to: where it goes and the document's current title. */
 export type ResolvedLink = { href: string; title: string };
-export type RenderOptions = { resolveLink?: (title: string) => ResolvedLink | null };
+/**
+ * Makes each top-level block (a heading, a paragraph, a step...) selectable: a link beside it that, without
+ * script, opens the record of why it says what it says. `sections`: the document's steps and blocks in
+ * order, so a block is named by its section's id; `href` is the link's address for one id (written as the
+ * caller trusts it: it is escaped, not checked); `selected`: the one shown now.
+ */
+export type SelectableLines = {
+	sections: { id: string; text: string }[];
+	href: (id: string) => string;
+	selected?: string | null;
+};
+export type RenderOptions = {
+	resolveLink?: (title: string) => ResolvedLink | null;
+	/** Off unless given, so the preview, the example and the downloads never carry the links. */
+	lines?: SelectableLines;
+};
 
 /** Obsidian's callout types; anything else shows as a note. */
 export const CALLOUT_TYPES = [
@@ -212,13 +227,149 @@ md.core.ruler.push('step-numbers', (state) => {
 	}
 });
 
+const linesOf = (text: string) => (text === '' ? 0 : text.split(/(?<=\n)/).length);
+
+/** What a block says, for the name of its link: the words of its first line, cut by whole characters. */
+function wordsOf(inline: Token | undefined, fallback: string): string {
+	let said = '';
+	for (const c of inline?.children ?? []) {
+		if (c.type === 'text' || c.type === 'code_inline') said += c.content;
+		else if (c.type === 'softbreak' || c.type === 'hardbreak') said += ' ';
+		else if (c.type === 'wikilink') {
+			const { title, alias } = c.meta as { title: string; alias?: string };
+			said += alias ?? title;
+		}
+	}
+	const chars = Array.from(said.replace(/\s+/g, ' ').trim());
+	if (chars.length === 0) return fallback;
+	return chars.length > 40 ? `${chars.slice(0, 40).join('')}...` : chars.join('');
+}
+
+// Only when asked for (`lines`): every top-level block, and every step of a top-level list, gets a link to
+// its record, drawn by markdown.css. A heading, a quote, a table or a code block gets the link after it,
+// so its own name stays its words. The block carries `data-line` where HTML allows, so a tap on it works.
+const SELF_CLOSING = new Set(['fence', 'code_block', 'hr', 'html_block']);
+const BLOCKS = new Set([
+	...SELF_CLOSING,
+	'heading_open',
+	'paragraph_open',
+	'list_item_open',
+	'blockquote_open',
+	'table_open'
+]);
+const NAMES: Record<string, string> = {
+	fence: 'the code',
+	code_block: 'the code',
+	hr: 'the line',
+	html_block: 'the text',
+	table_open: 'the table',
+	blockquote_open: 'the quote',
+	heading_open: 'the heading',
+	list_item_open: 'the step'
+};
+md.core.ruler.push('selectable-lines', (state) => {
+	const lines = (state.env as RenderOptions).lines;
+	if (!lines || lines.sections.length === 0) return;
+	// Where each section starts, counted in lines, so a block's first line says which section it is.
+	const starts: number[] = [];
+	let at = 0;
+	for (const s of lines.sections) {
+		starts.push(at);
+		at += linesOf(s.text);
+	}
+	const sectionAt = (line: number) => {
+		let found = 0;
+		while (found + 1 < starts.length && starts[found + 1]! <= line) found++;
+		return lines.sections[found]!;
+	};
+	const linked = new Set<string>();
+	const out: Token[] = [];
+	const tokens = state.tokens;
+	const Tok = state.Token as new (type: string, tag: string, nesting: 1 | 0 | -1) => Token;
+	const linkFor = (id: string, label: string) =>
+		`<a class="line-why" data-line="${esc(id)}" href="${esc(lines.href(id))}"${
+			lines.selected === id ? ' aria-current="true"' : ''
+		} aria-label="${esc(`Why it says this: ${label}`)}">Why?</a>`;
+	const rowFor = (id: string, label: string, anchor: boolean) => {
+		const row = new Tok('html_block', '', 0);
+		row.content = `<p class="line-why-row"${anchor ? ` id="line-${esc(id)}"` : ''}>${linkFor(id, label)}</p>\n`;
+		row.block = true;
+		return row;
+	};
+	const closeIndex = (from: number) => {
+		const open = tokens[from]!;
+		const close = open.type.replace('_open', '_close');
+		let j = from + 1;
+		while (j < tokens.length && !(tokens[j]!.type === close && tokens[j]!.level === open.level))
+			j++;
+		return j;
+	};
+	for (let i = 0; i < tokens.length; i++) {
+		const token = tokens[i]!;
+		out.push(token);
+		const top = token.level === 0 || (token.level === 1 && token.type === 'list_item_open');
+		if (!top || !token.map || !BLOCKS.has(token.type)) continue;
+		const owner = sectionAt(token.map[0]);
+		if (linked.has(owner.id)) continue;
+		linked.add(owner.id);
+		const first = tokens[i + 1];
+		const inline =
+			first?.type === 'inline'
+				? first
+				: first?.type === 'paragraph_open' && tokens[i + 2]?.type === 'inline'
+					? tokens[i + 2]
+					: undefined;
+		const label = wordsOf(
+			token.type === 'blockquote_open'
+				? tokens.slice(i + 1, closeIndex(i)).find((t) => t.type === 'inline')
+				: inline,
+			NAMES[token.type] ?? 'the line'
+		);
+		// Words that end in a link of their own: a paragraph, or a step whose first thing is words. The
+		// words keep an element of their own, so the line is still just its words beside its link.
+		if (inline?.children && token.type !== 'heading_open' && token.type !== 'blockquote_open') {
+			token.attrSet('data-line', owner.id);
+			token.attrSet('id', `line-${owner.id}`);
+			const html = (content: string) => {
+				const t = new Tok('html_inline', '', 0);
+				t.content = content;
+				return t;
+			};
+			inline.children.unshift(html('<span class="line-words">'));
+			inline.children.push(html('</span>'), html(linkFor(owner.id, label)));
+			continue;
+		}
+		if (token.type === 'list_item_open') {
+			// A step that starts with a code block, a table...: the link ends the step.
+			const end = closeIndex(i);
+			token.attrSet('data-line', owner.id);
+			token.attrSet('id', `line-${owner.id}`);
+			for (let j = i + 1; j < end; j++) out.push(tokens[j]!);
+			out.push(rowFor(owner.id, label, false));
+			i = end - 1;
+			continue;
+		}
+		// Anything else: the link comes right after the block, as a line of its own.
+		const carries =
+			token.type !== 'fence' && token.type !== 'code_block' && !SELF_CLOSING.has(token.type);
+		if (carries) {
+			token.attrSet('data-line', owner.id);
+			token.attrSet('id', `line-${owner.id}`);
+		}
+		const end = SELF_CLOSING.has(token.type) ? i : closeIndex(i);
+		for (; i < end;) out.push(tokens[++i]!);
+		out.push(rowFor(owner.id, label, !carries));
+	}
+	state.tokens = out;
+});
+
 /**
  * Markdown to safe HTML. Raw HTML in the source is shown as text. Output never has a `style`
  * attribute, an image, a script, or a link that is not web, email or internal. Pass `resolveLink`
  * to turn `[[Title]]` into a link; without a result it is plain text.
  */
 export function render(source: string, options: RenderOptions = {}): SafeHtml {
-	return md.render(source, { resolveLink: options.resolveLink }) as SafeHtml;
+	return md.render(source, { ...options }) as SafeHtml;
 }
 
 /**

@@ -77,7 +77,8 @@ test.describe('three people, from sign-up to an official SOP', () => {
 						return false;
 					}
 				},
-				{ timeout: 60_000, message: failure }
+				// A busy laptop running three other servers and four browsers has taken over a minute.
+				{ timeout: 120_000, message: failure }
 			)
 			.toBe(true);
 	});
@@ -208,13 +209,15 @@ test.describe('three people, from sign-up to an official SOP', () => {
 			await cara!.goto(`${path}/activity`);
 			await expect(waiting(cara!)).toContainText('Checking takes too long');
 			await cara!.goto(path);
-			await expect(cara!.getByRole('listitem').filter({ hasText: /^Second step$/ })).toBeVisible();
+			await expect(
+				cara!.getByRole('listitem').filter({ hasText: /^Second step\s*(Why\?)?$/ })
+			).toBeVisible();
 
 			// The deadline is 48 hours; the page of anyone who opens the document afterwards closes it.
 			goAhead(49);
 			await cara!.goto(path);
 			await expect(
-				cara!.getByRole('listitem').filter({ hasText: /^Second step, checked$/ })
+				cara!.getByRole('listitem').filter({ hasText: /^Second step, checked\s*(Why\?)?$/ })
 			).toBeVisible();
 			await cara!.goto(`${path}/activity`);
 			await expect(cara!.getByText('Nothing is waiting.')).toBeVisible();
@@ -225,11 +228,11 @@ test.describe('three people, from sign-up to an official SOP', () => {
 			// The owner sees the same, and Ben's step is the changed one too.
 			await owner!.goto(path);
 			await expect(
-				owner!.getByRole('listitem').filter({ hasText: /^Second step, checked$/ })
+				owner!.getByRole('listitem').filter({ hasText: /^Second step, checked\s*(Why\?)?$/ })
 			).toBeVisible();
 			await ben!.goto(path);
 			await expect(
-				ben!.getByRole('listitem').filter({ hasText: /^Second step, checked$/ })
+				ben!.getByRole('listitem').filter({ hasText: /^Second step, checked\s*(Why\?)?$/ })
 			).toBeVisible();
 		} finally {
 			for (const c of contexts) await c.close();

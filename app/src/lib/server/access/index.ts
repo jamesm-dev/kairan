@@ -260,6 +260,25 @@ export async function readableDocumentIds(db: Db, accountId: string): Promise<st
 		.map((c) => c.documentId);
 }
 
+/**
+ * The documents in use the person can read ONLY because of a direct share: no team role, department or
+ * team ownership gives them doc:read. A subset of `readableDocumentIds`, worked out from the same grants.
+ */
+export async function readableOnlyByShare(db: Db, accountId: string): Promise<Set<string>> {
+	if (!isId(accountId)) return new Set();
+	const rows = await grantRows(db, { accountId, inUse: true });
+	const sources = new Map<string, Set<Source>>();
+	for (const row of rows) {
+		if (row.permission !== 'doc:read') continue;
+		const found = sources.get(row.documentId) ?? new Set<Source>();
+		found.add(row.source);
+		sources.set(row.documentId, found);
+	}
+	return new Set(
+		[...sources].filter(([, s]) => s.size === 1 && s.has('share')).map(([documentId]) => documentId)
+	);
+}
+
 export type { ReachPerson };
 
 export type DocumentReach = {
@@ -298,7 +317,8 @@ async function reachOf(
 	db: Db,
 	viewerId: string,
 	documentId: string,
-	organizationId: string
+	organizationId: string,
+	combined: ReturnType<typeof combine>
 ): Promise<DocumentReach> {
 	const [team] = await db
 		.select({ ownerId: organization.ownerAccountId })
@@ -357,7 +377,6 @@ async function reachOf(
 		.map((s) => ({ ...s, name: nameOf(s.accountId) }))
 		.sort((a, b) => natural(labelOf(a.accountId), labelOf(b.accountId)));
 
-	const combined = combine(await grantRows(db, { documentId }));
 	const people: ReachPerson[] = [...combined.values()]
 		.filter((c) => c.permissions.has('doc:read'))
 		.map((c) => ({
@@ -509,27 +528,51 @@ export async function linkTargets(
 	return targets;
 }
 
-/** NULL for unknown, malformed, unreadable, other-team and team-less ids ALIKE: the page makes every null the same 404. */
+/**
+ * NULL for unknown, malformed, unreadable, other-team and team-less ids ALIKE: the page makes every null the same 404.
+ * `line`: draw each block with a link to its record, `?line=<id>` on the same page (TSK-B808FA); `selected` is the one shown.
+ */
 export async function openDocument(
 	db: Db,
 	accountId: string,
-	documentId: string
+	documentId: string,
+	line?: { selected: string | null }
 ): Promise<DocumentPage | null> {
-	const permissions = await permissionsOn(db, accountId, documentId);
+	if (!isId(accountId) || !isId(documentId)) return null;
+	// Who holds what here is read once: it answers this person's access, as `permissionsOn` does, and
+	// is the list of who reaches the document below.
+	const combined = combine(await grantRows(db, { documentId }));
+	const permissions =
+		combined.get(`${documentId.toLowerCase()}|${accountId.toLowerCase()}`)?.permissions ??
+		new Set<Permission>();
 	if (!permissions.has('doc:read')) return null;
 	const [row] = await db
 		.select({ organizationId: document.organizationId })
 		.from(document)
 		.where(eq(document.id, documentId));
 	if (!row?.organizationId) return null;
-	const view = await readDocument(db, documentId);
-	if (!view) return null;
-	const find = linkFinder(await linkTargets(db, accountId, row.organizationId, view.markdown));
+	const read = await readDocument(db, documentId);
+	if (!read) return null;
+	// The rows the text was joined from name the blocks; they are not sent on to the page.
+	const { sections, ...view } = read;
+	// Only a text with a [[link]] in it needs the documents it could point at.
+	const find = view.markdown.includes('[[')
+		? linkFinder(await linkTargets(db, accountId, row.organizationId, view.markdown))
+		: () => null;
 	const html = render(view.markdown, {
 		resolveLink: (title) => {
 			const found = find(title);
 			return found ? { href: `/documents/${found.id}`, title: found.title } : null;
-		}
+		},
+		...(line
+			? {
+					lines: {
+						sections,
+						href: (id: string) => `?line=${id}#line-record`,
+						selected: line.selected
+					}
+				}
+			: {})
 	});
 	const hasDraft =
 		(await db.$count(
@@ -545,7 +588,7 @@ export async function openDocument(
 				? new Set([...permissions].filter((p) => p !== 'doc:edit' && p !== 'doc:approve'))
 				: permissions
 		),
-		reach: await reachOf(db, accountId, documentId, row.organizationId)
+		reach: await reachOf(db, accountId, documentId, row.organizationId, combined)
 	};
 }
 
@@ -579,6 +622,18 @@ export async function readExample(db: Db): Promise<ShownDocument | null> {
 		.from(document)
 		.where(eq(document.id, DEMO_DOCUMENT_ID));
 	if (!row || row.organizationId !== null) return null;
-	const view = await readDocument(db, DEMO_DOCUMENT_ID);
-	return view ? { ...view, html: render(view.markdown) } : null;
+	const read = await readDocument(db, DEMO_DOCUMENT_ID);
+	if (!read) return null;
+	// Without the rows the blocks are named from: the example page does not need them.
+	const { id, title, version, markdown, steps, record, archivedAt } = read;
+	return {
+		id,
+		title,
+		version,
+		markdown,
+		steps,
+		record,
+		archivedAt,
+		html: render(markdown)
+	};
 }

@@ -6,6 +6,7 @@ import { openDocument } from '#lib/server/access/index.ts';
 import { archiveDocument, restoreDocument } from '#lib/server/documents/archive.ts';
 import { diffBudget } from '#lib/documents/diff.ts';
 import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
+import { lineFrom, lineRecord, lineStart } from '#lib/server/documents/line.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
 import { catchUp } from '#lib/server/rounds/index.ts';
@@ -19,20 +20,42 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 	const db = await getDb();
 	// A round may have ended since the schedule last looked: the page shows what is official now.
 	await catchUp(db, locals.account?.id, params.id, new Date());
-	const page = locals.account ? await openDocument(db, locals.account.id, params.id) : null;
+	// `?line=<id>`: the step or block whose record is shown (TSK-B808FA); every block links to its own.
+	const lineId = lineFrom(url);
+	const page = locals.account
+		? await openDocument(db, locals.account.id, params.id, { selected: lineId })
+		: null;
 	if (!page || !locals.account) error(404, 'There is no document here.');
 	const budget = diffBudget();
-	const pending = await documentPending(db, locals.account.id, params.id, { budget });
+	// openDocument has just checked what this person may do here: History and Pending do not ask again.
+	// An archived document's list leaves out what it no longer allows, so Pending asks for itself there.
+	const held = new Set(page.permissions);
+	const pending = await documentPending(db, locals.account.id, params.id, {
+		budget,
+		known: page.document.archivedAt ? undefined : held
+	});
 	const history = await documentHistory(db, locals.account.id, params.id, {
 		older: olderFrom(url),
-		budget
+		budget,
+		permissions: held
 	});
 	if (!pending || !history) error(404, 'There is no document here.');
 	// `?edit`: the team owner edits the text in place. For anyone else the page is the page to read.
 	const editor = url.searchParams.has('edit')
 		? await openOwnerEditor(db, locals.account.id, params.id)
 		: null;
-	return { page, pending, history, editor, activity: activityState(cookies.get(ACTIVITY_COOKIE)) };
+	const line = lineId
+		? await lineRecord(db, locals.account.id, params.id, lineId, lineStart(url))
+		: null;
+	return {
+		page,
+		pending,
+		history,
+		editor,
+		lineId,
+		line,
+		activity: activityState(cookies.get(ACTIVITY_COOKIE))
+	};
 };
 
 export const actions = {

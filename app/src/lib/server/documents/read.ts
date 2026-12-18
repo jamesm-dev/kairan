@@ -17,13 +17,16 @@ export type DocumentView = {
 	archivedAt: Date | null;
 };
 
+/** What `readDocument` returns for a page that draws its blocks selectable: the very rows the text was joined from. */
+export type DocumentRead = DocumentView & { sections: { id: string; text: string }[] };
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * The official text of one document, or null when there is none with this id. Does not check access:
  * never from a route. Routes go through `openDocument` (access/index.ts).
  */
-export async function readDocument(db: Db, id: string): Promise<DocumentView | null> {
+export async function readDocument(db: Db, id: string): Promise<DocumentRead | null> {
 	// Anything else makes Postgres raise an error instead of finding nothing.
 	if (!UUID.test(id)) return null;
 	// One query after another: each process holds one connection, so "at once" would only queue.
@@ -48,6 +51,7 @@ export async function readDocument(db: Db, id: string): Promise<DocumentView | n
 		.where(and(eq(event.documentId, id), notInArray(event.type, QUIET_EVENTS)));
 	return {
 		...found,
+		sections: sections.map((s) => ({ id: s.id, text: s.text })),
 		markdown: sections.map((s) => s.text).join(''),
 		steps: sections.filter((s) => s.kind === 'step').length,
 		record: { entries: log?.entries ?? 0, lastAt: log?.lastAt ?? null }

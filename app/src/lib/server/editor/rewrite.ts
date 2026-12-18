@@ -117,7 +117,8 @@ export function rewrite(
 		type: string,
 		sectionId: string,
 		before: string | null,
-		after: string | null
+		after: string | null,
+		place: string | null = null
 	): NewEvent => ({
 		documentId: doc.id,
 		organizationId: by.organizationId,
@@ -128,17 +129,33 @@ export function rewrite(
 		at: by.at,
 		before,
 		after,
-		reason: by.reason
+		reason: by.reason,
+		place
 	});
+	// Where each added or moved step ends up: after the step before it in the new text.
+	const finalId = (i: number) => (order[i]!.id ?? added.get(i))!;
+	const after = (i: number) => (i === 0 ? 'first' : finalId(i - 1));
+	const slotOf = new Map(order.map((_, i) => [finalId(i), i]));
+	const slot = (id: string) => slotOf.get(id)!;
 	const events = changes.map((c) =>
 		c.type === 'edit'
 			? note('section.edited', c.id, c.before, c.after)
 			: c.type === 'add'
-				? note('section.added', added.get(c.position)!, null, c.text)
+				? note('section.added', added.get(c.position)!, null, c.text, after(c.position))
 				: c.type === 'remove'
 					? note('section.removed', c.id, c.before, null)
-					: note('section.moved', c.id, String(c.from), String(c.to))
+					: note('section.moved', c.id, String(c.from), String(c.to), after(slot(c.id)))
 	);
+
+	// Steps that are added or moved go last, in the order of their places in the new text, so that
+	// replaying the entries one by one puts each right after a step that is already there.
+	const placedAt = (e: NewEvent) =>
+		e.type === 'section.added' || e.type === 'section.moved' ? slot(e.sectionId!) : -1;
+	events.sort((a, b) => {
+		const pa = placedAt(a);
+		const pb = placedAt(b);
+		return (pa < 0 ? 0 : 1) - (pb < 0 ? 0 : 1) || pa - pb;
+	});
 
 	const version = doc.version + 1;
 	const write = async (tx: Db) => {

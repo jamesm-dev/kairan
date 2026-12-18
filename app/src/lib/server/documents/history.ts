@@ -27,6 +27,7 @@ import {
 } from 'drizzle-orm';
 import { compareText, diffBudget, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
+import type { Permission } from '#lib/permissions.ts';
 import {
 	account,
 	document,
@@ -70,7 +71,11 @@ export type HistoryEntry = {
 	title: string;
 	/** Changes to who can see it, in words, at most NOTES_SHOWN. */
 	notes: string[];
-	/** The changed steps, in the order the change recorded them, at most STEPS_SHOWN. */
+	/**
+	 * The changed steps, in the order the change recorded them, at most STEPS_SHOWN. Since migration 0013 a
+	 * change records its edits and removals first, then its additions and moves in their new order, so the
+	 * record replays (documents/replay.ts).
+	 */
 	steps: HistoryStep[];
 	/** How many more steps changed than are shown. */
 	more: number;
@@ -95,6 +100,8 @@ const NOTES_SHOWN = 12;
 export const STEP_CHARACTERS = 2_000;
 /** Log rows read for one page: enough for a document created with the most steps allowed. */
 const ROWS = 2_500;
+/** Rows read first: nearly every page is whole in them (HISTORY_PAGE entries of a few rows, and one more). */
+const FIRST_ROWS = 150;
 /** Log rows looked through for the words of the moved steps on one page. */
 const MOVE_ROWS = 5_000;
 
@@ -316,9 +323,15 @@ export async function documentHistory(
 	db: Db,
 	viewerId: string,
 	documentId: string,
-	options: { older?: number | null; budget?: DiffBudget } = {}
+	options: {
+		older?: number | null;
+		budget?: DiffBudget;
+		/** What `openDocument` already worked out for this same person and document: not asked twice. */
+		permissions?: ReadonlySet<Permission>;
+	} = {}
 ): Promise<DocumentHistory | null> {
-	if (!(await permissionsOn(db, viewerId, documentId)).has('doc:read')) return null;
+	const permissions = options.permissions ?? (await permissionsOn(db, viewerId, documentId));
+	if (!permissions.has('doc:read')) return null;
 	const [doc] = await db
 		.select({
 			title: document.title,
@@ -364,30 +377,41 @@ export async function documentHistory(
 	}
 
 	// The facts first, without the text: enough to group and page.
-	const read = await db
-		.select({
-			id: event.id,
-			sectionId: event.sectionId,
-			type: event.type,
-			actorLabel: event.actorLabel,
-			viaAgent: event.viaAgent,
-			at: event.at,
-			reason: event.reason,
-			submissionId: event.submissionId
-		})
-		.from(event)
-		.where(and(ofDocument, below))
-		.orderBy(desc(event.id))
-		.limit(ROWS);
-	const rows: Row[] = read.map((r) => ({ ...r, numbers: false, quiet: false }));
-
+	const facts = (limit: number) =>
+		db
+			.select({
+				id: event.id,
+				sectionId: event.sectionId,
+				type: event.type,
+				actorLabel: event.actorLabel,
+				viaAgent: event.viaAgent,
+				at: event.at,
+				reason: event.reason,
+				submissionId: event.submissionId
+			})
+			.from(event)
+			.where(and(ofDocument, below))
+			.orderBy(desc(event.id))
+			.limit(limit);
+	const toRows = (read: Awaited<ReturnType<typeof facts>>): Row[] =>
+		read.map((r) => ({ ...r, numbers: false, quiet: false }));
+	let limit = FIRST_ROWS;
+	let rows = toRows(await facts(limit));
 	let found = groups(rows);
+	// An entry that another follows is whole: a short read that reaches past a page of entries has them
+	// all. Otherwise (entries of hundreds of rows, a document created with all its steps) read on.
+	if (rows.length === limit && found.length <= HISTORY_PAGE) {
+		limit = ROWS;
+		rows = toRows(await facts(limit));
+		found = groups(rows);
+	}
+
 	// The last group may go on past the rows read: it starts the next page, unless it is all there is.
 	let next: number | null = null;
-	if (rows.length === ROWS && found.length > 1) found = found.slice(0, -1);
+	if (rows.length === limit && found.length > 1) found = found.slice(0, -1);
 	if (found.length > HISTORY_PAGE) found = found.slice(0, HISTORY_PAGE);
 	const shownRows = found.reduce((n, g) => n + g.length, 0);
-	if (shownRows < rows.length || rows.length === ROWS) {
+	if (shownRows < rows.length || rows.length === limit) {
 		// Where the next page starts: how many of the document's entries are older than the last shown.
 		const oldest = found.at(-1)!.at(-1)!.id;
 		next = await db.$count(event, and(ofDocument, lt(event.id, oldest)));

@@ -1,13 +1,13 @@
 /**
  * Archiving a document and bringing it back (epic "Accounts And Document Access", TSK-20EB87). Someone
- * holding doc:delete on the document does either; nobody else does, the team owner included unless a
+ * holding doc:read and doc:delete on the document does either; nobody else does, the team owner included unless a
  * role of theirs holds it. An archived document keeps its text, its record and its places: it only
  * leaves every list, and every way of changing it is closed until it is brought back. It still opens
  * at its address for the people who could read it.
  *
  * Each is one record() call with one entry, carrying the actor's label, the moment passed in and the
  * reason if one was given. Refused: no entry, no change, and the same answer for a document that does
- * not exist, is not the actor's team's, or one they hold no doc:delete on.
+ * not exist, is not the actor's team's, or one they do not hold both doc:read and doc:delete on.
  */
 import { and, eq } from 'drizzle-orm';
 import { permissionsOn } from '#lib/server/access/index.ts';
@@ -26,7 +26,7 @@ export const WAITING =
 const ALREADY_ARCHIVED = 'This document is already archived.';
 const NOT_ARCHIVED = 'This document is not archived.';
 
-/** The actor's membership and the document, when it is in their team and they hold doc:delete on it. */
+/** The actor's membership and the document, when it is in their team and they hold doc:read and doc:delete on it. */
 async function held(db: Db, actorId: string, documentId: unknown) {
 	const member = await memberOf(db, actorId);
 	if (!member || !isId(documentId)) return null;
@@ -35,7 +35,9 @@ async function held(db: Db, actorId: string, documentId: unknown) {
 		.from(document)
 		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
 	if (!doc) return null;
-	if (!(await permissionsOn(db, actorId, doc.id)).has('doc:delete')) return null;
+	// The rule the Archived list uses (documentIdsWith): read and delete both.
+	const perms = await permissionsOn(db, actorId, doc.id);
+	if (!perms.has('doc:read') || !perms.has('doc:delete')) return null;
 	return { member, doc };
 }
 
