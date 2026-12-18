@@ -15,7 +15,7 @@ import {
 
 const facts: FoundFacts = {
 	status: 'open',
-	changeWaitsAtSameRevision: true,
+	changeStands: true,
 	changeQuoteStands: true,
 	otherQuoteStands: true,
 	coveredBySameStep: false
@@ -34,9 +34,15 @@ describe('TSK-C70989 when a found clash is open', () => {
 		expect(quoteStands('Open at ten. Open at nine.', 'Open at nine')).toBe(true);
 		expect(quoteStands('Open at ten.', 'Open at nine')).toBe(false);
 	});
+	it('a quote with its list number stands when an insertion renumbers the line', () => {
+		expect(quoteStands('4. Lock the door\n', '3. Lock the door')).toBe(true);
+		expect(quoteStands('- Lock the door\n', '3. Lock the door')).toBe(true);
+		expect(quoteStands('4. Lock up\n', '3. Lock the door')).toBe(false);
+		expect(quoteStands('4. Lock the door\n', '3. ')).toBe(false);
+	});
 	it('is open while everything holds', () => expect(foundState(facts)).toBe('open'));
 	it.each([
-		['change moved', { changeWaitsAtSameRevision: false }],
+		['change no longer stands', { changeStands: false }],
 		['change quote gone', { changeQuoteStands: false }],
 		['other quote gone', { otherQuoteStands: false }],
 		['same-step covers', { coveredBySameStep: true }]

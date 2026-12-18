@@ -1,4 +1,4 @@
-import { eq, like } from 'drizzle-orm';
+import { desc, eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACTIVITY_DOCUMENT, DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
 import { openLocal } from '#lib/server/db/local.ts';
@@ -8,7 +8,18 @@ import { account, document, event, section, submission } from '#lib/server/db/sc
 import type { Opened } from '#lib/server/db/types.ts';
 import { seedDemo } from './demo.ts';
 import { removeMember } from '#lib/server/team/index.ts';
-import { CLASH_ACCEPTED, CLASH_SETTLED } from '#lib/server/rounds/events.ts';
+import {
+	CLASH_ACCEPTED,
+	CLASH_ASKED,
+	CLASH_COMBINE_ASKED,
+	CLASH_FOUND,
+	CLASH_NOT_A_CLASH,
+	CLASH_SETTLED,
+	SUGGESTION_IGNORED,
+	SUGGESTION_OFFERED,
+	SUGGESTION_TAKEN
+} from '#lib/server/rounds/events.ts';
+import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import { LINE_PAGE, lineFrom, lineRecord, lineStart, sentenceOf } from './line.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
@@ -184,6 +195,57 @@ describe('TSK-B808FA the record of one line', () => {
 			'Someone removed it through an agent.'
 		]);
 		expect(line.entries.at(-4)!.reason).toBe('Closer');
+	});
+
+	it('TSK-C47CB4 lists what the checker found, what people answered and what became of its advice', async () => {
+		const [doc] = await opened.db
+			.select()
+			.from(document)
+			.where(eq(document.id, ACTIVITY_DOCUMENT.id));
+		const [last] = await opened.db
+			.select({ id: section.id })
+			.from(section)
+			.where(eq(section.documentId, ACTIVITY_DOCUMENT.id))
+			.orderBy(desc(section.position))
+			.limit(1);
+		const base = { documentId: doc!.id, organizationId: doc!.organizationId, sectionId: last!.id };
+		const at = (n: number) => new Date(NOW.getTime() + (500 + n) * 1000);
+		const made = (n: number, type: string, actorLabel: string) => ({
+			...base,
+			type,
+			actorLabel,
+			at: at(n)
+		});
+		await record(
+			opened.db,
+			[
+				made(0, CLASH_FOUND, CLAUDE_CHECKER_LABEL),
+				made(1, CLASH_ASKED, CLAUDE_CHECKER_LABEL),
+				made(2, 'clash.kept', 'Ana'),
+				made(3, 'clash.combined', 'Ana'),
+				made(4, 'clash.dropped', 'Ana'),
+				made(5, CLASH_NOT_A_CLASH, 'Ana'),
+				made(6, CLASH_COMBINE_ASKED, 'Ana'),
+				made(7, SUGGESTION_OFFERED, PRACTICE_CHECKER_LABEL),
+				made(8, SUGGESTION_TAKEN, 'Ana'),
+				made(9, SUGGESTION_IGNORED, 'Ana')
+			],
+			() => Promise.resolve()
+		);
+		const line = (await lineRecord(opened.db, owner, ACTIVITY_DOCUMENT.id, last!.id, 0))!;
+		const said = line.entries.map((e) => e.said).slice(-10);
+		expect(said).toEqual([
+			`${CLAUDE_CHECKER_LABEL} found a clash over it with another line.`,
+			`${CLAUDE_CHECKER_LABEL} asked a person to answer a clash over it.`,
+			'Ana kept their version in a clash over it.',
+			'Ana combined the versions in a clash over it.',
+			'Ana gave up their version in a clash over it.',
+			'Ana said a clash over it is not a clash.',
+			'Ana asked for a combined version in a clash over it.',
+			`${PRACTICE_CHECKER_LABEL} offered a practice suggestion for it.`,
+			'Ana took a suggestion for it.',
+			'Ana set a suggestion for it aside.'
+		]);
 	});
 
 	it('writes what each person said, left out included', () => {

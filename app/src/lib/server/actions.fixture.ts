@@ -9,7 +9,11 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import type { Permission } from '#lib/permissions.ts';
 import {
+	checkEntry,
 	documentDepartment,
+	foundClash,
+	foundClashSide,
+	suggestion,
 	documentShare,
 	section,
 	submissionStep,
@@ -56,7 +60,13 @@ export type Kind =
 	/** The document is archived, by someone holding doc:delete. */
 	| 'archived'
 	/** For doc:read: the others hold the other three permissions, written straight into the tables. */
-	| 'placed';
+	| 'placed'
+	/**
+	 * Two official lines the checker found clashing, and a suggestion of wording: `holder` and `lacking` are each
+	 * the last editor of a line, so only the permission stands between them and the answer (holding doc:read
+	 * means the placed arrangement above).
+	 */
+	| 'clashing';
 
 export type Scene = {
 	kind: Kind;
@@ -77,6 +87,14 @@ export type Scene = {
 	author: string | null;
 	/** The drafts saved before the action, by person: what a submit carries. */
 	saved: Map<string, { baseVersion: number; savedAt: string }>;
+	/** For 'clashing': what each of the two sends back with an answer, and the suggestion of wording. */
+	found: {
+		holder: { clashId: string; seen: string };
+		lacking: { clashId: string; seen: string };
+		suggestionId: string;
+		/** What the owner, who is on neither side, sends back to break a tie. */
+		seenBoth: string;
+	} | null;
 };
 
 export function actionWorld(db: () => Db) {
@@ -105,7 +123,7 @@ export function actionWorld(db: () => Db) {
 		let removed: string;
 		let author: string | null = null;
 
-		if (kind === 'placed') {
+		if (kind === 'placed' || (kind === 'clashing' && permission === 'doc:read')) {
 			// Reading is what the others lack: a role written straight into the tables with every other
 			// permission and not doc:read (the app never makes one), on a document in no department.
 			holder = await s.join('Viewer');
@@ -137,7 +155,8 @@ export function actionWorld(db: () => Db) {
 				removed,
 				stranger,
 				author,
-				saved
+				saved,
+				found: kind === 'clashing' ? await clashes(s, holder, lacking) : null
 			};
 		}
 
@@ -213,7 +232,105 @@ export function actionWorld(db: () => Db) {
 			removed,
 			stranger,
 			author,
-			saved
+			saved,
+			found: kind === 'clashing' ? await clashes(s, holder, lacking) : null
+		};
+	}
+
+	/**
+	 * Two clashes between official lines, written straight into the tables: `holder` last wrote the door line
+	 * and `lacking` the shop line, each against the till line that a third person wrote; and a suggestion of
+	 * wording for the door line.
+	 */
+	async function clashes(
+		s: { id: string; orgId: string; join: (role: string) => Promise<string> },
+		holder: string,
+		lacking: string
+	): Promise<NonNullable<Scene['found']>> {
+		const peer = await s.join('Editor');
+		const lines = await db()
+			.select()
+			.from(section)
+			.where(eq(section.documentId, s.id))
+			.orderBy(asc(section.position));
+		const [shop, till, door] = lines as [
+			(typeof lines)[number],
+			(typeof lines)[number],
+			(typeof lines)[number]
+		];
+		const wrote = async (accountId: string, sectionId: string) =>
+			db()
+				.insert(event)
+				.values({
+					documentId: s.id,
+					organizationId: s.orgId,
+					sectionId,
+					type: 'section.edited',
+					actorLabel: await labelOf(accountId),
+					viaAgent: false,
+					at: at(-50)
+				});
+		await wrote(peer, till.id);
+		await wrote(holder, door.id);
+		await wrote(lacking, shop.id);
+		const [check] = await db()
+			.insert(checkEntry)
+			.values({
+				kind: 'check',
+				documentId: s.id,
+				organizationId: s.orgId,
+				status: 'done',
+				notBefore: T0,
+				enqueuedAt: T0
+			})
+			.returning({ id: checkEntry.id });
+		const clash = async (against: typeof door, quote: string, editor: string) => {
+			const [made] = await db()
+				.insert(foundClash)
+				.values({
+					documentId: s.id,
+					organizationId: s.orgId,
+					checkId: check!.id,
+					submissionId: null,
+					revision: null,
+					sectionId: till.id,
+					text: till.text,
+					quote: 'Count the till',
+					otherSubmissionId: null,
+					otherSectionId: against.id,
+					otherText: against.text,
+					otherQuote: quote,
+					why: 'They disagree.',
+					status: 'open'
+				})
+				.returning({ id: foundClash.id });
+			await db()
+				.insert(foundClashSide)
+				.values([
+					{ clashId: made!.id, accountId: peer, role: 'change' },
+					{ clashId: made!.id, accountId: editor, role: 'other' }
+				]);
+			return { clashId: made!.id, seen: till.text };
+		};
+		const [advice] = await db()
+			.insert(suggestion)
+			.values({
+				kind: 'wording',
+				documentId: s.id,
+				submissionId: null,
+				sectionId: door.id,
+				seen: door.text,
+				baseVersion: 1,
+				text: '3. Lock the door properly\n',
+				state: 'offered',
+				at: at(-40)
+			})
+			.returning({ id: suggestion.id });
+		return {
+			holder: await clash(door, 'Lock the door', holder),
+			lacking: await clash(shop, 'Open the shop', lacking),
+			suggestionId: advice!.id,
+			seenBoth: JSON.stringify([till.text, door.text])
 		};
 	}
 
@@ -239,6 +356,10 @@ export function actionWorld(db: () => Db) {
 				.select()
 				.from(documentDepartment)
 				.orderBy(asc(documentDepartment.documentId), asc(documentDepartment.departmentId)),
+			found: await db().select().from(foundClash).orderBy(asc(foundClash.id)),
+			foundSides: await db().select().from(foundClashSide).orderBy(asc(foundClashSide.id)),
+			advice: await db().select().from(suggestion).orderBy(asc(suggestion.id)),
+			line: await db().select().from(checkEntry).orderBy(asc(checkEntry.id)),
 			shared: await db()
 				.select()
 				.from(documentShare)

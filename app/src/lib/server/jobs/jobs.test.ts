@@ -56,6 +56,13 @@ describe('TSK-B7262A the background jobs', () => {
 				'a test secret that is long enough to lock with'
 			)
 		).toBe(true);
+		// A line break saved with the setting does not lock the tick out: it sends the trimmed value.
+		expect(
+			mayStartJob(
+				'Bearer a test secret that is long enough to lock with',
+				'a test secret that is long enough to lock with\n'
+			)
+		).toBe(true);
 		for (const [header, secret] of [
 			['Bearer wrong', 'a test secret that is long enough to lock with'],
 			[
@@ -66,6 +73,8 @@ describe('TSK-B7262A the background jobs', () => {
 			['Bearer ', ''],
 			// Right, but too short to be safe from guessing.
 			['Bearer short', 'short'],
+			// Spaces do not make a short secret long.
+			['Bearer short', `  short${' '.repeat(40)}`],
 			['Bearer undefined', undefined]
 		] as const) {
 			expect(mayStartJob(header, secret)).toBe(false);

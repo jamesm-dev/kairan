@@ -15,6 +15,7 @@ import {
 	teamKey
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { kick } from '#lib/server/checks/kick.ts';
 import { letGoOfAll, sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 import { endMembership, memberOf, type Member } from '#lib/server/team/index.ts';
 import type { Problems } from './index.ts';
@@ -138,11 +139,13 @@ export async function deleteAccount(
 		// The list grows inside the change, as when the owner removes a member: one entry for every invite
 		// link and key a departing owner leaves behind, and for every share withdrawn.
 		const events = [said('member.left', member.label, 'Deleted their account.')];
+		// A round they leave behind may be over: its wording pass is queued, and the checker started after.
+		let passOffered = false;
 		await record(db, events, async (tx) => {
 			// Their waiting changes go back first (ADR-0026). That locks those documents before the account and
 			// the membership, the order a round going out or a share takes them in. Undone if the account is gone.
 			const leaving = { accountId, label: member.label };
-			await sendBackOnLeaving(tx, member.organizationId, leaving, now, events);
+			passOffered = await sendBackOnLeaving(tx, member.organizationId, leaving, now, events);
 			await stillHere(tx);
 			// Their membership, locked: if the owner removed them a moment ago, start again from the top.
 			const [held] = await tx
@@ -173,6 +176,7 @@ export async function deleteAccount(
 			await endMembership(tx, member, leaving, now, events);
 			await emptied(tx);
 		});
+		if (passOffered) void kick();
 		return { ok: true };
 	} catch (error) {
 		if (error instanceof Refused) return formProblem(error.problem);

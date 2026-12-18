@@ -53,8 +53,10 @@ export function tick(
  * Kairan itself. No secret set, or one shorter than 32 characters, means nobody may call it.
  */
 export function mayStartJob(authorization: string | null, secret: string | undefined): boolean {
-	if (!secret || secret.length < MIN_JOB_SECRET || !authorization) return false;
+	// Trimmed as the tick trims what it sends, so a stray space or line break in the setting cannot lock it out.
+	const kept = secret?.trim();
+	if (!kept || kept.length < MIN_JOB_SECRET || !authorization) return false;
 	const given = Buffer.from(authorization);
-	const wanted = Buffer.from(`Bearer ${secret}`);
+	const wanted = Buffer.from(`Bearer ${kept}`);
 	return given.length === wanted.length && timingSafeEqual(given, wanted);
 }

@@ -8,6 +8,7 @@ import type { NewEvent } from '#lib/server/db/record.ts';
 import { document, submission, submissionStep } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { CHANGE_BACK } from './events.ts';
+import { offerPass } from './pass.ts';
 
 /** Why a change went back, in `submission.backWhy` and its entry's `after`: its author left the team. */
 export const LEFT = 'left';
@@ -17,6 +18,7 @@ export const LEFT = 'left';
  * account or membership is locked: it first takes the row lock of each document it changes, in one order,
  * as sharing and a round going out lock a document before the member, so they take turns. A change
  * submitted at this very moment, on a document not locked here, goes back when its round closes instead.
+ * Whether a pass was queued (see `offerPass`).
  */
 export async function sendBackOnLeaving(
 	tx: Db,
@@ -24,7 +26,7 @@ export async function sendBackOnLeaving(
 	person: { accountId: string; label: string },
 	now: Date,
 	events: NewEvent[]
-): Promise<void> {
+): Promise<boolean> {
 	const theirs = and(
 		eq(submission.organizationId, organizationId),
 		eq(submission.accountId, person.accountId),
@@ -35,7 +37,7 @@ export async function sendBackOnLeaving(
 		.from(submission)
 		.where(theirs)
 		.orderBy(asc(submission.documentId));
-	if (on.length === 0) return;
+	if (on.length === 0) return false;
 	const ids = on.map((d) => d.id);
 	await tx
 		.select({ id: document.id })
@@ -52,6 +54,7 @@ export async function sendBackOnLeaving(
 			documentId: submission.documentId,
 			organizationId: submission.organizationId,
 			reason: submission.reason,
+			outAt: submission.outAt,
 			submittedAt: submission.submittedAt
 		});
 	sent.sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime() || cmp(a.id, b.id));
@@ -68,6 +71,17 @@ export async function sendBackOnLeaving(
 			before: now.toISOString(),
 			after: LEFT
 		});
+	// One of them may have been the last of its send-out to be settled: the pass is offered then. When this
+	// says true, the caller calls `kick()` once the transaction has committed.
+	let offered = false;
+	const rounds = new Set<string>();
+	for (const change of sent) {
+		const round = `${change.documentId} ${change.outAt?.getTime()}`;
+		if (rounds.has(round)) continue;
+		rounds.add(round);
+		offered = (await offerPass(tx, change, now)) || offered;
+	}
+	return offered;
 }
 
 /**

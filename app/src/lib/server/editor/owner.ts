@@ -14,10 +14,13 @@
 import { and, eq } from 'drizzle-orm';
 import { validateTitle } from '#lib/documents/markdown/index.ts';
 import { linkTargets } from '#lib/server/access/index.ts';
+import { asChangesFromEvents } from '#lib/server/checks/changes.ts';
+import { kick } from '#lib/server/checks/kick.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { advanceDocument } from '#lib/server/rounds/index.ts';
+import { enqueueDirectCheck } from '#lib/server/rounds/pass.ts';
 import {
 	foreignKeyViolation,
 	isId,
@@ -146,7 +149,8 @@ export async function ownerEdit(
 		reason: typed || NO_REASON_GIVEN,
 		at: now
 	};
-	const change = rewrite(doc, await sectionsOf(db, doc.id), checked.text, by);
+	const base = await sectionsOf(db, doc.id);
+	const change = rewrite(doc, base, checked.text, by);
 	if (!change && !renamed) return problem('Nothing has changed.');
 	const entry = { ...by, documentId: doc.id, viaAgent: false };
 	try {
@@ -165,8 +169,22 @@ export async function ownerEdit(
 					throw new Stop(problem(STALE));
 				if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
 				await change?.write(tx);
+				// Official at once, and checked all the same (ADR-0032 rule 1).
+				if (change)
+					await enqueueDirectCheck(tx, {
+						documentId: doc.id,
+						organizationId: member.organizationId,
+						version: change.version,
+						changes: asChangesFromEvents(
+							change.events,
+							by.reason,
+							(id) => base.find((b) => b.id === id)?.text ?? null
+						),
+						now
+					});
 			}
 		);
+		if (change) void kick();
 	} catch (error) {
 		if (error instanceof Stop) {
 			if (error.answer.problem !== STALE) return error.answer;

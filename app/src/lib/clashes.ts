@@ -13,15 +13,27 @@ export type FoundState = FoundStatus | 'over';
  * Whether a quote still stands in the text it was taken from: an exact piece of it, never empty and never
  * only spaces (like verify() in the mediator). A quote that appears twice stands while any copy remains: if
  * the copy that clashed was edited away and another identical one is left, the clash stays open, because the
- * words it quotes are still there to settle.
+ * words it quotes are still there to settle. A leading list number is not part of the words: renumbering
+ * a line does not make its quote fall.
  */
-export const quoteStands = (text: string, quote: string): boolean =>
-	quote.trim() !== '' && text.includes(quote);
+export const quoteStands = (text: string, quote: string): boolean => {
+	if (quote.trim() === '') return false;
+	if (text.includes(quote)) return true;
+	// An unrelated insertion renumbers a list: a quote that began with the old number still stands.
+	const bare = withoutMarker(quote);
+	return bare.trim() !== '' && withoutMarker(text).includes(bare);
+};
+
+/** A line's text without the list marker it begins with: "3. Lock up" is "Lock up", as is "- Lock up". */
+const withoutMarker = (text: string) => text.replace(/^\s*(?:\d+[.)]|[-*+])[ \t]+/, '');
 
 export type FoundFacts = {
 	status: FoundStatus;
-	/** The change still waits, at the revision the checker read. */
-	changeWaitsAtSameRevision: boolean;
+	/**
+	 * The change side still stands (ADR-0032 rule 3): the change waits at the revision the checker read, or
+	 * it is official and its quote still stands in the official line it made.
+	 */
+	changeStands: boolean;
 	changeQuoteStands: boolean;
 	otherQuoteStands: boolean;
 	/** A same-step clash (ADR-0020) already covers this step. */
@@ -31,10 +43,7 @@ export type FoundFacts = {
 /** Closed means closed; otherwise open only while everything the checker read still holds. */
 export function foundState(f: FoundFacts): FoundState {
 	if (f.status !== 'open') return f.status;
-	return f.changeWaitsAtSameRevision &&
-		f.changeQuoteStands &&
-		f.otherQuoteStands &&
-		!f.coveredBySameStep
+	return f.changeStands && f.changeQuoteStands && f.otherQuoteStands && !f.coveredBySameStep
 		? 'open'
 		: 'over';
 }

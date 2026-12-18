@@ -22,7 +22,18 @@ import {
 import type { Db } from '#lib/server/db/types.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { answersGiven, type AnswerShown } from '#lib/server/rounds/answers.ts';
-import { CLASH_ACCEPTED, CLASH_SETTLED } from '#lib/server/rounds/events.ts';
+import {
+	CLASH_ACCEPTED,
+	CLASH_ASKED,
+	CLASH_COMBINE_ASKED,
+	CLASH_FOUND,
+	CLASH_NOT_A_CLASH,
+	CLASH_SETTLED,
+	SUGGESTION_IGNORED,
+	SUGGESTION_OFFERED,
+	SUGGESTION_TAKEN
+} from '#lib/server/rounds/events.ts';
+import { PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import { words } from './history.ts';
 
 export type LineEntry = {
@@ -59,7 +70,18 @@ const TYPES = [
 	'section.moved',
 	'section.removed',
 	CLASH_ACCEPTED,
-	CLASH_SETTLED
+	CLASH_SETTLED,
+	// What came of the checker's part, and of what people did with its advice.
+	CLASH_FOUND,
+	CLASH_ASKED,
+	'clash.kept',
+	'clash.combined',
+	'clash.dropped',
+	CLASH_NOT_A_CLASH,
+	CLASH_COMBINE_ASKED,
+	SUGGESTION_OFFERED,
+	SUGGESTION_TAKEN,
+	SUGGESTION_IGNORED
 ];
 
 /** The line a page asks for: its id, or null for none or something that cannot be one. */
@@ -236,6 +258,38 @@ export async function lineRecord(
 				break;
 			case 'section.removed':
 				sentence = `${who} removed it${how}.`;
+				break;
+			case CLASH_FOUND:
+				sentence = `${who} found a clash over it with another line.`;
+				break;
+			case CLASH_ASKED:
+				sentence = `${who} asked a person to answer a clash over it.`;
+				break;
+			case 'clash.kept':
+				sentence = `${who} kept their version in a clash over it${how}.`;
+				break;
+			case 'clash.combined':
+				sentence = `${who} combined the versions in a clash over it${how}.`;
+				break;
+			case 'clash.dropped':
+				sentence = `${who} gave up their version in a clash over it${how}.`;
+				break;
+			case CLASH_NOT_A_CLASH:
+				sentence = `${who} said a clash over it is not a clash${how}.`;
+				break;
+			case CLASH_COMBINE_ASKED:
+				sentence = `${who} asked for a combined version in a clash over it${how}.`;
+				break;
+			case SUGGESTION_OFFERED:
+				sentence = `${who} offered a ${
+					r.actorLabel === PRACTICE_CHECKER_LABEL ? 'practice ' : ''
+				}suggestion for it.`;
+				break;
+			case SUGGESTION_TAKEN:
+				sentence = `${who} took a suggestion for it${how}.`;
+				break;
+			case SUGGESTION_IGNORED:
+				sentence = `${who} set a suggestion for it aside${how}.`;
 				break;
 			default: {
 				const author = authorOf.get(r.submissionId ?? '');
