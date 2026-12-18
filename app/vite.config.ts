@@ -48,7 +48,7 @@ export default defineConfig(({ command, mode }) => {
 		test: {
 			expect: { requireAssertions: true },
 			// A forgotten it.only would run that one test and pass. Refused everywhere, not only with a CI
-			// setting, since the checks run at push (ADR-0025). To run one file: pnpm test:unit <name>.
+			// setting, since the checks also run at push (ADR-0025). To run one file: pnpm test:unit <name>.
 			allowOnly: false,
 			// Each database test starts its own in-process Postgres, which can take seconds on a busy
 			// machine. That must not count against a single test. Some tests open more than one, and on a

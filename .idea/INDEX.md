@@ -125,6 +125,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0024 Live Notices To People And Their Assistants]]
 - [[ADR-0025 Checks Run Before Each Push Not On GitHub]]
 - [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]]
+- [[ADR-0027 App Checks On GitHub For Code Pull Requests]]
 
 ## Sessions
 

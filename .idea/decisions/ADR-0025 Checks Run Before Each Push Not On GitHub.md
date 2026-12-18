@@ -1,7 +1,7 @@
 ---
 title: ADR-0025 Checks Run Before Each Push Not On GitHub
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [adr, decision, testing, ci]
 status: accepted
 decision: Kairan's checks run on the computer that pushes, in the pre-push hook, and nowhere on GitHub; the owner pays for no build minutes
@@ -70,5 +70,6 @@ The owner chose the pre-push hook alone.
 
 ## Related
 
+- Amended by: [[ADR-0027 App Checks On GitHub For Code Pull Requests]] (rules 1 and 4: GitHub checks a pull request that changes the app again)
 - Changes: [[SPECS]] (the CI row) · `app/playwright.config.ts` and `app/vite.config.ts` (rule 5) · `app/README.md`
 - Epics: none; the hooks come from tateru
