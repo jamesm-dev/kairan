@@ -12,3 +12,6 @@
 
 # NOTE: .idea/ is deliberately NOT ignored. In this repo it is the idea vault,
 # not JetBrains config, and it must be committed.
+
+# The owner's own suggestions for tateru, from building Kairan. Kept as a local file, not in git.
+/SUGGESTION.md
