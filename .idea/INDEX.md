@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 152 tasks, 68 done. Phases 0 and 1 are being built in `app/`.
+> 22 epics in 6 phases · 153 tasks, 69 done. Phases 0 and 1 are being built in `app/`.
 
 ## Themes
 
@@ -34,7 +34,7 @@ status: active
 | 1 | [[Departments And Document Sharing]] | 15 | 36 |
 | 1 | [[SOP Editor With Drafts]] | 14 | 43 |
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
-| 1 | [[Approval Rounds]] | 9 | 28 |
+| 1 | [[Approval Rounds]] | 10 | 30 |
 | 1 | [[Decision Record Beside The Document]] | 4 | 13 |
 | 1 | [[Document Activity Panel]] | 11 | 32 |
 | 2 | [[Clash Check On Submit]] | 6 | 18 |

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T15:26:01Z",
+  "generatedAt": "2026-12-17T21:42:41Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -533,6 +533,14 @@
           "id": "TSK-870788",
           "text": "A change revised after people answered asks them again, and the reason given for the revision shows with it",
           "description": "verified by server/rounds/rounds.test.ts (everyone asked again, the reason kept), pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-2DAB7D",
+          "text": "A change whose author leaves the team, removed by the team owner or by deleting their account, goes back to them at once and never becomes official; nobody is asked about it any more, and History says why",
+          "description": "verified by server/rounds/rounds.test.ts (both of a removed author's changes back at once with why, kept for them, an answer refused, never official; a removal and a round closing at once settle it once; one missed goes back at its deadline), accounts/delete.test.ts (sent back and let go with a deleted account; a removed person's kept until their account goes), clashes.test.ts (the clash gone with it) and history.test.ts (\"Its author left the team.\"), 9d0e6d9, 2026-12-18",
           "done": true,
           "priority": "normal",
           "points": 2
@@ -1708,8 +1716,8 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 152,
-    "tasksDone": 68,
+    "tasksTotal": 153,
+    "tasksDone": 69,
     "epicsTotal": 22,
     "epicsDone": 1,
     "phasesTotal": 6,
@@ -1729,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "751 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 65968fe, 2026-12-17, run before the push of the same files; both epics have linked runs. Nothing runs on GitHub since ADR-0025"
+      "why": "757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18, run before the push of 9d0e6d9; both epics have linked runs. Nothing runs on GitHub since ADR-0025"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for develop at 65968fe, 2026-12-17"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for develop at 9fb4baf (the same files as 9d0e6d9), 2026-12-18"
     },
     {
       "name": "Pull requests",

@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-18
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,12 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-18
+
+Merged into develop through pull request #41. The checks pass on this computer for develop at 9fb4baf, the same files as 9d0e6d9. Not released.
+
+- A change still waiting goes back to its author when the team owner removes them or they delete their account, and never becomes official without them; History says why — [Approval Rounds](../.idea/epics/Approval%20Rounds.md), [ADR-0026](../.idea/decisions/ADR-0026%20A%20Waiting%20Change%20Goes%20Back%20When%20Its%20Author%20Leaves.md)
 
 ## 2026-12-17
 
