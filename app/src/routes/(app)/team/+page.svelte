@@ -105,16 +105,23 @@
 							</p>
 						</div>
 					</div>
-					<div class="flex flex-none items-center gap-1.5 max-sm:pl-15">
+					<!-- It may shrink, and a long role name is cut short, so the row never runs off a phone. -->
+					<div class="flex max-w-full min-w-0 items-center gap-1.5 max-sm:pl-15">
 						<form
 							method="POST"
 							action="?/role"
 							use:enhance={submit}
-							class="flex items-center gap-1.5"
+							class="flex min-w-0 items-center gap-1.5"
 						>
 							<input type="hidden" name="account" value={member.accountId} />
 							<label class="sr-only" for="role-{member.accountId}">Role for {member.email}</label>
-							<SoftSelect on="row" small id="role-{member.accountId}" name="role">
+							<SoftSelect
+								on="row"
+								small
+								class="max-w-48 min-w-0"
+								id="role-{member.accountId}"
+								name="role"
+							>
 								{#each team.roles as role (role.id)}
 									<option value={role.id} selected={role.id === member.roleId}>{role.name}</option>
 								{/each}

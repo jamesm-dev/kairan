@@ -171,6 +171,9 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		test.skip(!wide(page), 'Smaller screens show it as a drawer.');
 		await signInAs(page, OWNER);
 		await page.goto(CHECKLIST);
+		// Where the focus goes needs the page's scripts. Before they run, folding is the form's plain
+		// post, which a busy machine can take longer than a moment to answer.
+		await page.waitForLoadState('networkidle');
 		const panel = page.getByRole('complementary', { name: 'Activity' });
 		await expect(panel).toBeVisible();
 		// Beside the text, never over it.
@@ -187,6 +190,7 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await expect(button).toBeVisible();
 		await page.reload();
 		await expect(panel).toBeHidden();
+		await page.waitForLoadState('networkidle');
 		// From the keyboard, the focus goes to the button that undoes the last one.
 		await button.focus();
 		await page.keyboard.press('Enter');

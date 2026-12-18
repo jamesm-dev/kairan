@@ -36,11 +36,13 @@ test.describe('three people, from sign-up to an official SOP', () => {
 	let server: ChildProcess | undefined;
 	let folder = '';
 	let clockFile = '';
-	let failure = '';
 
 	// eslint-disable-next-line no-empty-pattern -- Playwright needs the fixtures argument before `info`
 	test.beforeAll(async ({}, info) => {
 		test.skip(info.project.name !== 'laptop', 'one server on one port, and sign-ups are limited');
+		// A hook has its own limit, 30 seconds unless set here; a busy laptop needs more to start a server.
+		test.setTimeout(150_000);
+		const began = Date.now();
 		folder = mkdtempSync(join(tmpdir(), 'kairan-clock-'));
 		clockFile = join(folder, 'hours');
 		writeFileSync(clockFile, '0');
@@ -64,23 +66,37 @@ test.describe('three people, from sign-up to an official SOP', () => {
 					MANAGEMENT_DB: ':memory:',
 					KAIRAN_CLOCK_FILE: clockFile
 				},
-				stdio: ['ignore', 'ignore', 'pipe']
+				stdio: ['ignore', 'pipe', 'pipe']
 			}
 		);
-		server.stderr?.on('data', (chunk: Buffer) => (failure += chunk.toString()));
-		await expect
-			.poll(
-				async () => {
-					try {
-						return (await fetch(`${ORIGIN}/health`)).ok;
-					} catch {
-						return false;
-					}
-				},
-				// A busy laptop running three other servers and four browsers has taken over a minute.
-				{ timeout: 120_000, message: failure }
-			)
-			.toBe(true);
+		let output = '';
+		let exited: number | null | undefined;
+		server.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+		server.stderr?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+		server.on('exit', (code) => (exited = code));
+		// Ready once /health answers. Each try gives up after 5 seconds, so a server that takes the
+		// connection and never answers fails here, with what it printed, and not at the test's own limit.
+		const until = Date.now() + 120_000;
+		for (;;) {
+			let last: string;
+			try {
+				const response = await fetch(`${ORIGIN}/health`, { signal: AbortSignal.timeout(5_000) });
+				if (response.ok) {
+					console.log(
+						`The server on ${PORT} answered after ${Math.round((Date.now() - began) / 1000)} s.`
+					);
+					break;
+				}
+				last = `status ${response.status}`;
+			} catch (error) {
+				last = String(error);
+			}
+			if (exited !== undefined || Date.now() > until)
+				throw new Error(
+					`The server on ${PORT} never answered /health (${last}; exit code ${exited}).\n${output}`
+				);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
 	});
 
 	test.afterAll(() => {
