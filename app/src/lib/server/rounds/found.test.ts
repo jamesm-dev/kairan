@@ -6,6 +6,7 @@ import { setKicker } from '#lib/server/checks/kick.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	checkEntry,
+	document,
 	draft,
 	event,
 	foundClash,
@@ -565,6 +566,24 @@ describe('settling the clashes the checker found', () => {
 			);
 			expect((await changes(s)).find((x) => x.accountId === two)!.status).toBe('back');
 		});
+	});
+
+	it('asks for no combined version on an archived document', async () => {
+		const { s, author, f } = await setup();
+		await db()
+			.update(document)
+			.set({ archivedAt: at(1) })
+			.where(eq(document.id, s.id));
+		expect(await askForCombined(db(), author, s.id, { clashId: f.id }, at(2))).toEqual({
+			ok: false,
+			problem: NOT_FOUND
+		});
+		expect(
+			await db().$count(
+				checkEntry,
+				and(eq(checkEntry.kind, 'combine'), eq(checkEntry.documentId, s.id))
+			)
+		).toBe(0);
 	});
 
 	it('queues one combine entry for a found clash, and one for a same-step clash, kicked after the commit', async () => {

@@ -875,6 +875,12 @@ async function queueCombine(
 		submissionId: string | null;
 	}
 ): Promise<void> {
+	// An archived document asks the checker for nothing: the call costs money and nobody would see it.
+	const [doc] = await tx
+		.select({ archivedAt: document.archivedAt })
+		.from(document)
+		.where(eq(document.id, about.documentId));
+	if (!doc || doc.archivedAt) throw new Stop(problem(NOT_FOUND));
 	const waiting = await tx.$count(
 		checkEntry,
 		and(

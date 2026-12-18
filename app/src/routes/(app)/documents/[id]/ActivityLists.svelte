@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import type { DocumentHistory } from '#lib/server/documents/history.ts';
+	import type { ChecksShown } from '#lib/server/findings/shown.ts';
 	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
@@ -18,11 +19,13 @@
 	let {
 		history,
 		pending,
+		checks,
 		base,
 		fullPage = false
 	}: {
 		history: DocumentHistory;
 		pending: DocumentPending;
+		checks: ChecksShown;
 		base: string;
 		fullPage?: boolean;
 	} = $props();
@@ -50,7 +53,7 @@
 			</span>
 		{/if}
 	</svelte:element>
-	<Pending {pending} {pad} />
+	<Pending {pending} {pad} {checks} />
 </section>
 
 <section aria-labelledby="conflicts-heading">
@@ -94,6 +97,9 @@
 							</p>
 						</div>
 					</div>
+					{#if entry.check}
+						<p class="text-xs text-mute">{entry.check}</p>
+					{/if}
 					{#if entry.reason}
 						<p class="rounded-lg bg-soft px-3.5 py-2.5 text-sm leading-relaxed">
 							{entry.reason}

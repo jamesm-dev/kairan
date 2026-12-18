@@ -3,6 +3,7 @@ import {
 	test,
 	type APIResponse,
 	type Browser,
+	type Locator,
 	type Page,
 	type TestInfo
 } from '@playwright/test';
@@ -87,20 +88,20 @@ export async function makeDepartment(owner: Page, people: string[], role = 'Appr
 }
 
 /** A new document in that department. */
-export async function makeDocument(owner: Page, department: string) {
+export async function makeDocument(owner: Page, department: string, text = OFFICIAL) {
 	const title = unique(test.info());
-	const made = await send(owner, '/documents/new?/create', { title, text: OFFICIAL, department });
+	const made = await send(owner, '/documents/new?/create', { title, text, department });
 	const path = landsOn(made);
 	expect(path, await made.text()).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
 	return { title, path };
 }
 
 /** A document where changes wait for the writer, the lead and the approver. */
-export async function gatedDocument(owner: Page) {
+export async function gatedDocument(owner: Page, text = OFFICIAL) {
 	const department = await makeDepartment(owner, [WRITER, LEAD, APPROVER]);
 	const on = { department: department.id, to: 'on' };
 	expect((await send(owner, '/team/departments?/gate', on)).ok()).toBe(true);
-	return { department, ...(await makeDocument(owner, department.id)) };
+	return { department, ...(await makeDocument(owner, department.id, text)) };
 }
 
 /** Writes a draft over what is in the editor and sends it, as a person does. */
@@ -130,3 +131,20 @@ export const history = (page: Page) =>
 	page.getByRole('list', { name: 'Changes, newest first' }).locator(':scope > li');
 export const noSideways = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/**
+ * Reloads until `what` shows. The clash checker works after a change is sent, so what it found comes a
+ * moment later: waiting for it is by reloading, never by a fixed sleep.
+ */
+export async function untilShown(page: Page, what: Locator, timeout = 30_000) {
+	await expect(async () => {
+		await page.reload();
+		await expect(what).toBeVisible({ timeout: 1_500 });
+	}).toPass({ timeout, intervals: [500, 1_000] });
+}
+
+export const found = (page: Page) => page.locator('[data-found]');
+
+/** Two lines with no number in them, to give each a different one without clashing with the line it replaces. */
+export const TWO_DOORS =
+	'## Start\n\n1. Lock the front door when the shop closes\n2. Lock the back door when the shop closes\n';

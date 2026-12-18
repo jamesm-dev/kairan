@@ -26,6 +26,7 @@
 	<ActivityLists
 		history={data.history}
 		pending={data.pending}
+		checks={data.checks}
 		base={resolve('/(app)/documents/[id]/activity', { id: data.id })}
 		fullPage
 	/>
