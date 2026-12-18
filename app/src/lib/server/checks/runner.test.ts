@@ -73,14 +73,14 @@ describe('the published runner', () => {
 		}) as unknown as typeof fetch;
 		registerPublishedRunner({
 			url: 'https://kairan.example',
-			secret: 'long-random',
+			secret: 'a test secret that is long enough to lock with',
 			fetch: fetcher
 		});
 		await kick();
 		expect(seen).toEqual([
 			{
 				url: 'https://kairan.example/.netlify/functions/check-background',
-				auth: 'Bearer long-random',
+				auth: 'Bearer a test secret that is long enough to lock with',
 				method: 'POST'
 			}
 		]);
@@ -91,12 +91,14 @@ describe('the published runner', () => {
 		const fetcher = (() => Promise.resolve(new Response(null, { status: 401 }))) as typeof fetch;
 		registerPublishedRunner({
 			url: 'https://kairan.example',
-			secret: 'long-random',
+			secret: 'a test secret that is long enough to lock with',
 			fetch: fetcher
 		});
 		await expect(kick()).resolves.toBeUndefined();
 		expect(log).toHaveBeenCalledOnce();
-		expect(JSON.stringify(log.mock.calls)).not.toContain('long-random');
+		expect(JSON.stringify(log.mock.calls)).not.toContain(
+			'a test secret that is long enough to lock with'
+		);
 		await expect(
 			postToBackground({ url: 'https://kairan.example', secret: 's', fetch: fetcher })
 		).rejects.toThrow('answered 401');
@@ -141,10 +143,18 @@ describe('the published background function', () => {
 		);
 		const close = vi.fn(() => Promise.resolve());
 		await expect(
-			checkBackground(new Request('http://x', { headers: { authorization: 'Bearer s3' } }), {
-				env: { JOB_SECRET: 's3', MEDIATOR: 'practice' },
-				open: () => ({ db: db as never, close })
-			})
+			checkBackground(
+				new Request('http://x', {
+					headers: { authorization: 'Bearer a test secret that is long enough to lock with' }
+				}),
+				{
+					env: {
+						JOB_SECRET: 'a test secret that is long enough to lock with',
+						MEDIATOR: 'practice'
+					},
+					open: () => ({ db: db as never, close })
+				}
+			)
 		).resolves.toBeUndefined();
 		expect(close).toHaveBeenCalled();
 		expect(log).toHaveBeenCalledTimes(1);

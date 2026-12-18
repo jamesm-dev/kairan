@@ -1,4 +1,5 @@
 import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
+import { loggable } from '#lib/server/errors.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
 import { required } from '#lib/server/jobs/required.ts';
@@ -14,6 +15,12 @@ export default async () => {
 			() => new Date(),
 			{ off: checkerIsOff(process.env) }
 		);
+	} catch (error) {
+		// A failed query's own message repeats what it was sent: the log gets the database's answer only.
+		console.error('The tick failed:', loggable(error));
+		// The cause stays out on purpose: Netlify would print it whole.
+		// eslint-disable-next-line preserve-caught-error
+		throw new Error('The tick failed. The log line before this says why.');
 	} finally {
 		await close();
 	}

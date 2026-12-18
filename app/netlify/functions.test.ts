@@ -23,7 +23,7 @@ describe('TSK-B7262A the Netlify functions', () => {
 
 	it('refuse a stranger before touching the database, and say what setting is missing', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		vi.stubEnv('JOB_SECRET', 'long-random');
+		vi.stubEnv('JOB_SECRET', 'a test secret that is long enough to lock with');
 		vi.stubEnv('DATABASE_URL', '');
 		const call = (authorization: string) =>
 			checkBackground(
@@ -31,7 +31,9 @@ describe('TSK-B7262A the Netlify functions', () => {
 			);
 		await call('Bearer guess');
 		expect(warn).toHaveBeenCalledOnce();
-		await expect(call('Bearer long-random')).rejects.toThrow('DATABASE_URL is not set.');
+		await expect(call('Bearer a test secret that is long enough to lock with')).rejects.toThrow(
+			'DATABASE_URL is not set.'
+		);
 		await expect(tick()).rejects.toThrow('DATABASE_URL is not set.');
 	});
 
@@ -45,7 +47,10 @@ describe('TSK-B7262A the Netlify functions', () => {
 				opened += 1;
 				return { db: w.db, close: () => Promise.resolve() };
 			};
-			const env = { JOB_SECRET: 'long-random', MEDIATOR: 'practice' };
+			const env = {
+				JOB_SECRET: 'a test secret that is long enough to lock with',
+				MEDIATOR: 'practice'
+			};
 			const call = (authorization: string | null) =>
 				drainFor(
 					new Request('https://kairan.example', {
@@ -60,7 +65,7 @@ describe('TSK-B7262A the Netlify functions', () => {
 			expect(opened).toBe(0);
 			expect(warn).toHaveBeenCalledTimes(2);
 			expect((await w.entries())[0]).toMatchObject({ status: 'waiting' });
-			await call('Bearer long-random');
+			await call('Bearer a test secret that is long enough to lock with');
 			expect(opened).toBe(1);
 			expect((await w.entries())[0]).toMatchObject({ status: 'done', checker: 'practice' });
 		} finally {

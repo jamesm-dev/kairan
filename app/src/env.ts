@@ -34,8 +34,13 @@ export const variables = defineEnvVars({
 	},
 	JOB_SECRET: {
 		description:
-			'Any long random text. The site shows it to the background function that runs the clash checker, which answers nobody else.',
-		schema: (value) => value || undefined
+			'Any long random text, at least 32 characters. The site shows it to the background function that runs the clash checker, which answers nobody else.',
+		schema: (value) => {
+			if (!value) return undefined;
+			// Never repeats the value.
+			if (value.length < 32) throw new Error('JOB_SECRET must be at least 32 characters.');
+			return value;
+		}
 	},
 	URL: {
 		description:

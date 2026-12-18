@@ -8,6 +8,10 @@ import { lastSuccess, runJob } from './run.ts';
 export const TICK = 'tick';
 /** The background job: it drains the waiting line, which is where the clash check runs (ADR-0008, ADR-0023). */
 export const CHECK = 'check';
+/** What a failed tick stores: the error itself can repeat what a query was sent, which can be what somebody wrote. */
+export const TICK_FAILED = 'tick_failed';
+/** The shortest job secret that opens the background job: a short one could be guessed. */
+export const MIN_JOB_SECRET = 32;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -39,16 +43,17 @@ export function tick(
 				await startCheck();
 			if (rounds[0].status === 'rejected') throw rounds[0].reason;
 		},
-		clock
+		clock,
+		TICK_FAILED
 	);
 }
 
 /**
  * The background function has a public address and will cost money per call, so it answers only to
- * Kairan itself. No secret set means nobody may call it.
+ * Kairan itself. No secret set, or one shorter than 32 characters, means nobody may call it.
  */
 export function mayStartJob(authorization: string | null, secret: string | undefined): boolean {
-	if (!secret || !authorization) return false;
+	if (!secret || secret.length < MIN_JOB_SECRET || !authorization) return false;
 	const given = Buffer.from(authorization);
 	const wanted = Buffer.from(`Bearer ${secret}`);
 	return given.length === wanted.length && timingSafeEqual(given, wanted);
