@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [specs, project]
 status: active
 ---
@@ -121,12 +121,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.72 s on a simulated slow-4G phone against this computer, 2026-12-15. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 6 ms with 100 steps and 5,000 events, database in the same process, 2026-12-15. Members do not exist yet. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.24 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 76.4 ms over 100 requests, database in the same process, 2026-12-19. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
 | Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | not yet measured; planned in Phase 3 |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 37.5 KB, 2026-12-15 |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.6 KB, 2026-12-19. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -267,3 +267,22 @@ jobs, the checks, and the clash checker with 72 labelled cases. Versions are in
   from.
 - **Known:** `pnpm audit` reports one moderate issue, in an old esbuild inside `drizzle-kit`. It
   concerns that copy's web server, which is never started here, and it is not in the published site.
+
+### 2026-12-19 — Phase 1, verified
+
+Built in `app/` in 81356d6 and 03632db: archiving, deadlines in the reader's own time zone, the offer
+to submit a finished draft, the editor by keyboard alone, import limits, the record of where each step
+goes with a replay test (migration 0013), the "Why?" of each line, Obsidian vault zips, and every
+action proven permission by permission. A browser test plays three people to an official SOP.
+
+- **Ran green:** lint, types, 817 unit tests, the build and the Netlify check. In the full browser
+  run 356 tests passed and 2 failed, a slow server start and a button covered for a moment; both
+  passed when run again alone, and the slow start now has more time. The clash checker's Phase 2
+  tests, unfinished beside this code, are not counted.
+- **Performance budget:** measured with 100 steps, 20 members and 5,000 events; see the table. The
+  2026-12-15 figures had measured the redirect to sign in, and the check now builds a real 100-step
+  document. Scripts are at 79.6 KB of 80: the next addition to the document page must pay for itself.
+- **Not done:** migration 0013 is not on Supabase, which needs the owner's yes before any release.
+  Nothing is deployed.
+- **Added to the plan:** [[ADR-0028 The Record Says Where Each Step Goes]],
+  [[ADR-0029 Archiving A Document]], [[ADR-0030 The Reader's Time Zone Comes From Their Browser]].

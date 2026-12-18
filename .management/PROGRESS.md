@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [progress, management]
 status: active
 ---
@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 60/76 | in-progress |
+| 1 | Agree on one SOP | 76/76 | verified |
 | 2 | Settle clashes | 0/16 | planned |
 | 3 | Agents join in | 0/29 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18, run before the push of 4edada1; both epics have linked runs. GitHub checks pull requests that change the app again (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18
+- [x] **Tests** — 817 unit and 358 browser tests (53 skipped) ran on the owner's laptop on the Phase 1 code of 03632db, 2026-12-19, before its push. All passed but two browser tests, a slow server start and a button covered for a moment, which passed when run again alone. The clash checker's Phase 2 tests, unfinished beside it, are left out. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 1 code of 03632db, 2026-12-19
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -48,15 +48,15 @@ What remains: the model scores, which wait for the owner, and the release.
 
 ## Phase 1 — Agree on one SOP
 
-- [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
+- [x] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent. — 2026-12-19, three-people.e2e.ts (Ana agrees, Ben objects, Cara never answers; the deadline passes on a moved clock and it is official), 81356d6
 - [x] A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)
 - [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
 - [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
-- [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
-- [ ] Selecting a line shows its author, answers, silent answers and reason.
-- [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
+- [x] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test. — 2026-12-19, download.test.ts and downloads.e2e.ts (four formats), vault.test.ts (each zip unpacked: every link resolves to one file, names unique, frontmatter parses) and vault.e2e.ts, 03632db
+- [x] Selecting a line shows its author, answers, silent answers and reason. — 2026-12-19, line.test.ts and line-record.e2e.ts (a tap, the keyboard and no scripts), 03632db
+- [x] The performance budget still holds with 100 steps, 20 members and 5,000 events. — 2026-12-19, pnpm perf on this computer with 100 steps, 20 members and 5,000 events: server p95 76.4 ms of 200, readable on a slow-4G phone in 1.24 s of 2.5, 79.6 KB of scripts of 80, 03632db
 
-What remains: 11 tasks not started (the decision record beside each document, archiving, every permission proven action by action, the team's Obsidian zip and its test, the list of personal invites, the offer to submit a finished draft, and the editor's keyboard test), and the gaps in five built tasks, listed under In progress on the board.
+Verified on this computer on 2026-12-19: every task done and every exit criterion met. What remains is the release, and before it migration 0013 on Supabase, which needs the owner's yes.
 
 ## Phase 2 — Settle clashes
 

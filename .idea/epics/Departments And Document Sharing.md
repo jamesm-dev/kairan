@@ -1,9 +1,9 @@
 ---
 title: Departments And Document Sharing
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-19
 tags: [epic, access]
-status: in-progress
+status: done
 theme: People And Agents
 phase: 1
 sources: [Departments And Org-Wide Access, Roles Per Document]
@@ -33,7 +33,7 @@ exactly what their permissions allow: no more, no less.
 - [x] Creating a document in departments, the creator shares it with team members outside them as viewer or editor, and never gives a permission they do not hold — verified by create.test.ts (shares, never a permission the creator lacks), b1bbb1c, 2026-12-16 (2 pts) ^tsk-86b440
 - [x] Creating a document, the team owner invites people from outside the team by email; once it exists, a copyable invite link per person is shown, once — verified by create.test.ts and editor.e2e.ts (each link shown once), b1bbb1c, 2026-12-16 (3 pts) ^tsk-93c9d3
 - [x] A personal invite link works once, only for an account with its email; joining with it adds the person to the team as a viewer and shares the document with them, in one recorded change — verified by create.test.ts (once, for its email only) and editor.e2e.ts, b1bbb1c and 45067ae, 2026-12-16 (3 pts) ^tsk-aef7ef
-- [ ] The Team page lists personal invites with their email and document, and withdraws them like any invite (1 pt) ^tsk-9aa506
+- [x] The Team page lists personal invites with their email and document, and withdraws them like any invite — verified by personal-invites.e2e.ts, 81356d6, 2026-12-19 (1 pt) ^tsk-9aa506
 
 ## Approach
 
