@@ -40,6 +40,13 @@ void describe('the built site', () => {
 		assert.doesNotMatch(html, /hunter2|ECONNREFUSED|127\.0\.0\.1/);
 		assert.equal(page.headers.get('x-frame-options'), 'DENY');
 		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+		// The normal build has no live address, so the page may connect to the site itself and nowhere else. A build
+		// made with LIVE_WSS_URL set (and this run given the same) adds exactly that one address.
+		const connect = /(?:^|; )connect-src ([^;]*)/.exec(
+			page.headers.get('content-security-policy') ?? ''
+		);
+		const live = process.env.LIVE_WSS_URL?.trim();
+		assert.equal(connect?.[1], live ? `'self' ${live}` : "'self'");
 
 		const health = await call('/health');
 		assert.equal(health.status, 503);

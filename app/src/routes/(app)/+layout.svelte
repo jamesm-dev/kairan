@@ -6,7 +6,6 @@
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { listenForNew } from '#lib/live/listen.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -14,7 +13,23 @@
 	// An open page hears that something is new and reads the list again, without a reload.
 	// A boolean, so the listener is not opened again each time the layout's data is read again.
 	const live = $derived(!!data.live);
-	$effect(() => (live ? listenForNew(() => void invalidate('kairan:notices')) : undefined));
+	// Its code is loaded once the page is up, so it adds nothing to what a page needs first (the 80 KB budget).
+	$effect(() => {
+		if (!live) return;
+		let stop: (() => void) | undefined;
+		let gone = false;
+		import('#lib/live/listen.ts').then(
+			({ listenForNew }) => {
+				if (!gone) stop = listenForNew(() => void invalidate('kairan:notices'));
+			},
+			// Without it the page still works: it shows what is new when it is next loaded.
+			() => {}
+		);
+		return () => {
+			gone = true;
+			stop?.();
+		};
+	});
 
 	const notices = $derived(data.notices);
 	// The Dashboard shows the list itself, and an error page is no place for it.

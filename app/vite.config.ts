@@ -2,6 +2,7 @@ import adapter from '@sveltejs/adapter-netlify';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
+import { connectSources } from './src/lib/live/address.ts';
 
 export default defineConfig(({ command, mode }) => {
 	// `pnpm build` is production: no local database in the bundle, and Netlify's output written.
@@ -36,7 +37,9 @@ export default defineConfig(({ command, mode }) => {
 							'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='
 						],
 						'img-src': ['self'],
-						'connect-src': ['self'],
+						// Published with the live service's address set where it is built: exactly that one
+						// address more (wss://<project>.supabase.co), checked in lib/live/address.ts. Else the site.
+						'connect-src': connectSources(hosted, process.env.LIVE_WSS_URL),
 						'frame-ancestors': ['none'],
 						'base-uri': ['self'],
 						'form-action': ['self'],

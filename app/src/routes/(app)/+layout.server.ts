@@ -1,7 +1,9 @@
 import { ACTIVITY_SHARE_COOKIE, activityShare } from '#lib/activity.ts';
 import { SIDEBAR_COOKIE, sidebarState } from '#lib/sidebar.ts';
+import { LIVE_SIGNING_KEY, LIVE_WSS_URL } from '$app/env/private';
 import { getDb } from '#lib/server/db/index.ts';
 import { loggable } from '#lib/server/errors.ts';
+import { liveSettings } from '#lib/server/live/supabase.ts';
 import { markPickedUp, noticesFor } from '#lib/server/notices/read.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -34,6 +36,9 @@ async function noticesShown(accountId: string, onScreen: boolean): Promise<Shown
 	}
 }
 
+/** The published site listens through the live service when both its settings are there. */
+const PUBLISHED_LIVE = liveSettings({ LIVE_SIGNING_KEY, LIVE_WSS_URL }, __KAIRAN_HOSTED__) !== null;
+
 /** The saved widths go out with the page, so its first paint is already the right one. */
 export const load: LayoutServerLoad = async ({ cookies, locals, depends, url }) => {
 	// A signal that something is new runs this again (lib/live/listen.ts), and nothing else on the page.
@@ -48,7 +53,10 @@ export const load: LayoutServerLoad = async ({ cookies, locals, depends, url }) 
 		notices: locals.account
 			? await noticesShown(locals.account.id, !url.pathname.startsWith('/dashboard'))
 			: null,
-		/** Whether this page listens for signals: not in the published app until its own channel exists. */
-		live: !!locals.account && !__KAIRAN_HOSTED__
+		/**
+		 * How this page listens for signals (lib/live/listen.ts): the local stream on a computer, the live
+		 * service in the published app when it is set up, and nothing in the published app when it is not.
+		 */
+		live: !locals.account ? false : __KAIRAN_HOSTED__ ? PUBLISHED_LIVE && 'supabase' : 'stream'
 	};
 };

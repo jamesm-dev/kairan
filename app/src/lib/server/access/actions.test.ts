@@ -776,6 +776,9 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'takes back an assistant’s own just-saved draft, only while unchanged: a draft is its author’s workspace, ADR-0018',
 		'notices/read':
 			'lists a person’s notices, marks them read or picked up (read_at, picked_up_at) and moves a key’s get_updates marker (agent_token.marker): bookkeeping, ADR-0024 and ADR-0033',
+		'live/supabase':
+			'sends a content-free signal to each person’s own private channel after a commit (realtime.send): no state, ADR-0024',
+		'live/pass': 'signs a five-minute pass for the person’s own channel; writes nothing, ADR-0024',
 		'mcp/handler':
 			'the /mcp endpoint: counts a key’s open streams in memory and frees them; its database writes are the key’s counters in agents/tokens, ADR-0033',
 		'notices/settings':

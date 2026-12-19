@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { checkBackground as drainFor } from '#lib/server/checks/runner.ts';
 import { DAY_3, world } from '#lib/server/checks/world.fixture.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,16 @@ describe('TSK-B7262A the Netlify functions', () => {
 		]);
 		expect(tickConfig).toEqual({ schedule: '*/15 * * * *' });
 		expect(checkConfig).toEqual({ background: true });
+	});
+
+	it('send the live signals they cause on their own connection, and wait for them before they end (TSK-B3DBC5)', () => {
+		for (const name of ['tick.ts', 'check-background.ts']) {
+			const text = readFileSync(new URL(`./functions/${name}`, import.meta.url), 'utf8');
+			expect(text, name).toContain("from '#lib/server/live/supabase.ts'");
+			expect(text, name).toMatch(
+				/withLiveSignals\(\s*openPostgres\(required\('DATABASE_URL'\)\),\s*process\.env/
+			);
+		}
 	});
 
 	it('refuse a stranger before touching the database, and say what setting is missing', async () => {

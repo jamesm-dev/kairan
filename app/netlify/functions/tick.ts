@@ -2,12 +2,13 @@ import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
 import { loggable } from '#lib/server/errors.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
 import { mailerFor } from '#lib/server/email/mailer.ts';
+import { withLiveSignals } from '#lib/server/live/supabase.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
 import { required } from '#lib/server/jobs/required.ts';
 
 /** Netlify runs this by itself, on the published site only. It has 30 seconds. */
 export default async () => {
-	const { db, close } = openPostgres(required('DATABASE_URL'));
+	const { db, close } = withLiveSignals(openPostgres(required('DATABASE_URL')), process.env);
 	try {
 		await tick(
 			db,

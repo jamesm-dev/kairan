@@ -1,7 +1,14 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { ANTHROPIC_API_KEY, JOB_SECRET, MEDIATOR, URL as SITE_URL } from '$app/env/private';
+import {
+	ANTHROPIC_API_KEY,
+	JOB_SECRET,
+	LIVE_SIGNING_KEY,
+	LIVE_WSS_URL,
+	MEDIATOR,
+	URL as SITE_URL
+} from '$app/env/private';
 import { resolve as routeTo } from '$app/paths';
 import { settleKicks } from '#lib/server/checks/kick.ts';
 import {
@@ -13,6 +20,7 @@ import { databaseUrl, getDb } from '#lib/server/db/index.ts';
 import { isPostgresUrl } from '#lib/server/db/postgres.ts';
 import { loggable } from '#lib/server/errors.ts';
 import { startLaptopTick } from '#lib/server/jobs/jobs.ts';
+import { flushLive, liveSettings, registerLiveSink } from '#lib/server/live/supabase.ts';
 import { sessionFromCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
 import { keyLock } from '#lib/server/team/key-secret.ts';
@@ -25,6 +33,9 @@ import { keyLock } from '#lib/server/team/key-secret.ts';
 export const init: ServerInit = () => {
 	if (building || process.env.VITEST) return;
 	if (__KAIRAN_HOSTED__) {
+		// Published with both live settings: each person's signals also go to the live service (ADR-0024).
+		const live = liveSettings({ LIVE_SIGNING_KEY, LIVE_WSS_URL }, true);
+		if (live) registerLiveSink({ db: getDb, settings: live });
 		if (SITE_URL && JOB_SECRET) registerPublishedRunner({ url: SITE_URL, secret: JOB_SECRET });
 		return;
 	}
@@ -85,7 +96,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Published, a request that kicked the checker waits (about 100 ms) for the start to leave: the function
 	// may freeze once the answer is sent. On a computer the worker runs in this process and nothing freezes,
 	// and a kick there lasts as long as the check, so nobody waits for it.
-	if (__KAIRAN_HOSTED__) await settleKicks();
+	if (__KAIRAN_HOSTED__) {
+		await settleKicks();
+		// Likewise signals sent after a commit: a few at most, and never more than two seconds.
+		await flushLive();
+	}
 	// The time spent here, without the network: what `pnpm perf` reads on the live site.
 	response.headers.set('server-timing', `app;dur=${(performance.now() - started).toFixed(1)}`);
 	if (event.locals.account && !response.headers.has('cache-control'))
