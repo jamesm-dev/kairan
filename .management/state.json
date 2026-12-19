@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T14:07:11Z",
+  "generatedAt": "2026-12-19T23:17:17Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -165,29 +165,29 @@
     {
       "n": 4,
       "name": "Owners and upkeep",
-      "status": "planned",
+      "status": "verified",
       "goal": "Important documents have an owner with the last word, approved lines can be questioned properly, and old sections do not rot unnoticed.",
       "demo": "\"This line was approved in December. Fay asks to reopen it, sees why it says that, and gives her reason.\"",
       "exitCriteria": [
         {
-          "text": "On a gated document nothing becomes official without the owner, proven across the web and the tools.",
-          "done": false
+          "text": "On a gated document nothing becomes official without the owner, proven across the web and the tools. — verified by rounds/owner.test.ts (every path waits for the owner), owner-signoff.e2e.ts and parity-owner.test.ts (one signed-off scenario through the pages and through the tools leaves the same events, apart from \"via agent\"), f255c7a, 27c354c and 99270b1, 2026-12-20",
+          "done": true
         },
         {
-          "text": "Every override has a reason, and everyone involved can see it.",
-          "done": false
+          "text": "Every override has a reason, and everyone involved can see it. — verified by override.test.ts (refused without a reason; every reader sees it in History), upkeep.test.ts (the author, those asked and the owner are told) and owner-signoff.e2e.ts, e726722 and 99270b1, 2026-12-20",
+          "done": true
         },
         {
-          "text": "Reopening a line shows its record before it accepts a reason.",
-          "done": false
+          "text": "Reopening a line shows its record before it accepts a reason. — verified by reopen.test.ts, reopen.e2e.ts, tools.test.ts (`request_reopen`) and owners-demo.e2e.ts, 0e6282b, 27c354c and 770b03c, 2026-12-20",
+          "done": true
         },
         {
-          "text": "A section past its freshness window asks one person, and their answer is in the record.",
-          "done": false
+          "text": "A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20",
+          "done": true
         },
         {
-          "text": "A draft on changed text cannot overwrite the newer version without saying so.",
-          "done": false
+          "text": "A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20",
+          "done": true
         }
       ],
       "nonGoals": [
@@ -1481,7 +1481,7 @@
     {
       "title": "Freshness And Draft Warnings",
       "phase": 4,
-      "status": "planned",
+      "status": "done",
       "theme": "Staying Current",
       "sources": [
         "Freshness Checks",
@@ -1491,32 +1491,32 @@
         {
           "id": "TSK-82CBE9",
           "text": "A section not reviewed in 90 days asks its last editor, or the owner, to confirm or update it; the window can be changed per document",
-          "description": "",
-          "done": false,
+          "description": "verified by freshness/index.test.ts (one person per lapsed section in a run, the last editor first; the window set per document by the right people only), freshness.e2e.ts (the window saved; the asked person confirms without script), upkeep.test.ts (the ask waits until the section is reviewed) and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-B935CD",
           "text": "A confirmation is recorded and resets the clock, from the web or through `confirm_section`",
-          "description": "",
-          "done": false,
+          "description": "verified by freshness/index.test.ts (a confirmation, or an official change to the section, closes the ask and resets the clock), freshness.e2e.ts, upkeep-record.test.ts (confirmations on the line record), tools.test.ts (`confirm_section` with the person's words) and owners-demo.e2e.ts (its record says so), 9dc6aaf, 27c354c and 770b03c, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-D7EB30",
           "text": "Someone with a draft on a section is warned when a change to it is submitted or becomes official, without the draft being read",
-          "description": "",
-          "done": false,
+          "description": "verified by upkeep.test.ts (the author of a draft is warned when a change to one of its steps is sent in, revised or made official, from the steps kept when it was saved, never its words; never the person who made the change) and since.test.ts, a887a9b and 2633fbb, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-CAC64D",
           "text": "A draft based on old text shows what changed since, and cannot silently undo it",
-          "description": "",
-          "done": false,
+          "description": "verified by since.test.ts (what became official since: who, when, why, the old words and the new; the draft put on the new version keeps newer words in every step it did not change, and a page older than the saved draft is refused) and draft-since.e2e.ts (with and without script), 2633fbb, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         }
@@ -1525,7 +1525,7 @@
     {
       "title": "Gated Documents And Overrides",
       "phase": 4,
-      "status": "planned",
+      "status": "done",
       "theme": "Agreeing On Changes",
       "sources": [
         "Owner Gating And Overrides",
@@ -1535,32 +1535,32 @@
         {
           "id": "TSK-67A80C",
           "text": "A creator sets an owner and turns gating on or off, and both are recorded",
-          "description": "",
-          "done": false,
+          "description": "verified by documents/owner.test.ts (the team owner, and the creator while they can read it, name an owner and switch sign-off, each one entry with before and after; nobody else), upkeep-record.test.ts (History shows before and after) and owner-signoff.e2e.ts (with a reason, without script, read by everyone), f255c7a, a887a9b and 99270b1, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-828FA5",
           "text": "On a gated document settled changes wait for the owner, who approves or rejects with a reason",
-          "description": "",
-          "done": false,
+          "description": "verified by rounds/owner.test.ts (a round that passes, a direct edit and a settled clash each wait for the owner; a no needs a reason and sends the change back), owner-signoff.e2e.ts (every reader sees for whom it waits; the owner approves, or turns it down with a reason its author reads), upkeep.test.ts (the owner is asked) and parity-owner.test.ts with tools.test.ts (the same through `respond`), f255c7a, a887a9b, 27c354c and 99270b1, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-11AB03",
           "text": "An owner or an Admin can override a majority objection with a reason, and everyone involved is told",
-          "description": "",
-          "done": false,
+          "description": "verified by override.test.ts (the document owner, the team owner or a holder of `doc:override`, with a reason every reader sees in History; on a document with sign-off it waits for the owner), upkeep.test.ts (the author, everyone asked in that round and the owner are told) and owner-signoff.e2e.ts (a viewer reads the reason); on the web only (ADR-0037 rule 12), e726722, a887a9b and 99270b1, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-23CD4C",
           "text": "An owner can settle an unresolved clash on their document with a reason",
-          "description": "",
-          "done": false,
+          "description": "verified by owner-clash.test.ts (the document owner settles a clash and breaks a found clash's tie with a reason everyone sees; the team owner stands in when the owner cannot read it), e726722, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1569,7 +1569,7 @@
     {
       "title": "Reopening Approved Lines",
       "phase": 4,
-      "status": "planned",
+      "status": "done",
       "theme": "Agreeing On Changes",
       "sources": [
         "Reopen With A Reason"
@@ -1578,24 +1578,24 @@
         {
           "id": "TSK-4A0F7A",
           "text": "Asking to reopen a line shows its decision record first, then asks for a reason",
-          "description": "",
-          "done": false,
+          "description": "verified by reopen.test.ts (refused without the newest record entry the person was shown, or with no reason), reopen.e2e.ts (from \"Why?\" to Reopen: the record first, then words and a reason) and owners-demo.e2e.ts (Fay reads why a December line says that, then asks), 0e6282b and 770b03c, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-95FD4C",
           "text": "The request goes through a round like any change, linked to the decision it reopens",
-          "description": "",
-          "done": false,
+          "description": "verified by reopen.test.ts (into a round where the document asks for agreement, pointing at the line's own entry), upkeep-record.test.ts (History and the line record name the entry it questions) and owners-demo.e2e.ts (the record shows her ask), 0e6282b, a887a9b, 65792c3 and 770b03c, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-EA9E44",
           "text": "Agents can do the same through `request_reopen`, which returns the record before accepting a reason",
-          "description": "",
-          "done": false,
+          "description": "verified by tools.test.ts (`request_reopen` returns the record first, then asks with the same entries as the page, marked as an assistant's; who may reopen is who may edit) and evidence.test.ts (a reopen reason is not the person's evidence), 27c354c, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1717,9 +1717,9 @@
   ],
   "metrics": {
     "tasksTotal": 153,
-    "tasksDone": 124,
+    "tasksDone": 135,
     "epicsTotal": 22,
-    "epicsDone": 10,
+    "epicsDone": 13,
     "phasesTotal": 6,
     "phasesDone": 0
   },
@@ -1737,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code at 70b46df, at its push on 2026-12-19: every unit test and 426 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code, 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 3 code, 2026-12-19"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 4 code, 2026-12-20"
     },
     {
       "name": "Pull requests",

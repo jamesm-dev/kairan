@@ -1,9 +1,9 @@
 ---
 title: ADR-0037 Document Owners Sign-Off And Overrides
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [adr, decision, agreeing]
-status: proposed
+status: accepted
 decision: A document can name an owner whose sign-off is a wait after agreement and before the text is official; an objection can be overridden only with a reason everyone involved is told, by the document owner, the team owner or a holder of the new doc:override permission
 supersedes:
 superseded_by:
@@ -104,6 +104,41 @@ The owner can overturn any of it.
     people, and ADR-0034's evidence check cannot tell words an assistant made up from the person's own, so a
     person does these at the page.
 13. **Each of these is one `record()` call** ([[ADR-0005 One Event Log With Current-State Tables]]).
+
+## As built
+
+Built in Phase 4 on its branch, 2026-12-20. Details the build settled within the rules above:
+
+- Rule 11, ties: the creator breaks a tie only when the named owner cannot act and the team owner has left the
+  team. A document owner who can act, else the team owner, breaks it first.
+- A yes from the owner is refused while an open clash includes the change: the clash is settled first.
+- A team owner's title-only change on a document with sign-off is official at once; only text waits.
+- The owner cannot be taken away while sign-off is on or while a change waits for them.
+- A step taken out of a change that waits for the owner (a clash settled for the other version) raises the
+  change's revision, so an answer given to the older page is refused.
+- An override is refused on an archived document, and when it would form a clash with a waiting change; it is
+  not offered then either. One History entry shows a decision with what it made of its change.
+- The Owner page lists the first 50 members who can read the document, with a search for the rest. Every
+  reader finds it from Pending, under "Owner and sign-off".
+- Migration 0017 holds the owner, sign-off and freshness columns. It reaches Supabase only with the owner's
+  yes, after 0015 and 0016.
+
+> [!warning] Known limits, accepted for Phase 4
+> - A team owner who starts standing in because the owner lost access is told by no event; Pending shows them
+>   Approve and Reject.
+> - When the named owner and the team owner are both gone, changes waiting for sign-off stall until a new
+>   team owner names an owner.
+> - An assistant's list of decisions (`get_pending`) reads at most 30 documents; past that, a stand-in decision
+>   can be missing there, and Pending on the web still shows it.
+> - A team owner, or a holder of `doc:override`, can override objections to their own change.
+> - Someone else's override of the document owner's own change waits for that owner.
+> - `doc:override` stays with its holders on an archived document; the override itself is refused there.
+> - An override that waits for the owner shows in History without its steps; the owner's answer shows them.
+
+> [!question] For the owner
+> - Overriding and setting an owner or sign-off stay on the web (rule 12). Keep it so?
+> - A creator can name themselves owner. Keep it so?
+> - A team owner's title-only change stays immediate on a document with sign-off. Keep it so?
 
 ## Consequences
 

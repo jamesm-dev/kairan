@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [specs, project]
 status: active
 ---
@@ -121,12 +121,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.40, 1.44 and 1.65 s after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 1.09, 1.02 and 1.58 s; one Phase 4 run straight after the full test run read 2.36 s. 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 114.7, 108.3 and 113.4 ms over 100 requests after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 86.4, 83.9 and 101.7 ms: about 20 ms more, not yet traced to one of the parts Phase 4 added to the page. One Phase 4 run straight after the full test run read 192.4 ms. 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
 | Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | on this computer, Ana's open Dashboard shows Ben's change within 2 seconds (live-notices.e2e.ts), 2026-12-19. Production: not yet measured; the published signal is switched off until the Supabase test |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.3 KB after Phase 4, 2026-12-20: the owner's panel loads only where it is used. 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -338,3 +338,26 @@ choices on the Account page; and the published live signal, written for Supabase
   [[ADR-0035 Live Notices And Email On A Laptop]],
   [[ADR-0036 Published Live Signals Through Supabase Realtime]] (proposed until the Supabase test).
   [[ADR-0009 Personal Access Tokens For Agents]] is accepted.
+
+### 2026-12-20 — Phase 4, built on its branch
+
+Built in `app/` in 512c073, 0e6282b, f255c7a, 9dc6aaf, ed832b0, b38a88e, a887a9b, 65792c3, 9324fcc, 27c354c,
+e726722, 2633fbb, 99270b1 and 770b03c: a document's owner and sign-off, set on its Owner page with a reason;
+changes that wait for the owner, who approves or turns them down with a reason; overrides over objections, with
+a reason every reader sees; the document owner settling clashes and ties; asking to reopen a line after reading
+its record; freshness windows, one ask per lapsed step from the scheduled job and confirming on the Fresh page;
+drafts that remember the text they started from, warn their author and list what became official since;
+`request_reopen`, `confirm_section` and the owner's answer through `respond`; and the demo with Fay.
+
+- **Ran green:** lint, types, 1,803 unit tests, 468 browser tests (53 skipped, none failed), the build and
+  the Netlify check. Before that, two owner sign-off browser tests failed once the demo gave the approver a
+  document of their own: one read every owner row on the Dashboard, and one moved on before its last answer
+  was taken. Both now look only at their own document and wait for the answer.
+- **Performance budget:** see the table. The document page's server time is about 20 ms higher than Phase 3's
+  code, measured in turn, and well inside the budget. Its scripts went down to 79.3 KB: the owner's panel
+  loads only where it is used.
+- **Not done:** migrations 0017 and 0018 are not on Supabase, which needs the owner's yes before any release.
+  Nothing is deployed.
+- **Added to the plan:** [[ADR-0037 Document Owners Sign-Off And Overrides]] and
+  [[ADR-0038 Reopening Freshness And Draft Warnings]], both accepted with what the build settled and its known
+  limits. ADR-0037 asks the owner three questions.

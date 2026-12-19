@@ -18,7 +18,7 @@ status: active
 | 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | verified |
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | in-progress |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | in-progress |
-| 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
+| 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | verified |
 | 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
 
 Phase status: `planned` → `in-progress` → `verified` (`/setup`: every criterion it can check is met) →
@@ -216,11 +216,16 @@ properly, and old sections do not rot unnoticed.
 [[Freshness And Draft Warnings]]
 
 **Exit criteria**
-- [ ] On a gated document nothing becomes official without the owner, proven across the web and the tools.
-- [ ] Every override has a reason, and everyone involved can see it.
-- [ ] Reopening a line shows its record before it accepts a reason.
-- [ ] A section past its freshness window asks one person, and their answer is in the record.
-- [ ] A draft on changed text cannot overwrite the newer version without saying so.
+- [x] On a gated document nothing becomes official without the owner, proven across the web and the tools. — verified by rounds/owner.test.ts (every path waits for the owner), owner-signoff.e2e.ts and parity-owner.test.ts (one signed-off scenario through the pages and through the tools leaves the same events, apart from "via agent"), f255c7a, 27c354c and 99270b1, 2026-12-20
+- [x] Every override has a reason, and everyone involved can see it. — verified by override.test.ts (refused without a reason; every reader sees it in History), upkeep.test.ts (the author, those asked and the owner are told) and owner-signoff.e2e.ts, e726722 and 99270b1, 2026-12-20
+- [x] Reopening a line shows its record before it accepts a reason. — verified by reopen.test.ts, reopen.e2e.ts, tools.test.ts (`request_reopen`) and owners-demo.e2e.ts, 0e6282b, 27c354c and 770b03c, 2026-12-20
+- [x] A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20
+- [x] A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20
+
+> [!note] Built on 2026-12-20, on its branch
+> Every exit criterion is met on this computer, and the demo runs as owners-demo.e2e.ts with the demo
+> people. Overriding and the owner's settings stay on the web, as ADR-0037 rule 12 says. Migrations 0017
+> and 0018 are not on Supabase yet, which needs the owner's yes. Nothing is deployed.
 
 **Demo.** "This line was approved in December. Fay asks to reopen it, sees why it says that, and gives
 her reason."

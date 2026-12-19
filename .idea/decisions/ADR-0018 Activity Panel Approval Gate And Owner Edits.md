@@ -134,6 +134,6 @@ Added by the owner on 2026-12-16, after trying owner edits:
 ## Related
 
 - Amends: [[ADR-0013 Roles Are Sets Of Permissions]] rule 11 (owner edits only)
-- Rule 6 settled, and rule 4 changed on documents with owner sign-off once it is accepted, by: [[ADR-0037 Document Owners Sign-Off And Overrides]]
+- Rule 6 settled, and rule 4 changed on documents with owner sign-off, by: [[ADR-0037 Document Owners Sign-Off And Overrides]]
 - Builds on: [[ADR-0006 Rules The Spec Leaves Open]] · [[ADR-0007 Deadlines Close On Schedule And On Read]] · [[ADR-0005 One Event Log With Current-State Tables]]
 - Epics: [[Document Activity Panel]] · [[Approval Rounds]] · [[SOP Editor With Drafts]] · [[Settling A Clash]] · [[Gated Documents And Overrides]]

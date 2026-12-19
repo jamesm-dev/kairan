@@ -1,9 +1,9 @@
 ---
 title: ADR-0038 Reopening Freshness And Draft Warnings
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [adr, decision, agreeing, upkeep]
-status: proposed
+status: accepted
 decision: Reopening a line is a change that points at the entry it questions and shows the line's record before it takes a reason; the scheduled job asks one person per section past its freshness window; a draft remembers the text it started from and the steps it changes, so its author is warned without anyone reading it and chooses before it replaces newer words
 supersedes:
 superseded_by:
@@ -87,7 +87,7 @@ The owner can overturn any of it.
 8. **The asked person is told it needs them**, a notice that may go into their daily summary. On the
    document's Fresh page the asked person, while they can still read the document, or anyone with
    `doc:edit` on it, confirms it, with an optional note in the record,
-   or open their draft to update it. A confirmation, or an official change to the section, resets its clock
+   or opens a draft to update it. A confirmation, or an official change to the section, resets its clock
    and closes the ask.
 9. **Assistants use `confirm_section`**, with the person's own words as evidence
    ([[ADR-0034 Assistants Work Through Personal Keys]]).
@@ -108,6 +108,33 @@ The owner can overturn any of it.
     sent; the review page then says the draft "replaces <who>'s change of <date>". The submission itself
     shows what it replaces, so nothing new goes in the record.
 14. **Drafts saved before this** have no starting text and keep today's warning.
+
+## As built
+
+Built in Phase 4 on its branch, 2026-12-20. Details the build settled within the rules above:
+
+- A draft keeps the text it started from and the newest record entry at that moment (migration 0018:
+  `draft.base_event_id`, `draft.kept`). What became official since is read from the record after that entry.
+- Putting a draft on the new version is one locked step. It is refused when the draft is not behind, and when
+  the page sending it is older than the stored draft: nothing is written, and the stored draft is shown.
+- A reopen's new words pair to their own line in rounds, on sign-off, on an override and at once, only while
+  the change is still exactly one edit of that line.
+- The review's marks for steps put back after someone took them out stop after a fixed amount of work, so a
+  page load stays quick whatever the draft holds.
+- Migration 0018 reaches Supabase only with the owner's yes, after 0015, 0016 and 0017.
+
+> [!warning] Known limits, accepted for Phase 4
+> - The due query reads every lapsed section, including asks never answered; bounding it needs a marker in
+>   the schema.
+> - A first save after the document moved has no base: the old warning and a whole-draft rebase apply.
+> - Saving a draft runs up to two comparisons while the document is locked.
+> - A draft opened from a change, a suggestion or a found clash has no `touched` steps or base entry until its
+>   next save, so no overtaken notice reaches its author before then.
+> - Words typed on a page older than the stored draft are refused and are not shown again to copy.
+> - An assistant's `save_draft` does not say which saved draft it read, so it can overwrite words saved in the
+>   browser at the same version after it read them.
+> - A team's first round on a gated document goes out at once, so answers can come before the usual deadline
+>   ([[ADR-0019 How Rounds Go Out And Close]]).
 
 ## Consequences
 
