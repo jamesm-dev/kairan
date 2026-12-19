@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T08:33:16Z",
+  "generatedAt": "2026-12-19T14:07:11Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -1737,7 +1737,7 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code, 2026-12-19: 423 browser tests passed and 53 were skipped. The archive test failed on each device, having taken the new notices bar for the document list; it now finds the list entry by its address and passed on all three. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code at 70b46df, at its push on 2026-12-19: every unit test and 426 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",

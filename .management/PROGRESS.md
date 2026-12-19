@@ -26,7 +26,7 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code, 2026-12-19: 423 browser tests passed and 53 were skipped. The archive test failed on each device, having taken the new notices bar for the document list; it now finds the list entry by its address and passed on all three. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Tests** — 1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code at 70b46df, at its push on 2026-12-19: every unit test and 426 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
 - [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 3 code, 2026-12-19
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
@@ -66,7 +66,7 @@ Verified on this computer on 2026-12-19: every task done and every exit criterio
 - [x] No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19
 - [x] An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19
 
-Built on its branch on 2026-12-19, with the free practice checker. What remains: the spec's demo with the real model and the scores on the labelled set, each a paid run that waits for the owner's yes, then migration 0014 on Supabase and the release.
+Built on 2026-12-19 and merged into develop in #48, with the free practice checker. What remains: the spec's demo with the real model and the scores on the labelled set, each a paid run that waits for the owner's yes, then migration 0014 on Supabase and the release.
 
 ## Phase 3 — Agents join in
 
@@ -77,7 +77,7 @@ Built on its branch on 2026-12-19, with the free practice checker. What remains:
 - [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
-Built on its branch on 2026-12-19, with stand-ins for the outside services: a scripted assistant over a real server, an in-process live signal and an outbox page for email. What remains needs the owner: one run inside Claude Code itself, the Supabase test for published live signals, and an email service; then migrations 0015 and 0016 on Supabase and the release.
+Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outside services: a scripted assistant over a real server, an in-process live signal and an outbox page for email. What remains needs the owner: one run inside Claude Code itself, the Supabase test for published live signals, and an email service; then migrations 0015 and 0016 on Supabase and the release.
 
 ## Phase 4 — Owners and upkeep
 
