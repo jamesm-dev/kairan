@@ -64,7 +64,10 @@ describe('TSK-78D964 locking a team key', () => {
 		expect(unseal(LOCK, '00000000-0000-4000-8000-000000000000', 'anthropic', sealed)).toBeNull();
 		// Marked as another company's, it does not open: a key is never sent where it was not meant to go.
 		expect(unseal(LOCK, ORG, 'openai', sealed)).toBeNull();
-		const flipped = sealed.slice(0, -2) + (sealed.endsWith('A') ? 'B' : 'A') + sealed.slice(-1);
+		// One character in the middle, swapped for a different one: the last character can carry spare bits.
+		const at = Math.floor(sealed.length / 2);
+		const flipped = sealed.slice(0, at) + (sealed[at] === 'A' ? 'B' : 'A') + sealed.slice(at + 1);
+		expect(flipped).not.toBe(sealed);
 		expect(unseal(LOCK, ORG, 'anthropic', flipped)).toBeNull();
 		expect(unseal(LOCK, ORG, 'anthropic', 'v1:' + sealed.slice(3))).toBeNull();
 		expect(unseal(LOCK, ORG, 'anthropic', 'v3:' + sealed.slice(3))).toBeNull();

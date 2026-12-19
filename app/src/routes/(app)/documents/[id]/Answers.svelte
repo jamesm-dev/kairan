@@ -34,9 +34,13 @@
 					<span class={a.answer === 'object' ? 'text-red' : 'text-mute'}>
 						{a.you ? you[a.answer] : said[a.answer]}
 					</span>
+					{#if a.agentName}<span class="text-mute">, via assistant '{a.agentName}'</span>{/if}
 				</p>
 				{#if a.reason}
 					<p class="mt-1 leading-relaxed break-words">{a.reason}</p>
+				{/if}
+				{#if a.evidence}
+					<p class="mt-1 leading-relaxed break-words text-mute">What you told it: “{a.evidence}”</p>
 				{/if}
 			</div>
 		</li>

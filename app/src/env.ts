@@ -1,4 +1,5 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
+import { liveAddress } from './lib/live/address.ts';
 
 // The two Netlify functions read DATABASE_URL, JOB_SECRET, MEDIATOR and the keys themselves: SvelteKit does not
 // run them. The site reads JOB_SECRET and URL here only to start the clash checker's worker after a submit.
@@ -47,6 +48,44 @@ export const variables = defineEnvVars({
 		description:
 			"The site's own address, which Netlify sets: where the background function is reached. Never taken from a request.",
 		schema: (value) => value || undefined
+	},
+	// Email and live notices (Phase 3). Each is optional: without them the site sends no email and the live
+	// service is not used, and nothing fails. The scheduled functions read process.env themselves.
+	EMAIL_API_KEY: {
+		description:
+			"The email service's key, set in Netlify, never in a file. Unset, the published site sends no email; on a computer the emails are written to the outbox page instead.",
+		schema: (value) => value?.trim() || undefined
+	},
+	EMAIL_FROM: {
+		description: 'The address emails come from. Unset, none are sent.',
+		schema: (value) => value?.trim() || undefined
+	},
+	LIVE_SIGNING_KEY: {
+		description:
+			"Any long random text, at least 32 characters: it names and signs each person's private live channel (ADR-0024). Unset, the live service is not used and open pages catch up on their own.",
+		schema: (value) => {
+			const v = value?.trim();
+			if (!v) return undefined;
+			// Never repeats the value.
+			if (v.length < 32) throw new Error('LIVE_SIGNING_KEY must be at least 32 characters.');
+			return v;
+		}
+	},
+	LIVE_WSS_URL: {
+		description:
+			"The live service's one secure-websocket address, wss://<project>.supabase.co. Set where the site is built as well: the content policy allows exactly this address. Unset, the live service is not used.",
+		schema: (value) => {
+			const v = value?.trim();
+			if (!v) return undefined;
+			// Never repeats the value.
+			if (!v.startsWith('wss://')) throw new Error('LIVE_WSS_URL must start with wss://.');
+			// The same shape the content policy and the live signal accept, so a slip is caught at start-up.
+			if (!liveAddress(v))
+				throw new Error(
+					'LIVE_WSS_URL must be exactly wss://<project>.supabase.co, with nothing after it.'
+				);
+			return v;
+		}
 	},
 	// The /management dashboard exists only outside the published site, and these are for tests.
 	MANAGEMENT_STATE: {

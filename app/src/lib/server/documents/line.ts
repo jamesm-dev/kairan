@@ -64,7 +64,8 @@ export const LINE_PAGE = 20;
 const WORDS_SHOWN = 300;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const TYPES = [
+/** The entries a line's record shows, whoever reads it: the page and `get_decision_record` alike. */
+export const LINE_TYPES = [
 	'section.added',
 	'section.edited',
 	'section.moved',
@@ -155,7 +156,7 @@ export async function lineRecord(
 	const ofLine = and(
 		eq(event.documentId, documentId),
 		eq(event.sectionId, lineId),
-		inArray(event.type, TYPES),
+		inArray(event.type, LINE_TYPES),
 		sql`not (${event.type} = 'section.edited' and coalesce(${words(event.before)} = ${words(event.after)}, false))`
 	);
 	const total = await db.$count(event, ofLine);

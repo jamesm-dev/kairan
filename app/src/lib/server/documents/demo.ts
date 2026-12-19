@@ -3,12 +3,10 @@ import { fromSections, splitBlocks } from '#lib/documents/markdown/index.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { DEMO_DOCUMENT_ID } from './demo-id.ts';
 
-/**
- * The example SOP that a new copy of Kairan opens with. The ids are fixed, so seeding twice, or
- * from two processes at once, can never make a second copy.
- */
-export const DEMO_DOCUMENT_ID = '00000000-0000-4000-8000-000000000001';
+/** The example SOP that a new copy of Kairan opens with. Its id is in `demo-id.ts`. */
+export { DEMO_DOCUMENT_ID };
 
 const TITLE = 'New hire onboarding';
 

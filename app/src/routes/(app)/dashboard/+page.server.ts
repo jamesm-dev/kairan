@@ -1,16 +1,97 @@
-import { redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor } from '#lib/server/access/index.ts';
+import {
+	documentsWorkedOn,
+	markManyRead,
+	markPickedUp,
+	markRead,
+	noticesFor
+} from '#lib/server/notices/read.ts';
 import { waitingFor } from '#lib/server/rounds/pending.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+/** The most notices the page reads at once: far more than anyone has to look through. */
+const READ = 100;
+/** How many updates on documents the person works on are shown before the rest. */
+const SHOWN = 20;
+
+export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	if (!locals.account) redirect(303, resolve('/signin'));
+	// A signal that something is new runs this again, so the list changes while the page is open.
+	depends('kairan:notices');
 	const db = await getDb();
+	const now = new Date();
 	// One query after another: each process holds one connection.
 	const documents = await listDocumentsFor(db, locals.account.id);
-	const waiting = await waitingFor(db, locals.account.id, new Date());
-	return { documents, waiting, codesLeft: await recoveryCodesLeft(db, locals.account.id) };
+	const waiting = await waitingFor(db, locals.account.id, now);
+	const { items, unread, more } = await noticesFor(db, locals.account.id, { limit: READ, now });
+	const mine = await documentsWorkedOn(
+		db,
+		locals.account.id,
+		items.map((i) => i.documentId)
+	);
+
+	// What needs the person and still waits is first, with its deadline. The "Waiting for you" block above
+	// already shows a round, a clash or a return per document: that notice is not shown twice.
+	const covered = (n: (typeof items)[number]) =>
+		(n.kind === 'needs_answer' && waiting.answer.some((d) => d.id === n.documentId)) ||
+		(n.kind === 'clash_with_yours' && waiting.settle.some((d) => d.id === n.documentId)) ||
+		(n.kind === 'returned_to_you' && waiting.back.some((d) => d.id === n.documentId));
+	const needing = items.filter((n) => n.needsYou && n.stillWaits);
+	const needs = needing.filter((n) => !covered(n));
+	const rest = items.filter((n) => !(n.needsYou && n.stillWaits));
+	const own = rest.filter((n) => mine.has(n.documentId));
+	const updates = own.slice(0, SHOWN);
+	const others = [...own.slice(SHOWN), ...rest.filter((n) => !mine.has(n.documentId))].sort(
+		(a, b) => b.id - a.id
+	);
+	const showOthers = url.searchParams.get('others') === '1';
+	const shown = [...needs, ...updates, ...(showOthers ? others : [])];
+
+	// Shown here: picked up. What the "Waiting for you" block shows is seen too, so it stops counting as new.
+	const above = needing.filter(covered);
+	await markPickedUp(
+		db,
+		locals.account.id,
+		[...shown, ...above].filter((n) => !n.pickedUp).map((n) => n.id),
+		now
+	);
+	await markManyRead(
+		db,
+		locals.account.id,
+		above.filter((n) => n.unread).map((n) => n.id),
+		now
+	);
+	return {
+		documents,
+		waiting,
+		codesLeft: await recoveryCodesLeft(db, locals.account.id),
+		notices: {
+			needs,
+			updates,
+			others: showOthers ? others : [],
+			otherCount: others.length,
+			unread,
+			more,
+			showOthers
+		}
+	};
+};
+
+export const actions: Actions = {
+	/** Opening a notice marks it read, for this person and only their own, and goes to the document. */
+	open: async ({ locals, request }) => {
+		if (!locals.account) redirect(303, resolve('/signin'));
+		const form = await request.formData();
+		const raw = form.get('notice');
+		const id = typeof raw === 'string' && /^\d{1,15}$/.test(raw) ? Number(raw) : 0;
+		const found = id ? await markRead(await getDb(), locals.account.id, id, new Date()) : null;
+		if (!found) return fail(404, { problem: 'That notice is not here any more.' });
+		if (!found.readable)
+			return fail(404, { problem: 'That document is gone, or you can no longer read it.' });
+		redirect(303, resolve('/(app)/documents/[id]/activity', { id: found.documentId }));
+	}
 };

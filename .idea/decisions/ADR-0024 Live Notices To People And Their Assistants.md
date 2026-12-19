@@ -1,7 +1,7 @@
 ---
 title: ADR-0024 Live Notices To People And Their Assistants
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-19
 tags: [adr, decision, access]
 status: accepted
 decision: Everything others can see reaches them live; email when nobody listens
@@ -138,3 +138,6 @@ in [[Live Notices]].
 - Ideas: [[Live Notices Through Agents]] · [[Email Notifications]] · [[Comments On A Change]]
 - Epics: [[Live Notices]] · [[Notices In The Assistant]] · [[Email When Nobody Is Listening]]
 - Session: [[2026-12-17 Brainstorm - Live Notices]]
+- Built as: [[ADR-0034 Assistants Work Through Personal Keys]] · [[ADR-0035 Live Notices And Email On A Laptop]] ·
+  [[ADR-0036 Published Live Signals Through Supabase Realtime]], which holds the private channel this note leaves to
+  the spike, proposed until that spike passes on Supabase (TSK-B9F038)

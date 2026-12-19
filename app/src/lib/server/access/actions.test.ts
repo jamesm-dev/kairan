@@ -504,7 +504,9 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/found': () => import('#lib/server/rounds/found.ts'),
 		'rounds/pass': () => import('#lib/server/rounds/pass.ts'),
 		'findings/suggestions': () => import('#lib/server/findings/suggestions.ts'),
-		'findings/shown': () => import('#lib/server/findings/shown.ts')
+		'findings/shown': () => import('#lib/server/findings/shown.ts'),
+		'agents/tokens': () => import('#lib/server/agents/tokens.ts'),
+		'agents/evidence': () => import('#lib/server/agents/evidence.ts')
 	};
 
 	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
@@ -621,7 +623,15 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/found.offeredCombine',
 		'rounds/found.standingOfFound',
 		'findings/suggestions.fittedWords',
-		'findings/shown.checksShown'
+		'findings/shown.checksShown',
+		'agents/tokens.listTokens',
+		'agents/tokens.keyStillWorks',
+		'agents/tokens.bearerOf',
+		'agents/tokens.checkName',
+		'agents/tokens.fingerprintOf',
+		'agents/evidence.plain',
+		'agents/evidence.wordsShownTo',
+		'agents/evidence.checkEvidence'
 	]);
 
 	/** Writes, but the record is not meant to hold it. The reason names the decision. */
@@ -661,7 +671,19 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/settling.takeStepOut':
 			'takes a step out of a waiting change inside the record() of the answer that settles it, which writes its clash.dropped entry, and queues its check again, ADR-0020 and ADR-0032',
 		'findings/suggestions.editSuggestion':
-			'opens a suggestion as the actor’s own draft, which writes no entry like every draft, ADR-0017 and ADR-0018'
+			'opens a suggestion as the actor’s own draft, which writes no entry like every draft, ADR-0017 and ADR-0018',
+		'agents/tokens.createToken':
+			'a personal key: only its SHA-256 is stored, and making one is bookkeeping like a session, ADR-0009 and ADR-0033',
+		'agents/tokens.withdrawToken':
+			'a key is switched off by its person: bookkeeping like a session ending, ADR-0009 and ADR-0033',
+		'agents/tokens.withdrawAll':
+			'every key of a deleted account is switched off, inside the deletion that is recorded, ADR-0009 and ADR-0021',
+		'agents/tokens.releaseRequest':
+			'gives a counted request back when the other count refused it, as a sign-in’s try is given back, ADR-0009 and ADR-0033',
+		'agents/tokens.claimRequest':
+			'counts a key’s requests in the attempt counters, like a sign-in is counted, ADR-0009 and ADR-0033',
+		'agents/tokens.authenticate':
+			'looks the key up afresh and writes its last use and the counters: bookkeeping, ADR-0009 and ADR-0033'
 	};
 
 	it('puts each export in exactly one list, and every listed name still exists', async () => {
@@ -724,7 +746,13 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 	const NOT_ACTION_MODULES: Record<string, string> = {
 		'accounts/demo':
 			'seeds a local database when it is first opened (db/index.ts), never in the hosted build',
+		'agents/acting':
+			'remembers which agent key a request runs under, for record() to mark; writes nothing',
 		'accounts/slowdown': 'attempt counters: bookkeeping, ADR-0003 and ADR-0021 rule 1',
+		'live/signals':
+			'tells people in this process that something is new; carries no text, writes nothing',
+		'notices/write':
+			'the notices record() writes in the same transaction as the entries they are about, ADR-0005',
 		'db/record': 'record() itself: the one writer every action goes through, ADR-0005',
 		'db/schema': 'table definitions; the words are in comments',
 		'db/postgres': 'a connection address is edited, not a row',
@@ -734,6 +762,8 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'management/ops':
 			"the project board (board.db) the dashboard writes, not Kairan's record; dev only",
 		'jobs/run': 'one row for each time a job ran (job_run), ADR-0010',
+		'rounds/clash-core':
+			'works out the clashes among waiting changes from what is stored; only reads',
 		'rounds/merge': 'a hash is updated, no row',
 		'session-cookie': 'a cookie is deleted, no row',
 		'checks/kick':
@@ -742,6 +772,23 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'the clash checker’s waiting line (check_entry): queue bookkeeping, written inside the record() of the change it checks, ADR-0010',
 		'checks/worker':
 			'the checker’s worker: takes and finishes entries of its waiting line, and writes what it found through checks/write; no person calls it, ADR-0010 and ADR-0032',
+		'agents/drafts':
+			'takes back an assistant’s own just-saved draft, only while unchanged: a draft is its author’s workspace, ADR-0018',
+		'notices/read':
+			'lists a person’s notices, marks them read or picked up (read_at, picked_up_at) and moves a key’s get_updates marker (agent_token.marker): bookkeeping, ADR-0024 and ADR-0033',
+		'live/supabase':
+			'sends a content-free signal to each person’s own private channel after a commit (realtime.send): no state, ADR-0024',
+		'live/pass': 'signs a five-minute pass for the person’s own channel; writes nothing, ADR-0024',
+		'mcp/handler':
+			'the /mcp endpoint: counts a key’s open streams in memory and frees them; its database writes are the key’s counters in agents/tokens, ADR-0033',
+		'notices/settings':
+			'how a person wants each kind of notice, their own setting: bookkeeping, ADR-0024',
+		'notices/daily':
+			'marks notices as put in the daily summary (summarised_at) and sends one signal: bookkeeping, ADR-0024',
+		'email/outbox':
+			'the laptop’s stand-in for a mail service: the emails a computer would have sent, bookkeeping, ADR-0024',
+		'email/sweep':
+			'marks notices as emailed and reminders as sent (emailed_at, reminder_sent): bookkeeping, ADR-0024',
 		'checks/write':
 			'the worker’s one record() of a check, under the checker’s label, and its lease bookkeeping; no person calls it, ADR-0032'
 	};

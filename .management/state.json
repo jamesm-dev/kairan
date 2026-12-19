@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T01:01:31Z",
+  "generatedAt": "2026-12-19T08:33:16Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -129,7 +129,7 @@
     {
       "n": 3,
       "name": "Agents join in",
-      "status": "planned",
+      "status": "in-progress",
       "goal": "A person's AI agent can do everything they can do in Kairan, and the record always shows whose agent it was. Since 2026-12-17, also: everything on a document that involves other team members reaches them live, through their agent when it is running and by email when nothing is ([[ADR-0024 Live Notices To People And Their Assistants]]).",
       "demo": "\"I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds later, Ana's Claude tells her it needs her answer, and it is at the top of her Dashboard.\"",
       "exitCriteria": [
@@ -138,16 +138,16 @@
           "done": false
         },
         {
-          "text": "One scenario run through the web and through the tools leaves the same events, apart from \"via agent\".",
-          "done": false
+          "text": "One scenario run through the web and through the tools leaves the same events, apart from \"via agent\". — verified by parity.test.ts, 916ab15, 2026-12-19",
+          "done": true
         },
         {
-          "text": "A withdrawn token stops working on the next request.",
-          "done": false
+          "text": "A withdrawn token stops working on the next request. — verified by handler.test.ts (the key looked up in the database on every request) and agent-tokens.e2e.ts (a withdrawn key refused on its next call), a97b20a, 2026-12-19",
+          "done": true
         },
         {
-          "text": "A decision is recorded on how the Claude app connects.",
-          "done": false
+          "text": "A decision is recorded on how the Claude app connects. — verified by ADR-0033 (proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19",
+          "done": true
         },
         {
           "text": "Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.",
@@ -1194,7 +1194,7 @@
     {
       "title": "Agent Access",
       "phase": 3,
-      "status": "planned",
+      "status": "done",
       "theme": "People And Agents",
       "sources": [
         "MCP Server For Agents"
@@ -1203,40 +1203,40 @@
         {
           "id": "TSK-D545E7",
           "text": "A decision is recorded on whether the Claude app connects with a personal access token or needs OAuth, after a 1-day spike",
-          "description": "",
-          "done": false,
+          "description": "verified by ADR-0033 (a personal token, after the spike; OAuth is its own later epic; proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-8E969D",
           "text": "A person creates, names and withdraws agent tokens; only a fingerprint of each is stored and it is shown once",
-          "description": "",
-          "done": false,
+          "description": "verified by tokens.test.ts (only a fingerprint kept, the key shown once), agent-tokens.e2e.ts (made once, works at /mcp without a cookie, stops when withdrawn; without JavaScript; a name must be fit) and delete.test.ts (an account deleted withdraws its keys), a97b20a and 8d35a43, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-9D2A4C",
           "text": "A token can do nothing its person cannot, proven by running the role tests through the agent endpoint",
-          "description": "",
-          "done": false,
+          "description": "verified by roles.test.ts (every action of Phase 1 through the agent endpoint, each refused where the person is refused) and routes.test.ts (nothing under mcp/ reaches around the access check), a97b20a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-6A5C61",
           "text": "Everything done through a token is recorded as the person, marked \"via agent\" with the token's name",
-          "description": "",
-          "done": false,
+          "description": "verified by acting.test.ts, tools.test.ts and history.test.ts (recorded as the person, marked with the key's name, a gated change's mark kept once another agrees, the words shown only to the person) and delete.test.ts, baa9e8a, a97b20a, 573ff28 and b433f51, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-2E1F7E",
           "text": "Requests per token are limited, counted in the database",
-          "description": "",
-          "done": false,
+          "description": "verified by handler.test.ts (judged by the database on every request, and how often), tokens.test.ts and agent-tokens.e2e.ts, a97b20a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1245,7 +1245,7 @@
     {
       "title": "Email When Nobody Is Listening",
       "phase": 3,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "People And Agents",
       "sources": [
         "Email Notifications"
@@ -1262,32 +1262,32 @@
         {
           "id": "TSK-6B9F1C",
           "text": "A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once, and only while the person can still see its document",
-          "description": "",
-          "done": false,
+          "description": "verified by sweep.test.ts (15 minutes not picked up, emailed once, only while the document is still seen), jobs.test.ts and outbox.e2e.ts (the outbox stands in for the email service), 1c5f9a3 and 24eb413, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-7FA0DF",
           "text": "Six hours before a deadline, everyone asked who has not answered and can still see the document gets one reminder",
-          "description": "",
-          "done": false,
+          "description": "verified by sweep.test.ts (one reminder six hours before a deadline, to whoever has not answered and still sees the document), 1c5f9a3, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-56963D",
           "text": "An email names who, which document, what kind and any deadline, with a link, and never holds the document's text",
-          "description": "",
-          "done": false,
+          "description": "verified by email.test.ts (who, which document, what kind, any deadline, a link; never the text) and outbox.e2e.ts, 1c5f9a3, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 1
         },
         {
           "id": "TSK-2A0386",
           "text": "Each person can turn email off for each kind except \"needs your answer\", on the Account page, and every email links there",
-          "description": "",
-          "done": false,
+          "description": "verified by settings.test.ts, account-notices.e2e.ts and outbox.e2e.ts (each kind but \"needs your answer\" can be turned off; every email links there), 1c5f9a3 and 573ff28, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1296,7 +1296,7 @@
     {
       "title": "Kairan Tools For Agents",
       "phase": 3,
-      "status": "planned",
+      "status": "done",
       "theme": "People And Agents",
       "sources": [
         "MCP Server For Agents"
@@ -1305,40 +1305,40 @@
         {
           "id": "TSK-933A6D",
           "text": "`read_document` and `get_decision_record` return the official text with open clashes marked, and the reasons for a section",
-          "description": "",
-          "done": false,
+          "description": "verified by tools.test.ts (the official text with open clashes marked, and a line's reasons), a97b20a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-AC91E3",
           "text": "`save_draft` and `submit_update` work privately and submit with a reason",
-          "description": "",
-          "done": false,
+          "description": "verified by tools.test.ts (a draft kept private, sent in only with a reason), a97b20a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-6DD243",
           "text": "`get_pending` lists the batches, clashes and questions waiting for the person",
-          "description": "",
-          "done": false,
+          "description": "verified by tools.test.ts (what waits for the person: batches, clashes and questions), a97b20a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-7162F8",
           "text": "`respond` needs the person's own words as evidence they decided, and records them",
-          "description": "",
-          "done": false,
+          "description": "verified by evidence.test.ts (the person's own words, refused when they are anything the assistant could have read) and tools.test.ts (recorded for the person alone), a97b20a and 83cfe8d, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-6445E2",
           "text": "The web app and the tools call the same functions, proven by one scenario run through both with the same resulting events",
-          "description": "",
-          "done": false,
+          "description": "verified by parity.test.ts (one scenario through the pages and through the tools leaves the same events, apart from the mark) and agent-tools.e2e.ts (a scripted assistant reads, drafts, sends in and answers through a real server; History says so; a switched-off key stops), 916ab15, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         }
@@ -1347,7 +1347,7 @@
     {
       "title": "Live Notices",
       "phase": 3,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "People And Agents",
       "sources": [
         "Live Notices Through Agents"
@@ -1364,64 +1364,64 @@
         {
           "id": "TSK-C0DD7B",
           "text": "Every event other people can see on a document makes a notice for everyone who can see that document at that moment, except whoever caused it; notices that need someone are marked so (a round asking them, a clash with their change, an objection to or return of their change). Proven for each kind of event, and nobody without access is told",
-          "description": "",
-          "done": false,
+          "description": "verified by flows.test.ts (who is told, through the real services, for each kind; nobody without access), notices.test.ts and write.test.ts, baa9e8a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 5
         },
         {
           "id": "TSK-5A77BB",
           "text": "Notices are written by `record()` in the same transaction as their event, in a new table in the `kairan` schema, by a migration; read markers and \"emailed\" marks are bookkeeping written outside `record()`, as sessions and drafts are",
-          "description": "",
-          "done": false,
+          "description": "verified by write.test.ts (notices written by record(), in the same transaction) and db.test.ts (the tables and migration 0015), baa9e8a, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-4D2A02",
           "text": "`get_updates` returns a person's notices since a marker, each with who, what, why and any deadline, only about documents they can still see, and moves the marker; the Dashboard reads the same list",
-          "description": "",
-          "done": false,
+          "description": "verified by read.test.ts and updates.test.ts (since a marker, only documents still seen, the marker moved; the Dashboard reads the same list), b25a9c3, 44be698, a391c07 and 24eb413, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-5A4017",
           "text": "The Dashboard shows a person's notices, from the same list as `get_updates`, so only about documents they can still see (a test shows someone who lost access sees nothing about that document). First comes what needs them (a round asking them, a clash with their change, an objection to or the return of their change), each with its deadline. Then come updates on documents they work on (created, drafted, changed, were asked about or own), newest first, unread marked. Opening one marks it read, for that person alone and only on their own notices; updates on other documents they can see are one tap away, and the list updates while the page is open",
-          "description": "",
-          "done": false,
+          "description": "verified by read.test.ts (what needs the person first, then updates newest first; someone who lost access sees nothing) and live-notices.e2e.ts (Ana's open Dashboard shows Ben's change within 2 seconds; a notice opened reads as read), b25a9c3, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-B3DBC5",
           "text": "Once the transaction commits, a signal carrying no document text reaches the person's private channel within 2 seconds; another person's pass cannot join it; a lost signal loses nothing, because the list catches up from the marker",
-          "description": "",
-          "done": false,
+          "description": "verified by signals.test.ts (a signal only after the outermost commit, never on a rollback, with no document text) and live-notices.e2e.ts on this computer; supabase.test.ts and pass.test.ts (one private topic per person, another's pass refused) for the published half, which the spike TSK-B9F038 still has to prove on Supabase, baa9e8a, b25a9c3 and 50d28b8, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 5
         },
         {
           "id": "TSK-E4C688",
           "text": "An open Kairan page shows a new notice without reloading, with only the live service's one secure-websocket address added to its security policy",
-          "description": "",
-          "done": false,
+          "description": "verified by live-notices.e2e.ts (a new notice shown without reloading) and supabase.test.ts in lib/live (the one address the content policy allows, nothing after it), b25a9c3 and 50d28b8, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-FAADCB",
           "text": "Everything comes live by default; each person can move a kind to one daily summary, except \"needs your answer\" and \"a clash with your change\", which always come live",
-          "description": "",
-          "done": false,
+          "description": "verified by settings.test.ts, daily.test.ts and write.test.ts (two kinds always live; the rest live or daily) and account-notices.e2e.ts, baa9e8a, 1c5f9a3 and 573ff28, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-372AA7",
           "text": "Tests need no network: an in-process signal stands in for Supabase's live service, and one browser test shows Ana's open page receiving Ben's change",
-          "description": "",
-          "done": false,
+          "description": "verified by signals.test.ts (an in-process signal, no network) and live-notices.e2e.ts (Ana's open page receives Ben's change), baa9e8a and b25a9c3, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1430,7 +1430,7 @@
     {
       "title": "Notices In The Assistant",
       "phase": 3,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "People And Agents",
       "sources": [
         "Live Notices Through Agents"
@@ -1447,32 +1447,32 @@
         {
           "id": "TSK-3B8447",
           "text": "The helper reconnects after a drop and catches up from the marker, so each notice arrives once and none is lost",
-          "description": "",
-          "done": false,
+          "description": "verified by helper.e2e.ts (reconnects after a drop, catches up from the marker, each notice once), 44be698, 7667c5c and 8d35a43, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-3EE1CA",
           "text": "MCP clients that support resource subscriptions are told when the person's notices change; others see them on their next `get_updates` or `get_pending`",
-          "description": "",
-          "done": false,
+          "description": "verified by updates.test.ts (the kairan://notices subscription told on each change) and helper.e2e.ts, 44be698 and 7667c5c, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-AD356A",
           "text": "A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive, one of them written to make the assistant answer, and nothing is answered",
-          "description": "",
-          "done": false,
+          "description": "verified by updates.test.ts and helper.e2e.ts (a notice written to make the assistant answer: told as quoted words, nothing answered), evidence.test.ts and tools.test.ts (respond still needs the person's own words), a97b20a, 44be698, 7667c5c, 8d35a43 and 83cfe8d, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-49C36D",
           "text": "One page tells a person how to add the helper to Claude Code with their key, and what it can and cannot do",
-          "description": "",
-          "done": false,
+          "description": "verified by account-notices.e2e.ts (the help page, linked from the keys, says what to do and what the helper can and cannot do), 573ff28 and 916ab15, 2026-12-19",
+          "done": true,
           "priority": "low",
           "points": 1
         }
@@ -1717,9 +1717,9 @@
   ],
   "metrics": {
     "tasksTotal": 153,
-    "tasksDone": 98,
+    "tasksDone": 124,
     "epicsTotal": 22,
-    "epicsDone": 8,
+    "epicsDone": 10,
     "phasesTotal": 6,
     "phasesDone": 0
   },
@@ -1737,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "1,271 unit and 389 browser tests (53 skipped) ran on the owner's laptop on the Phase 2 code, 2026-12-19. One browser test failed beside the others: on an iPhone, a visit away from a page still fetching a clash part's code logged an error; the part now waits that visit out, and the test passed 3 of 3 alone. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code, 2026-12-19: 423 browser tests passed and 53 were skipped. The archive test failed on each device, having taken the new notices bar for the document list; it now finds the list entry by its address and passed on all three. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 2 code, 2026-12-19"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 3 code, 2026-12-19"
     },
     {
       "name": "Pull requests",

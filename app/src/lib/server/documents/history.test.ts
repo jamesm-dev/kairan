@@ -3,9 +3,18 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DiffLine } from '#lib/documents/diff.ts';
 import { ACTIVITY_DOCUMENT, DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
+import { actingThrough, withEvidence } from '#lib/server/agents/acting.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { record } from '#lib/server/db/record.ts';
-import { account, checkEntry, document, event } from '#lib/server/db/schema.ts';
+import {
+	account,
+	checkEntry,
+	document,
+	event,
+	foundClash,
+	foundClashSide,
+	submissionStep
+} from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { seedDemo } from './demo.ts';
@@ -14,8 +23,16 @@ import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import { ownerEdit } from '#lib/server/editor/owner.ts';
 import { advanceDocument, labelsOf } from '#lib/server/rounds/index.ts';
 import { CLASH_NOT_A_CLASH } from '#lib/server/rounds/events.ts';
+import { acceptFound, notAClash } from '#lib/server/rounds/found.ts';
+import { documentPending } from '#lib/server/rounds/pending.ts';
+import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { at, shops, TEXT, type Shop } from '#lib/server/rounds/shop.fixture.ts';
-import { removeMember } from '#lib/server/team/index.ts';
+import {
+	createInvite,
+	joinWithInvite,
+	removeMember,
+	teamOverview
+} from '#lib/server/team/index.ts';
 import { documentHistory, HISTORY_PAGE, STEP_CHARACTERS, STEPS_SHOWN } from './history.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
@@ -648,5 +665,333 @@ describe('TSK-C47CB4 the checker in History', () => {
 			['Said a clash the practice checker found was not one', 'Two doors.'],
 			['Said a clash the checker found was not one', 'Two tills.']
 		]);
+	});
+});
+
+describe('TSK-6A5C61 work done through an assistant in History', () => {
+	let opened: Opened;
+	const db = (): Db => opened.db;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+	});
+	afterAll(() => opened.close());
+	const { shop, submit, say, only } = shops(db);
+
+	it("names the key to every reader and shows the person's own words only to that person", async () => {
+		const s = await shop(['Editor', 'Editor'], { gated: false });
+		const [ana, ben] = s.people as [string, string];
+		const label = (await labelsOf(db(), s.orgId, [ana])).get(ana)!;
+		const words = 'Yes, please send that change in.';
+		await actingThrough(
+			{
+				accountId: ana,
+				organizationId: s.orgId,
+				label,
+				tokenId: 'key-1',
+				tokenName: 'Laptop helper'
+			},
+			() =>
+				withEvidence(words, async () => {
+					expect(
+						await submit(s, ana, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2))
+					).toMatchObject({ ok: true });
+				})
+		);
+		const newest = async (viewer: string) =>
+			(await documentHistory(db(), viewer, s.id))!.entries.find((e) => e.reason === 'Clearer.')!;
+
+		const mine = await newest(ana);
+		expect(mine).toMatchObject({
+			viaAgent: true,
+			agentName: 'Laptop helper',
+			you: true,
+			evidence: words
+		});
+		for (const viewer of [ben, s.owner]) {
+			const seen = await newest(viewer);
+			expect(seen).toMatchObject({ viaAgent: true, agentName: 'Laptop helper', evidence: null });
+			expect(JSON.stringify(seen)).not.toContain(words);
+		}
+		// What nobody did through a key says nothing of one.
+		const created = (await documentHistory(db(), ana, s.id))!.entries.at(-1)!;
+		expect(created).toMatchObject({ viaAgent: false, agentName: null, evidence: null });
+	});
+
+	it('marks an answer given through an assistant for every reader, with the words only for the one who said them', async () => {
+		const s = await shop(['Editor', 'Approver', 'Viewer']);
+		const [author, approver, viewer] = s.people as [string, string, string];
+		await submit(s, author, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2));
+		const label = (await labelsOf(db(), s.orgId, [approver])).get(approver)!;
+		const words = 'Yes, agree to that change for me.';
+		await actingThrough(
+			{
+				accountId: approver,
+				organizationId: s.orgId,
+				label,
+				tokenId: 'key-2',
+				tokenName: 'Phone helper'
+			},
+			() => withEvidence(words, () => say(s, approver, 'agree', at(3)))
+		);
+		// Its time is up: the change is agreed, and History tells what each person said.
+		await advanceDocument(db(), s.id, at(60));
+		const answersFor = async (viewerId: string) =>
+			(await documentHistory(db(), viewerId, s.id))!.entries.flatMap((e) => e.answers ?? []);
+		const mine = await answersFor(approver);
+		expect(mine.find((a) => a.you)).toMatchObject({
+			answer: 'agree',
+			agentName: 'Phone helper',
+			evidence: words
+		});
+		for (const reader of [author, viewer, s.owner]) {
+			const seen = await answersFor(reader);
+			const given = seen.find((a) => a.answer === 'agree' && a.agentName);
+			expect(given).toMatchObject({ agentName: 'Phone helper', you: false });
+			expect(JSON.stringify(seen)).not.toContain(words);
+		}
+	});
+
+	it("never gives a removed member's label to someone new, so words kept for one label stay theirs", async () => {
+		const s = await shop(['Editor', 'Editor']);
+		const [gone] = s.people as [string, string];
+		const before = (await labelsOf(db(), s.orgId, [gone])).get(gone)!;
+		expect(await removeMember(db(), s.owner, gone, at(5))).toMatchObject({ ok: true });
+		const [made] = await db()
+			.insert(account)
+			.values({ email: `late-${randomUUID()}@example.com`, passwordHash: 'none', createdAt: at(5) })
+			.returning({ id: account.id });
+		const role = (await teamOverview(db(), s.owner, at(5)))!.roles.find(
+			(r) => r.name === 'Editor'
+		)!;
+		const link = await createInvite(db(), s.owner, role.id, at(5));
+		if (!link.ok) throw new Error(link.problem);
+		expect(await joinWithInvite(db(), made!.id, link.token, at(5))).toMatchObject({ ok: true });
+		const after = (await labelsOf(db(), s.orgId, [made!.id])).get(made!.id)!;
+		expect(after).not.toBe(before);
+	});
+
+	it('keeps the mark of the assistant that sent a gated change in once another person agrees to it', async () => {
+		const s = await shop(['Editor', 'Approver', 'Viewer']);
+		const [author, approver, viewer] = s.people as [string, string, string];
+		const label = (await labelsOf(db(), s.orgId, [author])).get(author)!;
+		const words = 'Yes, send in the clearer wording for me.';
+		await actingThrough(
+			{ accountId: author, organizationId: s.orgId, label, tokenId: 'key-3', tokenName: 'Ben key' },
+			() =>
+				withEvidence(words, () =>
+					submit(s, author, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2))
+				)
+		);
+		// The approver agrees the web way: the steps are applied inside that request, with no mark of their own.
+		await say(s, approver, 'agree', at(3));
+		await advanceDocument(db(), s.id, at(60));
+		const agreed = async (who: string) =>
+			(await documentHistory(db(), who, s.id))!.entries.find((e) => e.title === 'Changed 1 step')!;
+		expect(await agreed(author)).toMatchObject({
+			viaAgent: true,
+			agentName: 'Ben key',
+			evidence: words
+		});
+		for (const reader of [approver, viewer, s.owner]) {
+			const seen = await agreed(reader);
+			expect(seen).toMatchObject({ viaAgent: true, agentName: 'Ben key', evidence: null });
+			expect(JSON.stringify(seen)).not.toContain(words);
+		}
+	});
+
+	it('shows no mark on a gated change sent in on the web and then agreed', async () => {
+		const s = await shop(['Editor', 'Approver']);
+		const [author, approver] = s.people as [string, string];
+		await submit(s, author, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2));
+		await actingThrough(
+			{
+				accountId: approver,
+				organizationId: s.orgId,
+				label: (await labelsOf(db(), s.orgId, [approver])).get(approver)!,
+				tokenId: 'key-4',
+				tokenName: 'Ana key'
+			},
+			() => say(s, approver, 'agree', at(3))
+		);
+		await advanceDocument(db(), s.id, at(60));
+		const entry = (await documentHistory(db(), author, s.id))!.entries.find(
+			(e) => e.title === 'Changed 1 step'
+		)!;
+		// Ana's key agreed, but the change was not sent in through a key: no mark is borrowed from her request.
+		expect(entry).toMatchObject({ viaAgent: false, agentName: null, evidence: null });
+	});
+
+	/** Entries written beside a change, by the same or another person, as the services write them. */
+	const beside = (
+		s: { id: string; orgId: string },
+		change: { id: string },
+		label: string,
+		type: string,
+		when: Date,
+		agentName: string | null = null,
+		evidence: string | null = null
+	) =>
+		record(
+			db(),
+			[
+				{
+					documentId: s.id,
+					organizationId: s.orgId,
+					type,
+					actorLabel: label,
+					submissionId: change.id,
+					viaAgent: agentName !== null,
+					agentName,
+					evidence,
+					at: when
+				}
+			],
+			async () => {}
+		);
+	const sentThroughKey = async (revisedBy: 'key' | 'hand' | null, firstByKey: boolean) => {
+		const s = await shop(['Editor', 'Approver', 'Editor']);
+		const [author, approver, other] = s.people as [string, string, string];
+		const labels = await labelsOf(db(), s.orgId, [author, other]);
+		const mine = labels.get(author)!;
+		const act = (fn: () => Promise<unknown>) =>
+			actingThrough(
+				{
+					accountId: author,
+					organizationId: s.orgId,
+					label: mine,
+					tokenId: 'k',
+					tokenName: 'Ben key'
+				},
+				() => withEvidence('Yes, send that in for me.', fn)
+			);
+		const send = () => submit(s, author, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2));
+		if (firstByKey) await act(send);
+		else await send();
+		const change = await only(s);
+		if (revisedBy === 'key')
+			await beside(
+				s,
+				change,
+				mine,
+				'change.revised',
+				at(2.5),
+				'Ben key',
+				'Yes, send that in for me.'
+			);
+		if (revisedBy === 'hand') await beside(s, change, mine, 'change.revised', at(2.5));
+		await say(s, approver, 'agree', at(3));
+		await advanceDocument(db(), s.id, at(60));
+		return { s, author, other, change, labels };
+	};
+	const agreedEntry = async (s: { id: string }, who: string) =>
+		(await documentHistory(db(), who, s.id))!.entries.find((e) => e.title === 'Changed 1 step')!;
+
+	it("never lends the sending assistant's mark to another member's entry about the same change", async () => {
+		const { s, author, other, change, labels } = await sentThroughKey(null, true);
+		await beside(s, change, labels.get(other)!, 'clash.accepted', at(70));
+		const { entries } = (await documentHistory(db(), author, s.id))!;
+		const theirs = entries.find((e) => e.title === 'Accepted another version of a step')!;
+		expect(theirs).toMatchObject({ viaAgent: false, agentName: null, evidence: null });
+		expect(await agreedEntry(s, author)).toMatchObject({ viaAgent: true, agentName: 'Ben key' });
+		// Theirs is the newer entry, and the agreed one still keeps its mark.
+		expect(entries.map((e) => e.title).indexOf(theirs.title)).toBeLessThan(
+			entries.map((e) => e.title).indexOf('Changed 1 step')
+		);
+	});
+
+	for (const decision of ['not a clash', 'accept theirs'] as const)
+		it(`keeps the mark off the author's own decision by hand on a clash found with their key's change: ${decision}`, async () => {
+			const s = await shop(['Editor', 'Approver']);
+			const [author, approver] = s.people as [string, string];
+			const label = (await labelsOf(db(), s.orgId, [author])).get(author)!;
+			// Two steps, so accepting the other version of one still leaves a change to agree to.
+			await actingThrough(
+				{ accountId: author, organizationId: s.orgId, label, tokenId: 'k', tokenName: 'Ben key' },
+				() =>
+					withEvidence('Yes, send that in for me.', () =>
+						submit(
+							s,
+							author,
+							TEXT.replace('Open', 'Open up').replace('Count the till', 'Count the till twice'),
+							'Clearer.',
+							at(2)
+						)
+					)
+			);
+			const change = await only(s);
+			const step = (
+				await db().select().from(submissionStep).where(eq(submissionStep.submissionId, change.id))
+			).find((x) => (x.after ?? '').includes('twice'))!;
+			const lock = (await sectionsOf(db(), s.id)).find((x) => x.text.includes('Lock the door'))!;
+			const [check] = await db()
+				.insert(checkEntry)
+				.values({
+					kind: 'check',
+					documentId: s.id,
+					organizationId: s.orgId,
+					submissionId: change.id,
+					status: 'done',
+					notBefore: at(2),
+					enqueuedAt: at(2)
+				})
+				.returning({ id: checkEntry.id });
+			const [f] = await db()
+				.insert(foundClash)
+				.values({
+					documentId: s.id,
+					organizationId: s.orgId,
+					checkId: check!.id,
+					submissionId: change.id,
+					revision: change.revision,
+					sectionId: step.sectionId,
+					text: step.after!,
+					quote: 'Count the till twice',
+					otherSubmissionId: null,
+					otherSectionId: lock.id,
+					otherText: lock.text,
+					otherQuote: 'Lock the door',
+					why: 'They disagree.',
+					status: 'open'
+				})
+				.returning();
+			await db()
+				.insert(foundClashSide)
+				.values([{ clashId: f!.id, accountId: author, role: 'change' }]);
+			const c = (await documentPending(db(), author, s.id, { now: at(2.5) }))!.clashes.find(
+				(x) => x.found
+			)!;
+			const input = { clashId: c.id, seen: c.seen };
+			// Ben decides on the web, by hand.
+			const done =
+				decision === 'not a clash'
+					? await notAClash(db(), author, s.id, { ...input, reason: 'Different things.' }, at(2.5))
+					: await acceptFound(db(), author, s.id, input, at(2.5));
+			expect(done).toMatchObject({ ok: true });
+			await say(s, approver, 'agree', at(3));
+			await advanceDocument(db(), s.id, at(60));
+			const { entries } = (await documentHistory(db(), author, s.id))!;
+			const byHand = entries.find((e) =>
+				decision === 'not a clash'
+					? /was not one$/.test(e.title)
+					: e.title === 'Accepted another version of a step'
+			)!;
+			expect(byHand).toMatchObject({ viaAgent: false, agentName: null, evidence: null });
+			expect(entries.find((e) => e.title.startsWith('Changed '))).toMatchObject({
+				viaAgent: true,
+				agentName: 'Ben key'
+			});
+		});
+
+	it('lets the newest sending entry decide: revised by hand loses the mark, revised through the key gains it', async () => {
+		const byHand = await sentThroughKey('hand', true);
+		expect(await agreedEntry(byHand.s, byHand.author)).toMatchObject({
+			viaAgent: false,
+			agentName: null
+		});
+		const byKey = await sentThroughKey('key', false);
+		expect(await agreedEntry(byKey.s, byKey.author)).toMatchObject({
+			viaAgent: true,
+			agentName: 'Ben key'
+		});
 	});
 });

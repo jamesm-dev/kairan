@@ -445,9 +445,11 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 			expect((await only(fine)).status).toBe('agreed');
 			expect((await only(broken)).status).toBe('waiting');
 			await catchUp(db(), broken.owner, broken.id, at(401));
-			expect(logged).toHaveBeenCalledTimes(2);
+			// The two failures, and the scheduled run naming its failed part (jobs.ts).
+			expect(logged).toHaveBeenCalledTimes(3);
 			const lines = JSON.stringify(logged.mock.calls);
 			expect(lines).toContain('violates check constraint');
+			expect(lines).toContain("The scheduled run's rounds part failed.");
 			expect(lines).not.toMatch(/4711|Nobody knew/);
 		} finally {
 			logged.mockRestore();

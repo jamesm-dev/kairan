@@ -7,7 +7,7 @@
  * record() call, holding the document's row lock.
  */
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
 	applyChanges,
 	diffBlocks,
@@ -18,6 +18,7 @@ import {
 import type { NewEvent } from '#lib/server/db/record.ts';
 import { document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { sectionsOf, type Section } from './sections.ts';
 import { problem, type Problem } from '#lib/server/team/index.ts';
 
 /** Thrown inside a write to leave it, writing nothing, with this answer. */
@@ -37,14 +38,7 @@ export const lockDocument = (tx: Db, documentId: string) =>
 		.where(eq(document.id, documentId))
 		.for('update');
 
-export const sectionsOf = (db: Db, documentId: string) =>
-	db
-		.select({ id: section.id, kind: section.kind, text: section.text, position: section.position })
-		.from(section)
-		.where(eq(section.documentId, documentId))
-		.orderBy(asc(section.position), asc(section.id));
-
-export type Section = Awaited<ReturnType<typeof sectionsOf>>[number];
+export { sectionsOf, type Section } from './sections.ts';
 
 /** The new text's blocks in order, each as the official section it keeps (id) or a new one (null). */
 export function arrange(base: { id: string; text: string }[], changes: Change[]) {

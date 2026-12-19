@@ -10,7 +10,8 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 153 tasks, 98 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores, and Phase 2 is being built.
+> 22 epics in 6 phases · 153 tasks, 124 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built on
+> their branches, with what remains waiting for the owner; Phase 4 is next.
 
 ## Themes
 
@@ -132,6 +133,10 @@ themes, at `seed` or `exploring`.
 - [[ADR-0030 The Reader's Time Zone Comes From Their Browser]]
 - [[ADR-0031 How The Clash Checker Is Picked]]
 - [[ADR-0032 Settling Clashes The Checker Finds]]
+- [[ADR-0033 The Claude App Connects With A Personal Token]]
+- [[ADR-0034 Assistants Work Through Personal Keys]]
+- [[ADR-0035 Live Notices And Email On A Laptop]]
+- [[ADR-0036 Published Live Signals Through Supabase Realtime]]
 
 ## Sessions
 

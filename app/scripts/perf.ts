@@ -233,15 +233,13 @@ async function fill(url: string): Promise<{ id: string; organizationId: string }
 			reason: 'Two deliveries were signed for without being opened.'
 		};
 	});
-	await db.transaction(async (tx) => {
-		await record(tx, entries.slice(0, 1000), async (inner) => {
-			await inner
-				.insert(document)
-				.values({ id, title: 'Goods in', organizationId, createdAt: now });
-			await inner.insert(section).values(steps);
-		});
+	// One transaction: the rest of the history goes in through record() calls nested inside the first,
+	// since record() refuses a transaction it did not open.
+	await record(db, entries.slice(0, 1000), async (inner) => {
+		await inner.insert(document).values({ id, title: 'Goods in', organizationId, createdAt: now });
+		await inner.insert(section).values(steps);
 		for (let i = 1000; i < entries.length; i += 1000) {
-			await record(tx, entries.slice(i, i + 1000), () => Promise.resolve());
+			await record(inner, entries.slice(i, i + 1000), () => Promise.resolve());
 		}
 	});
 	await close();

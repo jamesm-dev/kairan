@@ -3,14 +3,20 @@
  * the record points at it, and what the person wrote stays there under their label.
  */
 import { and, count, eq, isNull, ne } from 'drizzle-orm';
+import { currentActing } from '#lib/server/agents/acting.ts';
+import { withdrawAll } from '#lib/server/agents/tokens.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
 	account,
 	draft,
+	emailOutbox,
 	invite,
 	membership,
 	newDraft,
+	notice,
+	noticeSetting,
 	recoveryCode,
+	reminderSent,
 	session,
 	teamKey
 } from '#lib/server/db/schema.ts';
@@ -29,6 +35,7 @@ class Refused extends Error {
 	}
 }
 const GONE = 'Sign in again to delete your account.';
+const PERSON_ONLY = 'Only you, signed in with your password, can delete your account.';
 const CHANGED = 'Your team changed just now. Please try again.';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -69,6 +76,8 @@ export async function deleteAccount(
 	now: Date,
 	client: string
 ): Promise<{ ok: true } | { ok: false; problems: Problems }> {
+	// An assistant's key reaches nothing that ends an account (ADR-0009): this is the person's own act.
+	if (currentActing()) return formProblem(PERSON_ONLY);
 	const password = text(input?.password);
 	if (password === '') return { ok: false, problems: { current: 'Enter your password.' } };
 	const [row] = await db
@@ -96,6 +105,13 @@ export async function deleteAccount(
 		await tx.delete(newDraft).where(eq(newDraft.accountId, accountId));
 		// Changes that went back to them, and were never picked up, go as their drafts do (ADR-0026).
 		await letGoOfAll(tx, accountId, now);
+		// Their keys stop working at once, and what was kept for telling them things goes: notices and how
+		// they wanted them, the reminders sent, and the emails a computer kept for their address.
+		await withdrawAll(tx, accountId, now);
+		await tx.delete(notice).where(eq(notice.accountId, accountId));
+		await tx.delete(noticeSetting).where(eq(noticeSetting.accountId, accountId));
+		await tx.delete(reminderSent).where(eq(reminderSent.accountId, accountId));
+		await tx.delete(emailOutbox).where(eq(emailOutbox.toAddress, row.email));
 		await tx.delete(session).where(eq(session.accountId, accountId));
 		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
 		await tx

@@ -17,7 +17,7 @@ status: active
 | 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
 | 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | verified |
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | in-progress |
-| 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | planned |
+| 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | in-progress |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
 | 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
 
@@ -179,11 +179,19 @@ them live, through their agent when it is running and by email when nothing is
 
 **Exit criteria**
 - [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
-- [ ] One scenario run through the web and through the tools leaves the same events, apart from "via agent".
-- [ ] A withdrawn token stops working on the next request.
-- [ ] A decision is recorded on how the Claude app connects.
+- [x] One scenario run through the web and through the tools leaves the same events, apart from "via agent". — verified by parity.test.ts, 916ab15, 2026-12-19
+- [x] A withdrawn token stops working on the next request. — verified by handler.test.ts (the key looked up in the database on every request) and agent-tokens.e2e.ts (a withdrawn key refused on its next call), a97b20a, 2026-12-19
+- [x] A decision is recorded on how the Claude app connects. — verified by ADR-0033 (proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19
 - [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
+
+> [!note] Built on 2026-12-19, on its branch
+> Everything this computer can check is met, with stand-ins for the outside services: a scripted
+> assistant over a real server, an in-process live signal, and an outbox page for email. What remains
+> needs the owner: one run inside Claude Code itself (the first exit criterion and TSK-BAE3A1, and with
+> it Ana told within seconds), the Supabase spike for published live signals (TSK-B9F038), and an email
+> service with a sending address (TSK-2B288C), which the last criterion needs. Migrations 0015 and 0016
+> are not on Supabase yet, which needs the owner's yes too.
 
 **Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds
 later, Ana's Claude tells her it needs her answer, and it is at the top of her Dashboard."

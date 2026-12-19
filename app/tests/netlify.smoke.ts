@@ -40,6 +40,13 @@ void describe('the built site', () => {
 		assert.doesNotMatch(html, /hunter2|ECONNREFUSED|127\.0\.0\.1/);
 		assert.equal(page.headers.get('x-frame-options'), 'DENY');
 		assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+		// The normal build has no live address, so the page may connect to the site itself and nowhere else. A build
+		// made with LIVE_WSS_URL set (and this run given the same) adds exactly that one address.
+		const connect = /(?:^|; )connect-src ([^;]*)/.exec(
+			page.headers.get('content-security-policy') ?? ''
+		);
+		const live = process.env.LIVE_WSS_URL?.trim();
+		assert.equal(connect?.[1], live ? `'self' ${live}` : "'self'");
 
 		const health = await call('/health');
 		assert.equal(health.status, 503);
@@ -64,6 +71,29 @@ void describe('the built site', () => {
 			.map((name) => readFileSync(join('.netlify/v1', name), 'utf8'));
 		for (const text of files)
 			assert.doesNotMatch(text, /node:sqlite|DatabaseSync|task_meta|phase_advance/);
+	});
+
+	void it('does not publish the laptop outbox page or its "run the email job" button', async () => {
+		assert.equal((await call('/dev/outbox')).status, 404);
+		// The page's data answers 200, as every page's does, with the page itself a 404 and no emails in it.
+		const data = (await (await call('/dev/outbox/__data.json')).json()) as {
+			nodes: ({ type: string; error?: { status: number } } | null)[];
+		};
+		const page = data.nodes.at(-1);
+		assert.equal(page?.type, 'error');
+		assert.equal(page?.error?.status, 404);
+		const run = await handler(
+			new Request('https://kairan.example/dev/outbox?/run', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					origin: 'https://kairan.example'
+				},
+				body: 'minutes=16'
+			}),
+			{ ip: '203.0.113.7' }
+		);
+		assert.equal(run.status, 404);
 	});
 
 	void it('serves the sign-in page with the database away, and ships no demo account', async () => {

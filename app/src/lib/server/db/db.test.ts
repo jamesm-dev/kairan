@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { KINDS } from '#lib/notices.ts';
 import { spawnSync } from 'node:child_process';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { openLocal } from './local.ts';
 import { chooseMigrationUrl } from './migrationUrl.ts';
 import { postgresConnection } from './postgres.ts';
 import { record } from './record.ts';
-import { document, event } from './schema.ts';
+import { account, agentToken, document, event } from './schema.ts';
 import type { Opened } from './types.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
@@ -134,5 +135,66 @@ describe('a connection to a Postgres server', () => {
 		expect(() => postgresConnection('postgres://u:hunter2@host:notaport/x')).toThrow(
 			/^DATABASE_URL is not a valid address\.$/
 		);
+	});
+});
+
+describe('TSK-5A77BB agents and notices in the schema', () => {
+	let opened: Opened;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+		await seedDemo(opened.db, NOW);
+	});
+	afterAll(() => opened.close());
+
+	it('adds 0015 after 0014, and its tables are all there', async () => {
+		const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')) as {
+			entries: { tag: string }[];
+		};
+		const tags = journal.entries.map((e) => e.tag);
+		expect(tags.indexOf('0015_agents_and_notices')).toBe(tags.indexOf('0014_clash_check') + 1);
+		const tables = await opened.db
+			.select({ name: sql<string>`table_name` })
+			.from(sql`information_schema.tables`)
+			.where(sql`table_schema = 'kairan'`);
+		const names = tables.map((r) => r.name);
+		for (const t of ['agent_token', 'notice', 'notice_setting', 'reminder_sent', 'email_outbox'])
+			expect(names).toContain(t);
+	});
+
+	it('lists in its checks exactly the kinds of notice the code knows', async () => {
+		const defs = await opened.db
+			.select({ name: sql<string>`conname`, def: sql<string>`pg_get_constraintdef(oid)` })
+			.from(sql`pg_constraint`)
+			.where(sql`conname in ('notice_kind', 'notice_setting_kind')`);
+		expect(defs.map((d) => d.name).sort()).toEqual(['notice_kind', 'notice_setting_kind']);
+		for (const { def } of defs) {
+			const listed = [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+			expect(new Set(listed)).toEqual(new Set(KINDS));
+		}
+	});
+
+	it('refuses a token with no name, a long name, a loose fingerprint, or two live ones of one name', async () => {
+		const { db } = opened;
+		const [ana] = await db
+			.insert(account)
+			.values({ email: 'tokens@example.com', passwordHash: 'none', createdAt: NOW })
+			.returning({ id: account.id });
+		const make = (over: Partial<typeof agentToken.$inferInsert>) =>
+			db.insert(agentToken).values({
+				accountId: ana!.id,
+				name: 'Helper',
+				fingerprint: 'a'.repeat(64),
+				createdAt: NOW,
+				...over
+			});
+		await expect(make({})).resolves.toBeDefined();
+		await expect(make({ fingerprint: 'b'.repeat(64), name: '' })).rejects.toThrow();
+		await expect(make({ fingerprint: 'c'.repeat(64), name: 'x'.repeat(61) })).rejects.toThrow();
+		await expect(make({ fingerprint: 'not hex' })).rejects.toThrow();
+		await expect(make({ fingerprint: 'a'.repeat(64), name: 'Other' })).rejects.toThrow();
+		// One name once among the live ones, whatever the case; a withdrawn one frees it.
+		await expect(make({ fingerprint: 'd'.repeat(64), name: 'HELPER' })).rejects.toThrow();
+		await db.update(agentToken).set({ withdrawnAt: NOW }).where(eq(agentToken.accountId, ana!.id));
+		await expect(make({ fingerprint: 'e'.repeat(64), name: 'helper' })).resolves.toBeDefined();
 	});
 });

@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { KINDS } from '#lib/notices.ts';
 import {
 	bigint,
 	boolean,
@@ -17,6 +18,9 @@ import {
 
 /** Everything lives in its own Postgres schema: Supabase's public data API only serves `public`. */
 export const kairan = pgSchema('kairan');
+
+/** The kinds of notice (lib/notices.ts), as the words a check lists: only these fixed words are written. */
+const kindList = sql.raw(KINDS.map((k) => `'${k}'`).join(', '));
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -100,7 +104,12 @@ export const event = kairan.table(
 		// Where a 'section.added' or 'section.moved' step goes: the id of the step it comes right after, or
 		// 'first'. Entries of one change are written in the order of their places, so replaying them one by
 		// one gives the document's order (documents/replay.ts). Null for everything else and for old entries.
-		place: text('place')
+		place: text('place'),
+		// For an entry made through an agent's key (ADR-0009): the key's name, shown to every reader.
+		// Null for everything a person did themselves, and for Kairan's and the checker's own entries.
+		agentName: text('agent_name'),
+		// What the person said that made the agent do it: kept only for them (Phase 3), never shown to others.
+		evidence: text('evidence')
 	},
 	(t) => [
 		index('event_document').on(t.documentId, t.id),
@@ -109,7 +118,12 @@ export const event = kairan.table(
 		index('event_old_title')
 			.on(t.organizationId, sql`lower(${t.before})`, t.id)
 			.where(sql`${t.type} = 'document.renamed'`),
-		check('event_subject', sql`${t.documentId} is not null or ${t.organizationId} is not null`)
+		check('event_subject', sql`${t.documentId} is not null or ${t.organizationId} is not null`),
+		// Through an agent exactly when a key's name is there, and evidence only for such an entry.
+		check(
+			'event_via_agent',
+			sql`${t.viaAgent} = (${t.agentName} is not null) and (${t.evidence} is null or ${t.viaAgent})`
+		)
 	]
 );
 
@@ -758,3 +772,137 @@ export const suggestion = kairan.table(
 		check('suggestion_state', sql`${t.state} in ('offered', 'taken', 'ignored')`)
 	]
 );
+
+// Agents and live notices (Phase 3). Everything below is bookkeeping written outside `record()`, except
+// `notice`, whose rows are written by `record()` in the same transaction as the entry they are about.
+
+/**
+ * A key a person gave an agent. Only the SHA-256 of the key is stored (hex), and it is shown once.
+ * `marker` is the last notice the agent was given: `get_updates` moves it.
+ */
+export const agentToken = kairan.table(
+	'agent_token',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		name: text('name').notNull(),
+		fingerprint: text('fingerprint').notNull().unique(),
+		createdAt: instant('created_at').notNull(),
+		lastUsedAt: instant('last_used_at'),
+		withdrawnAt: instant('withdrawn_at'),
+		marker: bigint('marker', { mode: 'number' }).notNull().default(0)
+	},
+	(t) => [
+		index('agent_token_account').on(t.accountId),
+		uniqueIndex('agent_token_name')
+			.on(t.accountId, sql`lower(${t.name})`)
+			.where(sql`${t.withdrawnAt} is null`),
+		check('agent_token_name_length', sql`char_length(${t.name}) between 1 and 60`),
+		check('agent_token_fingerprint', sql`${t.fingerprint} ~ '^[0-9a-f]{64}$'`)
+	]
+);
+
+/**
+ * What happened, told to one person about one document: written by `record()` with the entry it is about.
+ * It holds no document text. The marks (`readAt` and the rest) are bookkeeping, written outside `record()`.
+ */
+export const notice = kairan.table(
+	'notice',
+	{
+		id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		// The entry it is about. Not a foreign key, so that nothing refers to the record's rows and it stays
+		// something nobody can truncate (drizzle/0001_event_append_only.sql); `record()` writes both at once.
+		eventId: bigint('event_id', { mode: 'number' }).notNull(),
+		kind: text('kind').notNull(),
+		// Needs this person: a round asking them, a clash with their change, an objection to or the return of it.
+		needsYou: boolean('needs_you').notNull(),
+		// Not a foreign key: a notice only points at the change, and holds nothing of it.
+		submissionId: uuid('submission_id'),
+		deadline: instant('deadline'),
+		// False when the person moved this kind to the daily summary: no signal goes out for it.
+		live: boolean('live').notNull().default(true),
+		// The entry's own clock, which a round closed late carries back in time: never when the notice was written.
+		at: instant('at').notNull(),
+		// When the notice was written. The email's 15-minute and 24-hour windows count from here.
+		createdAt: instant('created_at').notNull().defaultNow(),
+		readAt: instant('read_at'),
+		pickedUpAt: instant('picked_up_at'),
+		emailedAt: instant('emailed_at'),
+		summarisedAt: instant('summarised_at')
+	},
+	(t) => [
+		index('notice_account').on(t.accountId, t.id),
+		index('notice_document').on(t.documentId),
+		// What each scheduled run looks at: the few notices that need someone and nobody has picked up, and the
+		// few collected for the daily summary. Without these each run would read the whole table.
+		index('notice_unpicked')
+			.on(t.createdAt)
+			.where(
+				sql`${t.needsYou} and ${t.emailedAt} is null and ${t.pickedUpAt} is null and ${t.readAt} is null`
+			),
+		index('notice_daily')
+			.on(t.createdAt)
+			.where(sql`not ${t.live} and ${t.summarisedAt} is null`),
+		check('notice_kind', sql`${t.kind} in (${kindList})`)
+	]
+);
+
+/** How one person wants one kind of notice: live or in the daily summary, with or without an email. */
+export const noticeSetting = kairan.table(
+	'notice_setting',
+	{
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		kind: text('kind').notNull(),
+		daily: boolean('daily').notNull().default(false),
+		email: boolean('email').notNull().default(true)
+	},
+	(t) => [
+		primaryKey({ columns: [t.accountId, t.kind] }),
+		check('notice_setting_kind', sql`${t.kind} in (${kindList})`),
+		// "Needs your answer" and "a clash with your change" always come live, and the first always by email.
+		check(
+			'notice_setting_live',
+			sql`not ${t.daily} or ${t.kind} not in ('needs_answer', 'clash_with_yours')`
+		),
+		check('notice_setting_email', sql`${t.email} or ${t.kind} <> 'needs_answer'`)
+	]
+);
+
+/** A reminder that went out before a deadline: one for each person, document and deadline. */
+export const reminderSent = kairan.table(
+	'reminder_sent',
+	{
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		deadline: instant('deadline').notNull(),
+		sentAt: instant('sent_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.accountId, t.documentId, t.deadline] })]
+);
+
+/** The emails a computer would have sent: the laptop's stand-in for a mail service, read on /dev/outbox. */
+export const emailOutbox = kairan.table('email_outbox', {
+	id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+	toAddress: text('to_address').notNull(),
+	subject: text('subject').notNull(),
+	body: text('body').notNull(),
+	link: text('link').notNull(),
+	createdAt: instant('created_at').notNull()
+});

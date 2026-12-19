@@ -38,7 +38,7 @@ import {
 	account
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { DEMO_DOCUMENT_ID } from '#lib/server/documents/demo.ts';
+import { DEMO_DOCUMENT_ID } from '#lib/server/documents/demo-id.ts';
 import {
 	readDocument,
 	listArchivedIn,

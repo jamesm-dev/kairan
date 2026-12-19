@@ -62,6 +62,7 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.20.0",
+		"@modelcontextprotocol/sdk": "1.32.3",
 		"docx": "^9.16.2",
 		"jszip": "3.10.2",
 		"mammoth": "1.13.1",

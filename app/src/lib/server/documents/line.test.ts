@@ -182,7 +182,14 @@ describe('TSK-B808FA the record of one line', () => {
 				{ ...base, type: 'section.moved', at: at(0), before: '2', after: '6', reason: 'Closer' },
 				{ ...base, type: CLASH_ACCEPTED, at: at(1), submissionId: change!.id },
 				{ ...base, type: CLASH_SETTLED, at: at(2), submissionId: change!.id },
-				{ ...base, type: 'section.removed', at: at(3), viaAgent: true, reason: null }
+				{
+					...base,
+					type: 'section.removed',
+					at: at(3),
+					viaAgent: true,
+					agentName: 'Helper',
+					reason: null
+				}
 			],
 			() => Promise.resolve()
 		);

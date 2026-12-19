@@ -1,3 +1,5 @@
+import { asKairan } from '#lib/server/agents/acting.ts';
+
 /**
  * Tells the worker that the waiting line has something in it (ADR-0023). The worker is registered by
  * whatever runs it; until then, and whenever it fails, nothing happens: the line is also drained on a
@@ -26,7 +28,8 @@ function send(): Promise<void> {
 	const fn = kicker;
 	if (!fn) return Promise.resolve();
 	try {
-		return Promise.resolve(fn()).then(
+		// The checker's work is Kairan's, even when a person's agent asked for it.
+		return Promise.resolve(asKairan(fn)).then(
 			() => undefined,
 			() => {
 				console.error(FAILED);

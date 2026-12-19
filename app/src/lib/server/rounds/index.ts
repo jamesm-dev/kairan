@@ -13,6 +13,7 @@
  * - Time is a value passed in. `advanceDocument` makes a document what it should be at that time. The
  *   schedule calls it, and so does everything that reads or writes the document (ADR-0007).
  */
+import { asKairan } from '#lib/server/agents/acting.ts';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, max, or, sql } from 'drizzle-orm';
 import { diffBlocks } from '#lib/documents/markdown/index.ts';
 import {
@@ -284,7 +285,12 @@ const SAME = new Stop(problem('That is your answer already.'));
  * deadline has passed, or that everyone has answered, become official or go back. Doing it twice, or
  * from two places at once, changes nothing more. How many things it did.
  */
-export async function advanceDocument(db: Db, documentId: string, now: Date): Promise<number> {
+export function advanceDocument(db: Db, documentId: string, now: Date): Promise<number> {
+	// Rounds closing are Kairan's doing, though they run inside a person's request, under their label.
+	return asKairan(() => advance(db, documentId, now));
+}
+
+async function advance(db: Db, documentId: string, now: Date): Promise<number> {
 	if (!isId(documentId)) return 0;
 	for (let done = 0; ; done++) {
 		if (!(await nextDue(db, documentId, now))) return done;
