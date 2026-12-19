@@ -15,10 +15,12 @@ import type { Db, Opened } from '#lib/server/db/types.ts';
 import { documentHistory, groups, type Row } from '#lib/server/documents/history.ts';
 import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
 import { ownerEdit } from '#lib/server/editor/owner.ts';
+import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { NOT_FOUND, createRole } from '#lib/server/team/index.ts';
 import { advanceDocument, letGo, openAsDraft, setRounds, takeBack } from './index.ts';
 import { ownerApprove, ownerReject } from './owner.ts';
 import { OVERRIDE_REFUSED, overrideChange } from './override.ts';
+import { reopenView, requestReopen } from './reopen.ts';
 import { documentPending } from './pending.ts';
 import { takeVersion } from './settling.ts';
 import { at, shops, T0, TEXT, type Shop } from './shop.fixture.ts';
@@ -117,6 +119,41 @@ describe('TSK-11AB03 overriding an objection', () => {
 		// The three who may: the document's owner, the team owner and a holder of the permission.
 		expect(await override(s, owner, change.id, WHY)).toEqual({ ok: true });
 		expect(await textOf(s)).toBe(TWICE);
+	});
+
+	it('keeps a reopened line in its place: it is offered, and made official, by the same test as a round', async () => {
+		const t = await team();
+		const { s, author, approvers, referee } = t;
+		const before = await sectionsOf(db(), s.id);
+		const line = before[1]!;
+		const view = await reopenView(db(), author, s.id, line.id);
+		const words = '2. Two people count the cash together';
+		expect(
+			await requestReopen(
+				db(),
+				author,
+				{
+					documentId: s.id,
+					sectionId: line.id,
+					seen: view!.seen,
+					words,
+					reason: 'It was wrong on Friday.'
+				},
+				at(0)
+			)
+		).toMatchObject({ ok: true });
+		for (const [i, id] of approvers.entries())
+			await say(s, id, 'object', at(1 + i), `Once is enough, said ${i}.`);
+		await advanceDocument(db(), s.id, at(50));
+		const change = (await changes(s)).at(-1)!;
+		expect(change).toMatchObject({ status: 'back', backWhy: 'objected' });
+		const offered = (await documentPending(db(), referee, s.id, { now: at(55) }))!.overridable;
+		expect(offered.map((c) => c.id)).toContain(change.id);
+		expect(await override(s, referee, change.id, WHY)).toEqual({ ok: true });
+		const after = await sectionsOf(db(), s.id);
+		expect(after[1]).toMatchObject({ id: line.id, text: words + '\n' });
+		// Every step keeps its id: the line was edited, not taken out and added again.
+		expect(after.map((x) => x.id)).toEqual(before.map((x) => x.id));
 	});
 
 	it('the team owner and a doc:override holder each make it official', async () => {

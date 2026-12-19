@@ -15,7 +15,6 @@
  */
 import { asKairan } from '#lib/server/agents/acting.ts';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, max, or, sql } from 'drizzle-orm';
-import { diffBlocks } from '#lib/documents/markdown/index.ts';
 import {
 	ANSWER_WITHIN,
 	answerWithinWords,
@@ -31,6 +30,7 @@ import { pairAdded } from '#lib/server/checks/added.ts';
 import { asChanges } from '#lib/server/checks/changes.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { enqueueCheck } from '#lib/server/checks/line.ts';
+import { diffBlocks } from '#lib/documents/markdown/index.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
 	account,
@@ -38,6 +38,7 @@ import {
 	document,
 	documentDepartment,
 	draft,
+	event,
 	foundClash,
 	membership,
 	organization,
@@ -49,7 +50,7 @@ import {
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerWait } from '#lib/server/documents/owner.ts';
 import { loggable } from '#lib/server/errors.ts';
-import { arrange, lockDocument, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
+import { arrange, lockDocument, pinnedOnly, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
 import {
 	isId,
 	memberOf,
@@ -64,6 +65,7 @@ import { clashesOn } from './clash.ts';
 import { heldByFound } from './held.ts';
 import { LEFT, letGoOfAll } from './leaving.ts';
 import { mergeSteps, stepsOf, type Step } from './merge.ts';
+import { LINE_REOPENED } from './events.ts';
 import { holdForOwner, makeOfficial, sendBack } from './owner.ts';
 import { offerPass } from './pass.ts';
 
@@ -708,6 +710,8 @@ export async function submitForAgreement(
 		 * Asked again under the document's lock: a document that no longer asks for it stops the call with 'Try again.'
 		 */
 		signOffNow?: boolean;
+		/** A step the new words always pair to, whatever they look like (a reopen of a line, ADR-0038 rule 3). */
+		pin?: string | null;
 	},
 	check: (tx: Db) => Promise<void>,
 	now: Date,
@@ -721,13 +725,32 @@ export async function submitForAgreement(
 		async (tx) => {
 			await check(tx);
 			const base = await sectionsOf(tx, doc.id);
-			const changes = diffBlocks(base, input.draft.text);
-			const { steps, renumbered } = stepsOf(base, changes, arrange(base, changes));
 			const revised = input.draft.submissionId
 				? (await waitingOn(tx, doc.id)).find(
 						(w) => w.id === input.draft.submissionId && w.accountId === accountId
 					)
 				: undefined;
+			// A reopen of a line pairs its new words to that line, also when its author revises it, but only while the
+			// words still make one edit of that line (ADR-0038 rule 3): a revision that makes more is paired as any other.
+			let pin = input.pin ?? null;
+			if (!pin && revised) {
+				const [reopened] = await tx
+					.select({ sectionId: event.sectionId })
+					.from(event)
+					.where(
+						and(
+							eq(event.documentId, doc.id),
+							eq(event.submissionId, revised.id),
+							eq(event.type, LINE_REOPENED)
+						)
+					)
+					.limit(1);
+				pin = reopened?.sectionId ?? null;
+			}
+			const changes =
+				(pin ? pinnedOnly(base, input.draft.text, pin) : null) ??
+				diffBlocks(base, input.draft.text);
+			const { steps, renumbered } = stepsOf(base, changes, arrange(base, changes));
 			const written = {
 				baseVersion: doc.version,
 				text: input.draft.text,

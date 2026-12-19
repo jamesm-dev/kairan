@@ -15,14 +15,22 @@
  *   decided on, so two answers at once take turns and the second finds nothing left to do.
  * - Time is a value passed in.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { mayDecideForOwner, type EffectiveOwner } from '#lib/owners.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
-import { submission } from '#lib/server/db/schema.ts';
+import { event, submission } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerStanding } from '#lib/server/documents/owner.ts';
-import { lockDocument, rewrite, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
+import {
+	lockDocument,
+	pinnedOnly,
+	rewrite,
+	sectionsOf,
+	Stop,
+	type Rewrite,
+	type Section
+} from '#lib/server/editor/rewrite.ts';
 import { checkText } from '#lib/server/editor/text.ts';
 import { NOT_FOUND, problem, type Done } from '#lib/server/team/index.ts';
 import {
@@ -51,7 +59,8 @@ import {
 	CHANGE_BACK,
 	CHANGE_OWNER_APPROVED,
 	CHANGE_OWNER_ASKED,
-	CHANGE_OWNER_REJECTED
+	CHANGE_OWNER_REJECTED,
+	LINE_REOPENED
 } from './events.ts';
 import { LEFT, letGoOfAll } from './leaving.ts';
 import { offerPass } from './pass.ts';
@@ -93,11 +102,74 @@ export async function sendBack(
 }
 
 /**
- * Makes a change official: what it makes of the text as it is now is written to the sections, with its
- * entries, and it is `agreed`. The text it was written on when the document has not moved, else its steps put
- * together on the text there is now. Returns null when it is done, or why it cannot be done: 'changed' (its steps
- * no longer fit what is there now, ADR-0018 rule 9) or 'long' (it would make the document too long); then
- * nothing is written and the caller sends it back. Call it holding the document's lock, inside the
+ * What a change makes of the text as it is now, written nowhere: its text when the document has not moved since it was
+ * written, else its steps put together on the text there is now; through `checkText`; then `rewrite` for the entries
+ * and the write. 'changed': its steps no longer fit (ADR-0018 rule 9). 'long': it would make the document too long.
+ * A reopen of a line pairs its words to that line (ADR-0038 rule 3), but only while the change still is exactly one
+ * edit of that line, in the steps it keeps and in the pairing itself: a revision that makes more is paired as any
+ * other. `edit` is null when nothing but blank space changes. Everything that asks whether a change still fits (here
+ * and the override) asks this, so they cannot disagree. It writes nothing: without the document's lock its answer is a
+ * snapshot, so whoever acts on it calls it again holding the lock, and writes `edit` only then, inside `record()`.
+ */
+export async function officialEdit(
+	tx: Db,
+	doc: { id: string; version: number },
+	change: Pick<Waiting, 'id' | 'baseVersion' | 'organizationId' | 'reason'>,
+	sections: Section[],
+	by: { author: string; at: Date }
+): Promise<{ edit: Rewrite | null } | 'changed' | 'long'> {
+	const [written] = await tx
+		.select({ text: submission.text })
+		.from(submission)
+		.where(eq(submission.id, change.id));
+	const kept = await stepsKept(tx, change.id);
+	// On the version it was written on it is the very text its author submitted; else its steps are made
+	// on the text there is now, or it goes back when they no longer fit it.
+	const text =
+		change.baseVersion === doc.version ? (written?.text ?? null) : putTogether(sections, kept);
+	if (text === null) return 'changed';
+	const checked = checkText(text);
+	if ('problem' in checked) return 'long';
+
+	const [reopened] = await tx
+		.select({ sectionId: event.sectionId })
+		.from(event)
+		.where(
+			and(
+				eq(event.documentId, doc.id),
+				eq(event.submissionId, change.id),
+				eq(event.type, LINE_REOPENED)
+			)
+		)
+		.limit(1);
+	const line = reopened?.sectionId ?? null;
+	const pin =
+		line &&
+		kept.some((k) => k.kind === 'edited' && k.sectionId === line) &&
+		pinnedOnly(sections, checked.text, line)
+			? line
+			: null;
+	const made = orNull(() => ({
+		edit: rewrite(
+			doc,
+			sections,
+			checked.text,
+			{
+				organizationId: change.organizationId,
+				actorLabel: by.author,
+				reason: change.reason,
+				at: by.at
+			},
+			pin
+		)
+	}));
+	return made ?? 'changed';
+}
+
+/**
+ * Makes a change official: what it makes of the text as it is now (`officialEdit`) is written to the sections, with
+ * its entries, and it is `agreed`. Returns null when it is done, or why it cannot be done: 'changed' or 'long';
+ * then nothing is written and the caller sends it back. Call it holding the document's lock, inside the
  * `record()` call whose `events` it adds to. `author` is the author's label; `at` is when it became official.
  */
 export async function makeOfficial(
@@ -109,30 +181,8 @@ export async function makeOfficial(
 	now: Date,
 	events: NewEvent[]
 ): Promise<'changed' | 'long' | null> {
-	const sections = await sectionsOf(tx, doc.id);
-	const [written] = await tx
-		.select({ text: submission.text })
-		.from(submission)
-		.where(eq(submission.id, change.id));
-	// On the version it was written on it is the very text its author submitted; else its steps are made
-	// on the text there is now, or it goes back when they no longer fit it.
-	const text =
-		change.baseVersion === doc.version
-			? (written?.text ?? null)
-			: putTogether(sections, await stepsKept(tx, change.id));
-	if (text === null) return 'changed';
-	const checked = checkText(text);
-	if ('problem' in checked) return 'long';
-
-	const made = orNull(() => ({
-		edit: rewrite(doc, sections, checked.text, {
-			organizationId: change.organizationId,
-			actorLabel: author,
-			reason: change.reason,
-			at
-		})
-	}));
-	if (!made) return 'changed';
+	const made = await officialEdit(tx, doc, change, await sectionsOf(tx, doc.id), { author, at });
+	if (made === 'changed' || made === 'long') return made;
 	events.push(
 		entry(change, CHANGE_AGREED, author, at, { reason: change.reason, before: now.toISOString() })
 	);

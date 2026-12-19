@@ -3,6 +3,7 @@ export type { Block, BlockKind } from './blocks.ts';
 export {
 	diffBlocks,
 	applyChanges,
+	closestEach,
 	similarity,
 	stripMarkers,
 	SIMILARITY_THRESHOLD

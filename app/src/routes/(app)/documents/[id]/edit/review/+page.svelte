@@ -2,9 +2,11 @@
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { answerWithinWords } from '#lib/rounds.ts';
 	import { splitBlocks } from '#lib/documents/markdown/index.ts';
+	import { formatDay, zoneOf } from '#lib/time-zone.ts';
 	import EditorBar from '#lib/ui/EditorBar.svelte';
 	import EditorChange from '#lib/ui/EditorChange.svelte';
 	import { button, input, label, panel, panelFoot, problemBox, solid } from '#lib/ui/styles.ts';
@@ -35,11 +37,24 @@
 	// steps that only got another number, unless that is all there is.
 	const real = $derived(
 		data.review.changes
-			.map((change, i) => ({ change, renumbered: data.review.renumbered[i] === true }))
+			.map((change, i) => ({
+				change,
+				renumbered: data.review.renumbered[i] === true,
+				replaces: data.review.replaces[i] ?? null
+			}))
 			.filter(({ change }) => !(change.type === 'edit' && change.layoutOnly === true))
 	);
 	const layoutOnly = $derived(data.review.changes.length - real.length);
-	const shown = $derived(real.filter((c) => !c.renumbered).map((c) => c.change));
+	const shown = $derived(real.filter((c) => !c.renumbered));
+	const zone = $derived(zoneOf(page.data.timeZone));
+	const noteOf = (r: { who: string | null; at: Date | null; undoes: boolean }) => {
+		const day = r.at ? formatDay(r.at, zone) : null;
+		if (r.undoes)
+			return `Puts back a step ${r.who ?? 'someone'} took out${day ? ` on ${day}` : ''}`;
+		return r.who
+			? `Replaces ${r.who}'s change${day ? ` of ${day}` : ''}`
+			: 'Replaces a newer change';
+	};
 	const renumbered = $derived(real.length - shown.length);
 	const blocks = $derived(splitBlocks(data.draftText));
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -77,9 +92,10 @@
 		</div>
 	{:else}
 		<ul role="list" aria-label="Changes" class="space-y-3">
-			{#each shown as change, i (i)}
+			{#each shown as { change, replaces }, i (i)}
 				<EditorChange
 					{change}
+					note={replaces ? noteOf(replaces) : ''}
 					movedText={change.type === 'move' ? (blocks[change.to]?.text ?? '') : ''}
 				/>
 			{/each}

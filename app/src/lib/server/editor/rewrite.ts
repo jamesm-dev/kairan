@@ -93,6 +93,59 @@ export type Rewrite = {
 };
 
 /**
+ * `diffBlocks`, with one step pinned: the block of `text` at the pinned step's own place is that step reworded,
+ * whatever it looks like (a reopen of a line, ADR-0038 rule 3), where likeness alone could read it as one step
+ * taken out and another put in. Every other step is paired as `diffBlocks` pairs it, among themselves. Only when
+ * the block count is the same and the result still gives back exactly `text`; else plain `diffBlocks`.
+ */
+export function diffPinned(base: Section[], text: string, pin?: string | null): Change[] {
+	const plain = () => diffBlocks(base, text);
+	if (!pin) return plain();
+	const at = base.findIndex((b) => b.id === pin);
+	const target = splitBlocks(text);
+	if (at < 0 || target.length !== base.length) return plain();
+	const restBase = base.filter((_, i) => i !== at);
+	const restBlocks = target.filter((_, i) => i !== at);
+	const restText = restBlocks.map((b) => b.text).join('');
+	const again = splitBlocks(restText);
+	if (again.length !== restBlocks.length || again.some((b, i) => b.text !== restBlocks[i]!.text))
+		return plain();
+	const into = (i: number) => (i < at ? i : i + 1);
+	const changes: Change[] = diffBlocks(restBase, restText).map((c) =>
+		c.type === 'add'
+			? { ...c, position: into(c.position) }
+			: c.type === 'move'
+				? { ...c, from: into(c.from), to: into(c.to) }
+				: c
+	);
+	const was = base[at]!.text;
+	const now = target[at]!.text;
+	if (was !== now)
+		changes.push({
+			type: 'edit',
+			id: pin,
+			before: was,
+			after: now,
+			...(was.trimEnd() === now.trimEnd() ? { layoutOnly: true as const } : {})
+		});
+	try {
+		return applyChanges(base, changes).join('') === text ? changes : plain();
+	} catch {
+		return plain();
+	}
+}
+
+/**
+ * The pinned pairing of `text`, only when its real changes are exactly one edit of the pinned step: the guard that
+ * keeps a pin from deciding anything about any other step. Null otherwise (pair as `diffBlocks` does).
+ */
+export function pinnedOnly(base: Section[], text: string, pin: string): Change[] | null {
+	const pinned = diffPinned(base, text, pin);
+	const real = pinned.filter((c) => !(c.type === 'edit' && c.layoutOnly));
+	return real.length === 1 && real[0]!.type === 'edit' && real[0]!.id === pin ? pinned : null;
+}
+
+/**
  * What it takes to make `text` (already through checkText) the official text of a document whose
  * sections are `base`: edit → text and kind updated in place, same id; add → new id; remove → deleted;
  * then every position rewritten 0..n-1. Null when nothing changes but blank space.
@@ -101,9 +154,11 @@ export function rewrite(
 	doc: { id: string; version: number },
 	base: Section[],
 	text: string,
-	by: { organizationId: string; actorLabel: string; reason: string; at: Date }
+	by: { organizationId: string; actorLabel: string; reason: string; at: Date },
+	/** A step the new words always pair to (see `diffPinned`). */
+	pin?: string | null
 ): Rewrite | null {
-	const changes = diffBlocks(base, text);
+	const changes = diffPinned(base, text, pin);
 	if (changes.every((c) => c.type === 'edit' && c.layoutOnly)) return null;
 
 	const target = splitBlocks(text);

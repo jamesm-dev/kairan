@@ -25,14 +25,7 @@ import { record, type NewEvent } from '#lib/server/db/record.ts';
 import { document, submission } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerStanding, type OwnerStanding } from '#lib/server/documents/owner.ts';
-import {
-	lockDocument,
-	rewrite,
-	sectionsOf,
-	Stop,
-	type Section
-} from '#lib/server/editor/rewrite.ts';
-import { checkText } from '#lib/server/editor/text.ts';
+import { lockDocument, sectionsOf, Stop, type Section } from '#lib/server/editor/rewrite.ts';
 import { NOT_FOUND, problem, type Done } from '#lib/server/team/index.ts';
 import { CHANGE_OVERRIDDEN } from './events.ts';
 import {
@@ -42,15 +35,12 @@ import {
 	entry,
 	labelsOf,
 	MAX_REASON,
-	orNull,
-	putTogether,
 	reader,
-	stepsKept,
 	stopped,
 	waitingOn,
 	type Waiting
 } from './index.ts';
-import { holdForOwner, makeOfficial } from './owner.ts';
+import { holdForOwner, makeOfficial, officialEdit } from './owner.ts';
 import { clashesOn } from './clash.ts';
 import { offerPass } from './pass.ts';
 
@@ -79,8 +69,8 @@ function notOverridable(change: Pick<Waiting, 'status' | 'backWhy' | 'handledAt'
 
 /**
  * Whether this change's text still fits what the document says now, by the very test that makes it official
- * (`makeOfficial`): on the version it was written on it is its own text, else its steps are put together on
- * the text there is. Writes nothing.
+ * (`officialEdit`, which `makeOfficial` uses too, so the two cannot disagree). Writes nothing; without the lock the
+ * answer is a snapshot, so the override asks again under it.
  */
 async function fits(
 	tx: Db,
@@ -89,26 +79,8 @@ async function fits(
 	known?: Section[]
 ): Promise<'ok' | 'changed' | 'long'> {
 	const sections = known ?? (await sectionsOf(tx, doc.id));
-	const [written] = await tx
-		.select({ text: submission.text })
-		.from(submission)
-		.where(eq(submission.id, change.id));
-	const text =
-		change.baseVersion === doc.version
-			? (written?.text ?? null)
-			: putTogether(sections, await stepsKept(tx, change.id));
-	if (text === null) return 'changed';
-	const checked = checkText(text);
-	if ('problem' in checked) return 'long';
-	const made = orNull(() => ({
-		edit: rewrite(doc, sections, checked.text, {
-			organizationId: change.organizationId,
-			actorLabel: 'Kairan',
-			reason: change.reason,
-			at: new Date(0)
-		})
-	}));
-	return made ? 'ok' : 'changed';
+	const made = await officialEdit(tx, doc, change, sections, { author: 'Kairan', at: new Date(0) });
+	return typeof made === 'string' ? made : 'ok';
 }
 
 /**

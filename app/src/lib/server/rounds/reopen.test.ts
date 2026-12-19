@@ -1,11 +1,14 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
 import { document, draft, event, section, submission } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
-import { saveDraft } from '#lib/server/editor/index.ts';
+import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
+import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { removeMember } from '#lib/server/team/index.ts';
-import { REOPEN_NUMBER_ONLY, REOPEN_TOO_DIFFERENT, reopenView, requestReopen } from './reopen.ts';
+import { REOPEN_NUMBER_ONLY, reopenView, requestReopen } from './reopen.ts';
+import { advanceDocument, openAsDraft, stepsKept } from './index.ts';
+import { ownerApprove } from './owner.ts';
 import { at, shops, TEXT } from './shop.fixture.ts';
 
 /** TSK-4A0F7A, TSK-95FD4C: reopening a line shows its record first, then asks, in a round or at once. */
@@ -172,9 +175,6 @@ describe('reopening a line', () => {
 			expect(done.ok).toBe(false);
 			expect((done as { problem: string }).problem).toMatch(/more than this one line/);
 		};
-		// A reworded line nothing like the old becomes a remove and an add: one paragraph, so another message.
-		const reworded = await ask(s, who, { words: '2. Two people count the cash together' });
-		expect(reworded).toEqual({ ok: false, problem: REOPEN_TOO_DIFFERENT });
 		// No number: it joins the step before as a continuation.
 		await wrong('Count the till twice');
 		// A blank line, or a code fence left open, makes or swallows blocks.
@@ -183,6 +183,32 @@ describe('reopening a line', () => {
 		expect(await texts(s.id)).toEqual(TEXT.split(/(?<=\n)/));
 		// A small rewording that keeps the number is one edit.
 		expect((await ask(s, who, { words: '2. Count the till and the float' })).ok).toBe(true);
+	});
+
+	it('takes a full rewording as one edit of the line, its id kept, and changes no other line (pinned pairing)', async () => {
+		const s = await shop(['Editor'], { gated: false });
+		const who = s.people[0]!;
+		const line = await lineOf(s.id, 1);
+		const before = await texts(s.id);
+		const done = await ask(s, who, { words: '2. Two people count the cash together' });
+		expect(done).toMatchObject({ ok: true });
+		const after = await texts(s.id);
+		expect(after[1]).toBe('2. Two people count the cash together\n');
+		expect(after.filter((_, i) => i !== 1)).toEqual(before.filter((_, i) => i !== 1));
+		expect(await lineOf(s.id, 1)).toBe(line);
+		const edits = await db()
+			.select()
+			.from(event)
+			.where(and(eq(event.documentId, s.id), eq(event.type, 'section.edited')));
+		expect(edits).toHaveLength(1);
+		expect(edits[0]!.sectionId).toBe(line);
+		const others = await db()
+			.select()
+			.from(event)
+			.where(
+				and(eq(event.documentId, s.id), inArray(event.type, ['section.added', 'section.removed']))
+			);
+		expect(others.filter((e) => e.at.getTime() === at(1).getTime())).toEqual([]);
 	});
 
 	it('refuses the same request sent twice, where it waits for agreement too', async () => {
@@ -280,15 +306,14 @@ describe('reopening a line', () => {
 		await gone(asked(who));
 	});
 
-	it('refuses a short line the diff cannot pair, with the honest message', async () => {
+	it('takes a short line the diff cannot pair as one edit of that line', async () => {
 		const s = await shop(['Editor'], { gated: false });
 		const who = s.people[0]!;
 		const line = await lineOf(s.id, 1);
 		await db().update(section).set({ text: '2. Yes\n' }).where(eq(section.id, line));
-		expect(await ask(s, who, { words: '2. No' })).toEqual({
-			ok: false,
-			problem: REOPEN_TOO_DIFFERENT
-		});
+		expect(await ask(s, who, { words: '2. No' })).toMatchObject({ ok: true });
+		expect((await texts(s.id))[1]).toBe('2. No\n');
+		expect(await lineOf(s.id, 1)).toBe(line);
 	});
 
 	it('keeps the line’s current number when it was renumbered while the page was open', async () => {
@@ -343,5 +368,201 @@ describe('reopening a line', () => {
 				after: '3. Count the till\n'
 			});
 		expect((await reopenView(db(), who, s.id, line))!.seen).toBe(before);
+	});
+
+	describe('a reopen that waits keeps its line, whatever its new words look like (pinned pairing)', () => {
+		const FULL = '2. Two people count the cash together';
+		const cases = [
+			['a full rewording', FULL, '2. Count the till\n'],
+			['a short line the diff cannot pair', '2. No', '2. Yes\n']
+		] as const;
+		const sectionsOf = async (documentId: string) =>
+			db()
+				.select({ id: section.id, text: section.text })
+				.from(section)
+				.where(eq(section.documentId, documentId))
+				.orderBy(asc(section.position));
+		/** What a reopen of line 2 leaves: one edit on the line, its id and every other line as they were. */
+		const checkSettled = async (
+			s: Awaited<ReturnType<typeof shop>>,
+			who: string,
+			before: { id: string; text: string }[],
+			words: string,
+			changeId: string,
+			otherEdited: number | null
+		) => {
+			const now = await sectionsOf(s.id);
+			expect(now.map((x) => x.id)).toEqual(before.map((x) => x.id));
+			expect(now[1]!.text).toBe(words + '\n');
+			now.forEach((x, i) => {
+				if (i !== 1 && i !== otherEdited) expect(x.text).toBe(before[i]!.text);
+			});
+			const entries = await db()
+				.select()
+				.from(event)
+				.where(and(eq(event.documentId, s.id), eq(event.submissionId, changeId)));
+			expect(entries.filter((e) => e.type === 'section.edited')).toHaveLength(1);
+			expect(entries.find((e) => e.type === 'section.edited')!.sectionId).toBe(before[1]!.id);
+			expect(entries.filter((e) => /^section\.(added|removed)$/.test(e.type))).toEqual([]);
+			const view = (await reopenView(db(), who, s.id, before[1]!.id))!;
+			expect(view.reopened).toBe(1);
+			expect(view.record.entries.length).toBeGreaterThanOrEqual(2);
+		};
+
+		for (const [name, words, was] of cases) {
+			it(`goes into a round as one edited step of the line, and is one edit when the round closes: ${name}`, async () => {
+				const s = await shop(['Editor'], { gated: true });
+				const who = s.people[0]!;
+				const line = await lineOf(s.id, 1);
+				if (was !== '2. Count the till\n')
+					await db().update(section).set({ text: was }).where(eq(section.id, line));
+				const before = await sectionsOf(s.id);
+				expect(await ask(s, who, { words })).toMatchObject({ ok: true, waiting: true });
+				const [change] = await db()
+					.select()
+					.from(submission)
+					.where(eq(submission.documentId, s.id));
+				const kept = await stepsKept(db(), change!.id);
+				expect(kept).toHaveLength(1);
+				expect(kept[0]).toMatchObject({ kind: 'edited', sectionId: line });
+				await advanceDocument(db(), s.id, at(1000));
+				expect(
+					(await db().select().from(submission).where(eq(submission.id, change!.id)))[0]!.status
+				).toBe('agreed');
+				await checkSettled(s, who, before, words, change!.id, null);
+			});
+
+			it(`is one edit of the line when the owner approves it: ${name}`, async () => {
+				const s = await shop(['Editor', 'Approver'], { gated: false });
+				const [who, owner] = s.people as [string, string];
+				expect(await setOwner(db(), s.owner, s.id, { ownerId: owner }, at(0))).toEqual({
+					ok: true
+				});
+				expect(await setSignOff(db(), s.owner, s.id, { on: true }, at(0))).toEqual({ ok: true });
+				const line = await lineOf(s.id, 1);
+				if (was !== '2. Count the till\n')
+					await db().update(section).set({ text: was }).where(eq(section.id, line));
+				const before = await sectionsOf(s.id);
+				expect(await ask(s, who, { words })).toMatchObject({ ok: true, waiting: true });
+				const [change] = await db()
+					.select()
+					.from(submission)
+					.where(eq(submission.documentId, s.id));
+				expect((await stepsKept(db(), change!.id)).map((k) => k.kind)).toEqual(['edited']);
+				const done = await ownerApprove(
+					db(),
+					owner,
+					s.id,
+					{ submissionId: change!.id, revision: change!.revision },
+					at(3)
+				);
+				expect(done).toEqual({ ok: true });
+				await checkSettled(s, who, before, words, change!.id, null);
+			});
+		}
+
+		it('is still one edit when another line became official between sending it and the round closing', async () => {
+			const s = await shop(['Editor'], { gated: true });
+			const who = s.people[0]!;
+			const before = await sectionsOf(s.id);
+			expect(await ask(s, who, { words: FULL })).toMatchObject({ ok: true, waiting: true });
+			const [change] = await db().select().from(submission).where(eq(submission.documentId, s.id));
+			// Another change made line 3 official meanwhile: the document is a version on.
+			await db()
+				.update(section)
+				.set({ text: '3. Lock the door and the window\n' })
+				.where(eq(section.id, before[2]!.id));
+			await db().update(document).set({ version: 2 }).where(eq(document.id, s.id));
+			await advanceDocument(db(), s.id, at(1000));
+			expect(
+				(await db().select().from(submission).where(eq(submission.id, change!.id)))[0]!.status
+			).toBe('agreed');
+			await checkSettled(s, who, before, FULL, change!.id, 2);
+			expect((await sectionsOf(s.id))[2]!.text).toBe('3. Lock the door and the window\n');
+		});
+
+		it('pairs a revision that makes more than the one line as any other change, and goes back when its line is gone', async () => {
+			const s = await shop(['Editor'], { gated: true });
+			const who = s.people[0]!;
+			const before = await sectionsOf(s.id);
+			expect(await ask(s, who, { words: '2. Count the till twice' })).toMatchObject({ ok: true });
+			const [change] = await db().select().from(submission).where(eq(submission.documentId, s.id));
+			// Revised: the line (L) goes out and a new step (D) comes in; the step after it (C) stays the same one.
+			expect(await openAsDraft(db(), who, s.id, change!.id, at(2))).toEqual({ ok: true });
+			const text = '1. Open the shop\n2. Lock the door\n3. Turn off the lights\n';
+			expect((await saveDraft(db(), who, s.id, { text, baseVersion: 1 }, at(2))).ok).toBe(true);
+			const mine = (await openEditor(db(), who, s.id))!.draft!;
+			expect(
+				await submitDraft(
+					db(),
+					who,
+					s.id,
+					{ reason: 'Different.', baseVersion: mine.baseVersion, savedAt: at(2).toISOString() },
+					at(2)
+				)
+			).toMatchObject({ ok: true, waiting: true });
+			expect(
+				(await stepsKept(db(), change!.id)).some(
+					(k) => k.kind === 'edited' && k.sectionId === before[1]!.id
+				)
+			).toBe(false);
+			await advanceDocument(db(), s.id, at(5000));
+			const now = await sectionsOf(s.id);
+			expect(now.map((x) => x.text)).toEqual(text.split(/(?<=\n)/));
+			expect(now[1]!.id).toBe(before[2]!.id);
+			expect(now.some((x) => x.id === before[1]!.id)).toBe(false);
+			const entries = await db()
+				.select({ type: event.type })
+				.from(event)
+				.where(and(eq(event.documentId, s.id), eq(event.submissionId, change!.id)));
+			expect(entries.map((e) => e.type)).toEqual(
+				expect.arrayContaining(['section.removed', 'section.added'])
+			);
+		});
+
+		it('sends a reopen back as changed, with no entry for any step, when its line was taken out meanwhile', async () => {
+			const s = await shop(['Editor'], { gated: true });
+			const who = s.people[0]!;
+			const before = await sectionsOf(s.id);
+			expect(await ask(s, who, { words: FULL })).toMatchObject({ ok: true, waiting: true });
+			const [change] = await db().select().from(submission).where(eq(submission.documentId, s.id));
+			await db().delete(section).where(eq(section.id, before[1]!.id));
+			await db().update(document).set({ version: 2 }).where(eq(document.id, s.id));
+			await advanceDocument(db(), s.id, at(1000));
+			const [after] = await db().select().from(submission).where(eq(submission.id, change!.id));
+			expect(after!.status).toBe('back');
+			const entries = await db()
+				.select({ type: event.type })
+				.from(event)
+				.where(and(eq(event.documentId, s.id), eq(event.submissionId, change!.id)));
+			expect(entries.filter((e) => e.type.startsWith('section.'))).toEqual([]);
+		});
+
+		it('never lets the pin decide another line: a revision that pairs the line with other words keeps that pairing', async () => {
+			const s = await shop(['Editor'], { gated: true });
+			const who = s.people[0]!;
+			const before = await sectionsOf(s.id);
+			expect(await ask(s, who, { words: '2. Count the till twice' })).toMatchObject({ ok: true });
+			const [change] = await db().select().from(submission).where(eq(submission.documentId, s.id));
+			expect(await openAsDraft(db(), who, s.id, change!.id, at(2))).toEqual({ ok: true });
+			const text = '1. Open the shop\n2. Sweep the floor\n3. Count the till and the float\n';
+			expect((await saveDraft(db(), who, s.id, { text, baseVersion: 1 }, at(2))).ok).toBe(true);
+			const mine = (await openEditor(db(), who, s.id))!.draft!;
+			expect(
+				await submitDraft(
+					db(),
+					who,
+					s.id,
+					{ reason: 'Different.', baseVersion: mine.baseVersion, savedAt: at(2).toISOString() },
+					at(2)
+				)
+			).toMatchObject({ ok: true, waiting: true });
+			await advanceDocument(db(), s.id, at(5000));
+			const now = await sectionsOf(s.id);
+			expect(now.map((x) => x.text)).toEqual(text.split(/(?<=\n)/));
+			// The line keeps its id with the words the plain pairing gave it, and the pin does not hand it the sweeping.
+			expect(now[2]!.id).toBe(before[1]!.id);
+			expect(now[1]!.id).not.toBe(before[1]!.id);
+		});
 	});
 });

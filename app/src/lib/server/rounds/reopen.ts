@@ -7,7 +7,7 @@
  * The entry "line.reopened" is written in the same `record()` call, pointing at the entry it questions.
  */
 import { and, eq } from 'drizzle-orm';
-import { diffBlocks, splitBlocks } from '#lib/documents/markdown/index.ts';
+import { splitBlocks } from '#lib/documents/markdown/index.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import { document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
@@ -19,7 +19,7 @@ import {
 	type LineRecord
 } from '#lib/server/documents/line.ts';
 import { submitText } from '#lib/server/editor/index.ts';
-import { lockDocument, Stop } from '#lib/server/editor/rewrite.ts';
+import { diffPinned, lockDocument, Stop } from '#lib/server/editor/rewrite.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
 import { checkText } from '#lib/server/editor/text.ts';
 import { advanceDocument } from '#lib/server/rounds/index.ts';
@@ -41,8 +41,6 @@ export const REOPEN_ONE_LINE =
 	'These words would change more than this one line. Keep its number if it has one, write one paragraph, and leave out blank lines and code fences.';
 export const REOPEN_NUMBER_ONLY =
 	"Reopening keeps the step's number. Change its words, or renumber it through your draft.";
-export const REOPEN_TOO_DIFFERENT =
-	'These words are too different from the old ones to stay the same line. Keep more of its words, or change it through your draft.';
 export const REOPEN_MOVED =
 	'This line changed while you were looking at it. Read its record again, then ask.';
 
@@ -157,21 +155,19 @@ export async function requestReopen(
 	const joined = base.map((s) => (s.id === sectionId ? `${lead}${words}${tail}` : s.text)).join('');
 	const checked = checkText(joined);
 	if ('problem' in checked) return checked;
-	// Only this line may change: the diff pairs blocks by likeness, so words that read as another block
-	// (no number, a blank line, an open code fence, a rewording nothing like the old) change more than one.
-	const changes = diffBlocks(base, checked.text).filter(
+	// Only this line may change. Its words always pair to it (pinned), so a full rewording is one edit of the
+	// line; words that are more than one line (a blank line, an open code fence, no number on a numbered step)
+	// make other blocks, and are refused.
+	const oneLine =
+		splitBlocks(checked.text).length === base.length &&
+		!/\n\s*\n|```|~~~/.test(words) &&
+		(!current || NUMBER.test(words));
+	const changes = diffPinned(base, checked.text, sectionId).filter(
 		(c) => !(c.type === 'edit' && c.layoutOnly)
 	);
 	const [only] = changes;
-	if (changes.length !== 1 || only!.type !== 'edit' || only!.id !== sectionId)
-		// The same number of blocks: the words are still one paragraph, but the diff did not pair them.
-		return problem(
-			splitBlocks(checked.text).length === base.length &&
-				!/\n\s*\n|```|~~~/.test(words) &&
-				(!current || NUMBER.test(words))
-				? REOPEN_TOO_DIFFERENT
-				: REOPEN_ONE_LINE
-		);
+	if (!oneLine || changes.length !== 1 || only!.type !== 'edit' || only!.id !== sectionId)
+		return problem(REOPEN_ONE_LINE);
 	const questioned = await newestOfLine(db, doc.id, sectionId, QUESTIONABLE);
 
 	// Under the document's row lock: what was read is read again, so a change that got in first stops this.
@@ -188,7 +184,7 @@ export async function requestReopen(
 	};
 	return submitText(
 		db,
-		{ member, actorId, doc, text: checked.text, reason, fromDraft: false },
+		{ member, actorId, doc, text: checked.text, reason, fromDraft: false, pin: sectionId },
 		unmoved,
 		now,
 		[

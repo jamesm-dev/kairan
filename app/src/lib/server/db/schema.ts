@@ -447,6 +447,12 @@ export const draft = kairan.table(
 		// Null for a draft saved before this.
 		baseText: text('base_text'),
 		touched: text('touched'),
+		// The document's newest event when the base was taken, so every look at what happened since starts after it.
+		// Null for a draft saved before this: its lookups are not bounded.
+		baseEventId: bigint('base_event_id', { mode: 'number' }),
+		// Space-separated ids of the steps the author kept over newer words, and, for a step someone took out that they
+		// put back, the id of the removed section. Null for none and for a draft saved before this.
+		kept: text('kept'),
 		// The waiting change of theirs it revises (ADR-0018): submitting it replaces that change. Null for
 		// a change of its own.
 		submissionId: uuid('submission_id').references(() => submission.id)

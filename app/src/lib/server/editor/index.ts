@@ -22,6 +22,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
+	closestEach,
 	diffBlocks,
 	splitBlocks,
 	validateTitle,
@@ -42,6 +43,7 @@ import {
 	document,
 	documentDepartment,
 	documentShare,
+	event,
 	draft,
 	invite,
 	membership,
@@ -74,6 +76,20 @@ import {
 } from '#lib/server/team/index.ts';
 import { arrange, lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
 import { checkText } from './text.ts';
+import {
+	baseSteps,
+	GONE,
+	changedSince,
+	lastOfficial,
+	removalsOf,
+	removedSectionsOf,
+	type Removal,
+	together,
+	touchedSteps,
+	type Choice,
+	type Clash,
+	type Since
+} from './since.ts';
 import { alreadyCalled, titleTaken } from './titles.ts';
 
 /** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
@@ -151,7 +167,37 @@ export type Review = {
 	renumbered: boolean[];
 	/** True when the official text moved on since the draft started: submitting is refused until saved again. */
 	stale: boolean;
+	/**
+	 * One for each change: who made the newer official change this one replaces, and when, or null. Only for a
+	 * step the draft changes, whose words changed in the document since the draft started (ADR-0038 rule 13).
+	 */
+	replaces: (Replaced | null)[];
 };
+
+/**
+ * A step of the review that puts the draft's words over someone else's newer ones. `who` and `at` are null when the
+ * record does not say (the mark is never left out for that). `undoes`: the step puts back one that someone took out.
+ */
+export type Replaced = { who: string | null; at: Date | null; undoes: boolean };
+
+/** What a stale draft that knows its base shows: what became official since, and what needs a choice. */
+export type DraftSince = {
+	since: Since;
+	/** Steps the draft and someone else both changed, with the two versions side by side. */
+	clashes: Clash[];
+	/** True when the draft's changes cannot be put on the newer text at all (a step they depend on is gone). */
+	cannot: boolean;
+};
+
+export const NOT_STALE =
+	'Your draft already starts from the newest version. What was typed on the older page was not kept.';
+/** A page older than the saved draft sent its words: they are not stored over what is saved (nothing is reverted unseen). */
+export const OLDER_PAGE =
+	'This page is older than your saved draft, so what you typed here was not kept. Your saved draft is shown.';
+const CHOOSE =
+	'Some steps were changed both by you and by someone else. Choose whose words to keep for each of them, then try again.';
+const CANNOT =
+	'Your changes cannot be put on the newer version by themselves: a step they depend on has changed too much. Read the current version, copy any words you want to keep, and start from it.';
 
 const DRAFT_MOVED = 'Your draft changed since you looked at the changes. Look at them again.';
 const NO_REASON = 'Say why you are making this change.';
@@ -618,6 +664,84 @@ export async function openEditor(
 	};
 }
 
+/** The document's newest event now (0 when it has none): where a draft's base starts, read under the lock. */
+async function newestEvent(tx: Db, documentId: string): Promise<number> {
+	const [row] = await tx
+		.select({ id: sql<number>`max(${event.id})`.mapWith(Number) })
+		.from(event)
+		.where(eq(event.documentId, documentId));
+	return row?.id ?? 0;
+}
+
+type DraftRow = NonNullable<Awaited<ReturnType<typeof draftOf>>>;
+
+/**
+ * `kept` as stored: the ids of the steps the draft keeps over newer words, and of the sections someone took out
+ * that it puts back. A step the draft no longer changes drops out; a removed section's id stays (the review only
+ * marks it while a step it resembles is added).
+ */
+function pruneKept(kept: string | null, sections: { id: string }[], touched: string[] | null) {
+	const live = new Set(sections.map((s) => s.id));
+	const now = new Set(touched ?? []);
+	const out = [...new Set((kept ?? '').split(' ').filter((id) => id !== ''))].filter(
+		(id) => !live.has(id) || now.has(id)
+	);
+	return out.length > 0 ? out.join(' ') : null;
+}
+
+/**
+ * Writes the actor's draft, holding the document's lock (`version` is read under it): its base (kept from the
+ * first save, or the official text now for a new draft, a rebase, or one saved before drafts kept a base and still
+ * on the current version), the event the base starts after, the steps it changes against it, and what it kept.
+ */
+async function storeDraft(
+	tx: Db,
+	documentId: string,
+	version: number,
+	actorId: string,
+	mine: DraftRow | null,
+	input: { text: string; baseVersion: number; rebase?: boolean },
+	now: Date
+): Promise<void> {
+	const baseVersion = mine && !input.rebase ? mine.baseVersion : mine ? version : input.baseVersion;
+	const sections = await sectionsOf(tx, documentId);
+	const official = sections.map((s) => s.text).join('');
+	// One that started on an older version has no way to know its base, and keeps today's warning (ADR-0038 rule 14).
+	const baseText =
+		mine && !input.rebase
+			? (mine.baseText ?? (mine.baseVersion === version ? official : null))
+			: baseVersion === version
+				? official
+				: null;
+	const keepsBase = mine !== null && !input.rebase && mine.baseText !== null;
+	const baseEventId =
+		baseText === null ? null : keepsBase ? mine.baseEventId : await newestEvent(tx, documentId);
+	// The steps it changes against that base, for the notices: one diff.
+	const ids =
+		baseText === null
+			? null
+			: touchedSteps(await baseSteps(tx, documentId, sections, baseText, baseEventId), input.text);
+	const touched = ids === null ? null : ids.join(' ');
+	const kept = input.rebase ? null : pruneKept(mine?.kept ?? null, sections, ids);
+	await tx
+		.insert(draft)
+		.values({
+			documentId,
+			accountId: actorId,
+			baseVersion,
+			text: input.text,
+			savedAt: now,
+			baseText,
+			baseEventId,
+			touched,
+			kept
+		})
+		.onConflictDoUpdate({
+			target: [draft.documentId, draft.accountId],
+			set: { baseVersion, text: input.text, savedAt: now, baseText, baseEventId, touched, kept }
+		});
+}
+
 /**
  * Saves the actor's draft (insert or replace). `baseVersion` is the version the editor was opened on;
  * a NEW draft takes it as its base, an existing draft keeps its own base unless `rebase` is true (the
@@ -628,7 +752,13 @@ export async function saveDraft(
 	db: Db,
 	actorId: string,
 	documentId: string,
-	input: { text: string; baseVersion: number; rebase?: boolean },
+	input: {
+		text: string;
+		baseVersion: number;
+		rebase?: boolean;
+		/** When the draft was last saved, as the page the words come from saw it ('' for none): an older page is refused. */
+		seen?: string | null;
+	},
 	now: Date
 ): Promise<Done> {
 	const found = await editable(db, actorId, documentId);
@@ -648,29 +778,82 @@ export async function saveDraft(
 		// Archived since it was looked at: nothing is written.
 		if (await archivedNow(tx, doc.id)) return false;
 		const mine = await draftOf(tx, doc.id, actorId);
-		const baseVersion =
-			mine && !input.rebase
-				? mine.baseVersion
-				: mine
-					? (now1?.version ?? doc.version)
-					: input.baseVersion;
-		await tx
-			.insert(draft)
-			.values({
-				documentId: doc.id,
-				accountId: actorId,
-				baseVersion,
-				text: checked.text,
-				savedAt: now
-			})
-			.onConflictDoUpdate({
-				target: [draft.documentId, draft.accountId],
-				set: { baseVersion, text: checked.text, savedAt: now }
-			});
+		if (mine && typeof input.seen === 'string' && !sameSave(input.seen, mine.savedAt))
+			return 'older';
+		await storeDraft(
+			tx,
+			doc.id,
+			now1?.version ?? doc.version,
+			actorId,
+			mine,
+			{ ...input, text: checked.text },
+			now
+		);
 		return true;
 	});
+	if (saved === 'older') return problem(OLDER_PAGE);
 	if (!saved) return problem(NOT_FOUND);
 	return { ok: true };
+}
+
+/**
+ * "Use my draft on the new version" from the editor's form, in one locked step: what is typed in the box is kept
+ * (the base stays), then the draft is put on the newer text as `useDraftOnNew` does. A draft that has a base and is
+ * not behind is refused first, writing nothing, so sending the same page twice cannot put its older words back over
+ * the newer ones. A draft with no base (saved before this) is moved as it always was: its base becomes the current
+ * version, its text is kept as typed.
+ */
+export async function rebaseDraft(
+	db: Db,
+	actorId: string,
+	documentId: string,
+	input: { text: string; baseVersion: number; choices: unknown; seen?: string | null },
+	now: Date
+): Promise<Done> {
+	const found = await editable(db, actorId, documentId);
+	if (!found) return problem(NOT_FOUND);
+	const checked = checkText(input?.text);
+	if ('problem' in checked) return checked;
+	if (
+		!Number.isInteger(input.baseVersion) ||
+		input.baseVersion < 1 ||
+		input.baseVersion > found.doc.version
+	)
+		return problem('Open the document again, then save.');
+	const choices = choicesOf(input.choices);
+	return db.transaction(async (tx): Promise<Done> => {
+		const [now1] = await lockDocument(tx, found.doc.id);
+		if (await archivedNow(tx, found.doc.id)) return problem(NOT_FOUND);
+		const version = now1?.version ?? found.doc.version;
+		const mine = await draftOf(tx, found.doc.id, actorId);
+		// A page older than the saved draft (sent twice, resent, or opened before another save) writes nothing.
+		if (mine && typeof input.seen === 'string' && !sameSave(input.seen, mine.savedAt))
+			return problem(OLDER_PAGE);
+		if (mine && mine.baseText !== null) {
+			if (mine.baseVersion === version) return problem(NOT_STALE);
+			await storeDraft(
+				tx,
+				found.doc.id,
+				version,
+				actorId,
+				mine,
+				{ text: checked.text, baseVersion: input.baseVersion },
+				now
+			);
+			const typed = await draftOf(tx, found.doc.id, actorId);
+			return mergeOnto(tx, found.doc.id, version, typed!, choices, now);
+		}
+		await storeDraft(
+			tx,
+			found.doc.id,
+			version,
+			actorId,
+			mine,
+			{ text: checked.text, baseVersion: input.baseVersion, rebase: true },
+			now
+		);
+		return { ok: true };
+	});
 }
 
 /** Deletes the actor's draft. Nothing to delete: ok. No event. */
@@ -683,10 +866,131 @@ export async function discardDraft(db: Db, actorId: string, documentId: string):
 	return { ok: true };
 }
 
+/** At most this many choices are read from one request: a document has at most MAX_BLOCKS steps. */
+const MAX_CHOICES = 2000;
+
+/** The choices a person made, from their request: ids to 'mine' or 'theirs'; anything else is no choice. */
+function choicesOf(raw: unknown): Map<string, Choice> {
+	const out = new Map<string, Choice>();
+	if (typeof raw !== 'object' || raw === null) return out;
+	for (const [id, choice] of Object.entries(raw as Record<string, unknown>).slice(0, MAX_CHOICES))
+		if ((isId(id) || /^gone:[0-9]{1,6}$/.test(id)) && (choice === 'mine' || choice === 'theirs'))
+			out.set(id, choice);
+	return out;
+}
+
+/**
+ * For the actor's own stale draft that knows its base: what became official since it started, and the steps that
+ * need a choice before it can be put on the newer text (ADR-0038 rule 13). Null when there is no such draft: no
+ * doc:edit, no draft, a draft that is not stale, or one saved before drafts kept their base (rule 14), which keeps
+ * today's warning. Asked fresh on every request.
+ */
+export async function draftSince(
+	db: Db,
+	actorId: string,
+	documentId: string
+): Promise<DraftSince | null> {
+	const found = await editable(db, actorId, documentId);
+	if (!found) return null;
+	const mine = await draftOf(db, found.doc.id, actorId);
+	if (!mine || mine.baseText === null || mine.baseVersion === found.doc.version) return null;
+	const sections = await sectionsOf(db, found.doc.id);
+	const base = await baseSteps(db, found.doc.id, sections, mine.baseText, mine.baseEventId);
+	const put = together(base, mine.text, sections, new Map());
+	return {
+		since: await changedSince(db, found.doc.id, base, sections, mine.baseEventId),
+		clashes: put.clashes,
+		// With a choice still to make, nothing says yet whether it can be put together.
+		cannot: put.cannot
+	};
+}
+
+/**
+ * Puts a draft that has a base on the official text as it is now, holding the document's lock: the steps it did not
+ * change take the newer words, a clash takes `choices` (refused in words while one has none, writing nothing). The
+ * draft then starts from the official text now: a new base, the event it starts after, `touched` and `kept`.
+ */
+async function mergeOnto(
+	tx: Db,
+	documentId: string,
+	version: number,
+	mine: DraftRow,
+	choices: Map<string, Choice>,
+	now: Date
+): Promise<Done> {
+	if (mine.baseText === null) return problem(STALE);
+	const sections = await sectionsOf(tx, documentId);
+	const base = await baseSteps(tx, documentId, sections, mine.baseText, mine.baseEventId);
+	const put = together(base, mine.text, sections, choices);
+	if (put.unresolved.length > 0) return problem(CHOOSE);
+	if (put.text === null) return problem(CANNOT);
+	const checked = checkText(put.text);
+	if ('problem' in checked) return checked;
+	// The draft starts from the official text now. What it kept over newer words stays its own change, and `kept`
+	// says so, for the review: it is not a clash again until the document moves on that step itself.
+	const baseText = sections.map((s) => s.text).join('');
+	const ids = touchedSteps(
+		sections.map(({ id, kind, text }) => ({ id, kind, text })),
+		checked.text
+	);
+	const chosen = put.clashes.filter((c) => choices.get(c.id) === 'mine');
+	const added = chosen.flatMap((c) => (c.id.startsWith(GONE) ? [] : [c.id]));
+	// Taken out by someone and put back: the removed sections' ids, found by their words in one read.
+	const putBack = chosen.filter((c) => c.id.startsWith(GONE)).map((c) => c.base);
+	for (const gone of await removedSectionsOf(tx, documentId, putBack, mine.baseEventId))
+		if (gone) added.push(gone);
+	const kept = pruneKept(`${mine.kept ?? ''} ${added.join(' ')}`, sections, ids);
+	await tx
+		.update(draft)
+		.set({
+			baseVersion: version,
+			text: checked.text,
+			savedAt: now,
+			baseText,
+			baseEventId: await newestEvent(tx, documentId),
+			touched: ids.join(' '),
+			kept
+		})
+		.where(and(eq(draft.documentId, documentId), eq(draft.accountId, mine.accountId)));
+	return { ok: true };
+}
+
+/**
+ * "Use my draft on the new version" (ADR-0038 rule 13): the actor's draft, made again on the official text as it is
+ * now. Every step the draft did not change takes the newer official words; every step only the draft changed keeps
+ * the draft's; a step both changed needs `choices` (step id to 'mine' or 'theirs'), else this is refused in words
+ * and nothing is written. A draft that is not behind is refused too. The draft then starts from the official text
+ * now, with the clashes it kept as its own changes. `savedAt` is the draft's last save as the page saw it. Nothing
+ * goes into the record. A draft with no base (saved before this) is `saveDraft` with `rebase`, as ever.
+ */
+export async function useDraftOnNew(
+	db: Db,
+	actorId: string,
+	documentId: string,
+	input: { savedAt: string; choices: unknown },
+	now: Date
+): Promise<Done> {
+	const found = await editable(db, actorId, documentId);
+	if (!found) return problem(NOT_FOUND);
+	const choices = choicesOf(input?.choices);
+	return db.transaction(async (tx): Promise<Done> => {
+		const [now1] = await lockDocument(tx, found.doc.id);
+		if (await archivedNow(tx, found.doc.id)) return problem(NOT_FOUND);
+		const version = now1?.version ?? found.doc.version;
+		const mine = await draftOf(tx, found.doc.id, actorId);
+		if (!mine) return problem(NO_DRAFT);
+		if (mine.baseText === null) return problem(STALE);
+		if (mine.baseVersion === version) return problem(NOT_STALE);
+		if (!sameSave(input?.savedAt, mine.savedAt)) return problem(DRAFT_MOVED);
+		return mergeOnto(tx, found.doc.id, version, mine, choices, now);
+	});
+}
+
 /**
  * What submitting the actor's draft would change, against the draft's OWN base version's sections when
  * that is still current; when stale, against the current sections with `stale: true`. Null when there is
- * no draft or no doc:edit.
+ * no draft or no doc:edit. A step the draft kept over someone's newer words is marked with whose they were, and a
+ * step it put back that someone took out says so (`kept`): read from the record by id, one read each.
  */
 export async function reviewDraft(
 	db: Db,
@@ -700,12 +1004,50 @@ export async function reviewDraft(
 	const base = await sectionsOf(db, found.doc.id);
 	const changes = diffBlocks(base, mine.text);
 	const { renumbered } = stepsOf(base, changes, arrange(base, changes));
+	const live = new Set(base.map((b) => b.id));
+	const keptIds = (mine.kept ?? '').split(' ').filter((id) => id !== '');
+	const replacing = (c: Change) =>
+		(c.type === 'edit' || c.type === 'remove') && keptIds.includes(c.id) && live.has(c.id);
+	const last = await lastOfficial(
+		db,
+		found.doc.id,
+		changes.flatMap((c) => (replacing(c) ? [(c as { id: string }).id] : [])).slice(0, 50)
+	);
+	// Each removal puts its mark on the one added step that resembles it most, and on none when none does.
+	const removals = await removalsOf(
+		db,
+		found.doc.id,
+		keptIds.filter((id) => !live.has(id))
+	);
+	// Each text's character pairs are worked out once, within a fixed amount of work (`closestEach`).
+	const adds = changes.flatMap((c, i) => (c.type === 'add' ? [{ i, text: c.text }] : []));
+	const picks = closestEach(
+		removals.map((r) => r.before),
+		adds.map((a) => a.text)
+	);
+	const putBack = new Map<number, Removal>();
+	removals.forEach((removal, k) => {
+		const pick = picks[k] ?? -1;
+		if (pick >= 0) putBack.set(adds[pick]!.i, removal);
+	});
+	const replaces = changes.map((c, i): Replaced | null => {
+		const gone = putBack.get(i);
+		if (gone)
+			return gone.who === found.member.label ? null : { who: gone.who, at: gone.at, undoes: true };
+		if (!replacing(c)) return null;
+		const who = last.get((c as { id: string }).id);
+		// Their own newer change is not news to them; one the record does not name is still marked.
+		return who && who.who === found.member.label
+			? null
+			: { who: who?.who ?? null, at: who?.at ?? null, undoes: false };
+	});
 	return {
 		baseVersion: mine.baseVersion,
 		savedAt: mine.savedAt.toISOString(),
 		changes,
 		renumbered: changes.map((c) => renumbered.includes(c)),
-		stale: mine.baseVersion !== found.doc.version
+		stale: mine.baseVersion !== found.doc.version,
+		replaces
 	};
 }
 
@@ -805,6 +1147,8 @@ export async function submitText(
 		draftSubmissionId?: string | null;
 		/** The text is the actor's own draft, which goes with the submission. False (the default): their draft stays. */
 		fromDraft?: boolean;
+		/** A step the new words always pair to, even when they are nothing like its old ones (a reopen). */
+		pin?: string | null;
 	},
 	unmoved: (tx: Db) => Promise<void>,
 	now: Date,
@@ -812,12 +1156,18 @@ export async function submitText(
 ): Promise<Done<{ version: number; waiting?: true }> | Problem> {
 	const { member, actorId, doc, text, reason } = input;
 	const base = await sectionsOf(db, doc.id);
-	const change = rewrite(doc, base, text, {
-		organizationId: member.organizationId,
-		actorLabel: member.label,
-		reason,
-		at: now
-	});
+	const change = rewrite(
+		doc,
+		base,
+		text,
+		{
+			organizationId: member.organizationId,
+			actorLabel: member.label,
+			reason,
+			at: now
+		},
+		input.pin
+	);
 	if (!change) return problem(NO_CHANGE);
 
 	// Asked for in a round, or revising a change that waits, or only the owner's sign-off asks for a wait.
@@ -838,7 +1188,8 @@ export async function submitText(
 					reason,
 					fromDraft: input.fromDraft,
 					// No round to wait for, so the owner is the only one: the change waits for them at once.
-					signOffNow: !round && owner !== null
+					signOffNow: !round && owner !== null,
+					pin: input.pin
 				},
 				unmoved,
 				now,
