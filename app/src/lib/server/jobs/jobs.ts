@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { hasDue } from '#lib/server/checks/line.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { emailRun } from '#lib/server/email/sweep.ts';
+import { mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
+import { dailySweep } from '#lib/server/notices/daily.ts';
 import { advanceAll } from '#lib/server/rounds/index.ts';
 import { lastSuccess, runJob } from './run.ts';
 
@@ -20,32 +23,114 @@ const DAY = 24 * 60 * 60 * 1000;
  * nobody on the site. Then it starts the background job whenever the waiting line has something due, so a
  * lost start delays a check and never drops it (ADR-0023 rule 3), and otherwise once a day, so the job
  * shows up in /health. `off`: the checker is set off, so nothing in the line can be taken and only the
- * daily start remains. Both leave a row saying they ran. A document that cannot be brought up to date does
- * not stop the rest: the run goes on, and then counts as failed.
+ * daily start remains. Both leave a row saying they ran. After them come the emails for what nobody picked
+ * up, the reminders before a deadline, and the daily summary (ADR-0024). Each part fails apart from the
+ * others: a document that cannot be brought up to date, a failed email or a refused one never stops the
+ * checks or the rounds, and the run then counts as failed. A mailer that refuses (no email service yet) is
+ * not a failure: it is said in one fixed line and nothing is marked. `mailer` is null when nothing is sent.
  */
 export function tick(
 	db: Db,
 	startCheck: () => Promise<void>,
 	clock = () => new Date(),
-	{ off = false }: { off?: boolean } = {}
+	{
+		off = false,
+		mailer = null,
+		base = ''
+	}: { off?: boolean; mailer?: Mailer | null; base?: string } = {}
 ) {
 	return runJob(
 		db,
 		TICK,
 		async () => {
-			const rounds = await Promise.allSettled([advanceAll(db, clock())]);
-			const last = await lastSuccess(db, CHECK);
-			if (
-				!last ||
-				clock().getTime() - last.getTime() >= DAY ||
-				(!off && (await hasDue(db, clock())))
-			)
-				await startCheck();
-			if (rounds[0].status === 'rejected') throw rounds[0].reason;
+			const parts: [string, () => Promise<unknown>][] = [
+				['rounds', () => advanceAll(db, clock())],
+				[
+					'check',
+					async () => {
+						const last = await lastSuccess(db, CHECK);
+						if (
+							!last ||
+							clock().getTime() - last.getTime() >= DAY ||
+							(!off && (await hasDue(db, clock())))
+						)
+							await startCheck();
+					}
+				],
+				[
+					'email',
+					async () => {
+						if (!mailer) return;
+						// One email for a person, whatever the reason: the notices and the reminders together.
+						const sent = await emailRun(db, clock(), mailer, { base });
+						if (sent.refused)
+							console.warn('Email: no email service is set up yet, so nothing was sent.');
+						if (sent.failed > 0)
+							throw new Error('Some emails could not be sent. They will be tried again.');
+					}
+				],
+				[
+					'daily',
+					async () => {
+						await dailySweep(db, clock());
+					}
+				]
+			];
+			// One after another (one connection), and each whatever happened to the one before.
+			let first: { reason: unknown } | null = null;
+			for (const [name, part] of parts) {
+				const [result] = await Promise.allSettled([part()]);
+				if (result?.status !== 'rejected') continue;
+				// Each failed part by its fixed name: the error itself can carry what somebody wrote.
+				console.error(`The scheduled run's ${name} part failed.`);
+				first ??= { reason: result.reason };
+			}
+			if (first) throw first.reason;
 		},
 		clock,
 		TICK_FAILED
 	);
+}
+
+const TIMER = Symbol.for('kairan.laptop.tick');
+const timers = globalThis as unknown as Record<symbol, (() => void) | undefined>;
+
+/**
+ * The timer on a computer: the same run as the schedule, every minute, in the dev server and a preview and
+ * never in a test. The emails go to the outbox. The check is not started from here: the laptop's worker
+ * drains its own line every few seconds. The dev server loads this module again on a change, so the stop
+ * function is kept on `globalThis` and called before a new timer starts: never two. Returns what stops it.
+ */
+export function startLaptopTick(a: {
+	db: () => Promise<Db>;
+	clock?: () => Date;
+	everyMs?: number;
+}): () => void {
+	timers[TIMER]?.();
+	let running = false;
+	const run = async () => {
+		if (running) return;
+		running = true;
+		try {
+			const db = await a.db();
+			await tick(db, () => Promise.resolve(), a.clock, {
+				mailer: mailerFor(db, { hosted: false })
+			});
+		} catch {
+			// One fixed line: the error could carry what somebody wrote.
+			console.error('The scheduled run failed on this computer; it will try again in a minute.');
+		} finally {
+			running = false;
+		}
+	};
+	const timer = setInterval(() => void run(), a.everyMs ?? 60_000);
+	timer.unref();
+	const stop = () => {
+		clearInterval(timer);
+		if (timers[TIMER] === stop) timers[TIMER] = undefined;
+	};
+	timers[TIMER] = stop;
+	return stop;
 }
 
 /**

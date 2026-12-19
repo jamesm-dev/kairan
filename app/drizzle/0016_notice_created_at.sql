@@ -1,0 +1,3 @@
+ALTER TABLE "kairan"."notice" ADD COLUMN "created_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "notice_unpicked" ON "kairan"."notice" USING btree ("created_at") WHERE "kairan"."notice"."needs_you" and "kairan"."notice"."emailed_at" is null and "kairan"."notice"."picked_up_at" is null and "kairan"."notice"."read_at" is null;--> statement-breakpoint
+CREATE INDEX "notice_daily" ON "kairan"."notice" USING btree ("created_at") WHERE not "kairan"."notice"."live" and "kairan"."notice"."summarised_at" is null;

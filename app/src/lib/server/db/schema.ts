@@ -832,7 +832,10 @@ export const notice = kairan.table(
 		deadline: instant('deadline'),
 		// False when the person moved this kind to the daily summary: no signal goes out for it.
 		live: boolean('live').notNull().default(true),
+		// The entry's own clock, which a round closed late carries back in time: never when the notice was written.
 		at: instant('at').notNull(),
+		// When the notice was written. The email's 15-minute and 24-hour windows count from here.
+		createdAt: instant('created_at').notNull().defaultNow(),
 		readAt: instant('read_at'),
 		pickedUpAt: instant('picked_up_at'),
 		emailedAt: instant('emailed_at'),
@@ -841,6 +844,16 @@ export const notice = kairan.table(
 	(t) => [
 		index('notice_account').on(t.accountId, t.id),
 		index('notice_document').on(t.documentId),
+		// What each scheduled run looks at: the few notices that need someone and nobody has picked up, and the
+		// few collected for the daily summary. Without these each run would read the whole table.
+		index('notice_unpicked')
+			.on(t.createdAt)
+			.where(
+				sql`${t.needsYou} and ${t.emailedAt} is null and ${t.pickedUpAt} is null and ${t.readAt} is null`
+			),
+		index('notice_daily')
+			.on(t.createdAt)
+			.where(sql`not ${t.live} and ${t.summarisedAt} is null`),
 		check('notice_kind', sql`${t.kind} in (${kindList})`)
 	]
 );

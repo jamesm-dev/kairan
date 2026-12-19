@@ -1,6 +1,7 @@
 import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
 import { loggable } from '#lib/server/errors.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
+import { mailerFor } from '#lib/server/email/mailer.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
 import { required } from '#lib/server/jobs/required.ts';
 
@@ -13,7 +14,12 @@ export default async () => {
 			// The address and the secret are the site's own settings, never anything a request said.
 			() => postToBackground({ url: required('URL'), secret: required('JOB_SECRET') }),
 			() => new Date(),
-			{ off: checkerIsOff(process.env) }
+			{
+				off: checkerIsOff(process.env),
+				// Published, so the outbox is never used; without EMAIL_API_KEY nothing is sent at all.
+				mailer: mailerFor(db, { hosted: true, apiKey: process.env.EMAIL_API_KEY }),
+				base: process.env.URL?.trim() ?? ''
+			}
 		);
 	} catch (error) {
 		// A failed query's own message repeats what it was sent: the log gets the database's answer only.

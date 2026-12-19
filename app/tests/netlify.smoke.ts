@@ -66,6 +66,29 @@ void describe('the built site', () => {
 			assert.doesNotMatch(text, /node:sqlite|DatabaseSync|task_meta|phase_advance/);
 	});
 
+	void it('does not publish the laptop outbox page or its "run the email job" button', async () => {
+		assert.equal((await call('/dev/outbox')).status, 404);
+		// The page's data answers 200, as every page's does, with the page itself a 404 and no emails in it.
+		const data = (await (await call('/dev/outbox/__data.json')).json()) as {
+			nodes: ({ type: string; error?: { status: number } } | null)[];
+		};
+		const page = data.nodes.at(-1);
+		assert.equal(page?.type, 'error');
+		assert.equal(page?.error?.status, 404);
+		const run = await handler(
+			new Request('https://kairan.example/dev/outbox?/run', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					origin: 'https://kairan.example'
+				},
+				body: 'minutes=16'
+			}),
+			{ ip: '203.0.113.7' }
+		);
+		assert.equal(run.status, 404);
+	});
+
 	void it('serves the sign-in page with the database away, and ships no demo account', async () => {
 		const page = await call('/signin');
 		assert.equal(page.status, 200);

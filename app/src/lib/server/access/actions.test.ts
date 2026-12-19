@@ -750,6 +750,14 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'the clash checker’s waiting line (check_entry): queue bookkeeping, written inside the record() of the change it checks, ADR-0010',
 		'checks/worker':
 			'the checker’s worker: takes and finishes entries of its waiting line, and writes what it found through checks/write; no person calls it, ADR-0010 and ADR-0032',
+		'notices/settings':
+			'how a person wants each kind of notice, their own setting: bookkeeping, ADR-0024',
+		'notices/daily':
+			'marks notices as put in the daily summary (summarised_at) and sends one signal: bookkeeping, ADR-0024',
+		'email/outbox':
+			'the laptop’s stand-in for a mail service: the emails a computer would have sent, bookkeeping, ADR-0024',
+		'email/sweep':
+			'marks notices as emailed and reminders as sent (emailed_at, reminder_sent): bookkeeping, ADR-0024',
 		'checks/write':
 			'the worker’s one record() of a check, under the checker’s label, and its lease bookkeeping; no person calls it, ADR-0032'
 	};

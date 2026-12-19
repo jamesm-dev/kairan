@@ -9,8 +9,10 @@ import {
 	settingOf,
 	startLaptopRunner
 } from '#lib/server/checks/runner.ts';
-import { getDb } from '#lib/server/db/index.ts';
+import { databaseUrl, getDb } from '#lib/server/db/index.ts';
+import { isPostgresUrl } from '#lib/server/db/postgres.ts';
 import { loggable } from '#lib/server/errors.ts';
+import { startLaptopTick } from '#lib/server/jobs/jobs.ts';
 import { sessionFromCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
 import { keyLock } from '#lib/server/team/key-secret.ts';
@@ -35,6 +37,11 @@ export const init: ServerInit = () => {
 			lock: await keyLock()
 		})
 	});
+	// The schedule's own run, every minute: rounds, emails to the outbox, reminders and the daily summary. Only
+	// with the in-process database: on a real one, real notices would be marked as emailed into an outbox
+	// nothing sends from.
+	const url = databaseUrl();
+	if (url && !isPostgresUrl(url)) startLaptopTick({ db: getDb });
 };
 
 /**
