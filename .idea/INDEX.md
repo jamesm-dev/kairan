@@ -132,6 +132,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0030 The Reader's Time Zone Comes From Their Browser]]
 - [[ADR-0031 How The Clash Checker Is Picked]]
 - [[ADR-0032 Settling Clashes The Checker Finds]]
+- [[ADR-0033 The Claude App Connects With A Personal Token]]
 
 ## Sessions
 

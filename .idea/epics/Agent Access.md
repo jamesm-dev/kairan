@@ -1,7 +1,7 @@
 ---
 title: Agent Access
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [epic, access]
 status: planned
 theme: People And Agents
@@ -25,7 +25,7 @@ A person connects an AI agent to Kairan with a key that only ever acts as them, 
 
 ## Approach
 
-A single MCP endpoint over HTTP in the SvelteKit app, stateless, using the official MCP TypeScript SDK. See [[ADR-0009 Personal Access Tokens For Agents]].
+A single MCP endpoint over HTTP in the SvelteKit app, stateless, using the official MCP TypeScript SDK. See [[ADR-0009 Personal Access Tokens For Agents]], and [[ADR-0033 The Claude App Connects With A Personal Token]] for how the Claude app connects.
 
 ## Dependencies
 
