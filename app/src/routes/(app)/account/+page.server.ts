@@ -8,8 +8,10 @@ import {
 	SESSION_COOKIE,
 	type Problems
 } from '#lib/server/accounts/index.ts';
+import { needsYou } from '#lib/notices.ts';
 import { createToken, listTokens, withdrawToken } from '#lib/server/agents/tokens.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { changeSetting, SettingRefused, settingsOf } from '#lib/server/notices/settings.ts';
 import { clearSessionCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
 import { keyLock } from '#lib/server/team/key-secret.ts';
@@ -27,7 +29,8 @@ export type Answer =
 	| { where: 'removeKey'; problem?: string; removed?: true }
 	// The new assistant key is in this one answer and nowhere else: it is shown once, and never kept.
 	| { where: 'assistantKey'; problem?: string; name?: string; token?: string }
-	| { where: 'withdrawAssistantKey'; problem?: string; withdrawn?: true };
+	| { where: 'withdrawAssistantKey'; problem?: string; withdrawn?: true }
+	| { where: 'notices'; problem?: string; saved?: true };
 
 const field = (data: FormData, name: string) => {
 	const value = data.get(name);
@@ -47,7 +50,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		key: key && { ...key, ready: (await keyLock()) !== null },
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id)),
 		// Keys for an AI assistant: name, made, last used. Never the key itself: only its hash is stored.
-		assistantKeys: await listTokens(db, id)
+		assistantKeys: await listTokens(db, id),
+		// How each kind of notice reaches this person (TSK-2A0386, TSK-FAADCB).
+		noticeSettings: await settingsOf(db, id)
 	};
 };
 
@@ -141,6 +146,39 @@ export const actions = {
 		if (!result.ok)
 			return fail(400, { where: 'withdrawAssistantKey', problem: result.problem } satisfies Answer);
 		return { where: 'withdrawAssistantKey', withdrawn: true } satisfies Answer;
+	},
+
+	/**
+	 * Every kind's choices in one form post, so it works without script. Only the choices a kind allows are
+	 * read: a locked one is shown disabled and is never sent, and the service refuses it again if it is.
+	 */
+	notices: async (event) => {
+		const account = event.locals.account;
+		if (!account) redirect(303, resolve('/signin'));
+		const data = await event.request.formData();
+		const db = await getDb();
+		try {
+			for (const lock of await settingsOf(db, account.id)) {
+				const kind = lock.kind;
+				const choice: { daily?: boolean; email?: boolean } = {};
+				if (lock.dailyLocked === null && data.has(`when:${kind}`)) {
+					const daily = data.get(`when:${kind}`) === 'daily';
+					if (daily !== lock.daily) choice.daily = daily;
+				}
+				// An unticked box is not sent, so a hidden mark says the box was on the page.
+				if (lock.emailLocked === null && needsYou(kind) && data.has(`shown:${kind}`)) {
+					const email = data.has(`email:${kind}`);
+					if (email !== lock.email) choice.email = email;
+				}
+				if (choice.daily !== undefined || choice.email !== undefined)
+					await changeSetting(db, account.id, kind, choice);
+			}
+		} catch (error) {
+			if (error instanceof SettingRefused)
+				return fail(400, { where: 'notices', problem: error.message } satisfies Answer);
+			throw error;
+		}
+		return { where: 'notices', saved: true } satisfies Answer;
 	},
 
 	removeKey: async (event) => {

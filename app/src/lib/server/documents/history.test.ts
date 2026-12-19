@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DiffLine } from '#lib/documents/diff.ts';
 import { ACTIVITY_DOCUMENT, DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
+import { actingThrough, withEvidence } from '#lib/server/agents/acting.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { record } from '#lib/server/db/record.ts';
 import { account, checkEntry, document, event } from '#lib/server/db/schema.ts';
@@ -15,7 +16,12 @@ import { ownerEdit } from '#lib/server/editor/owner.ts';
 import { advanceDocument, labelsOf } from '#lib/server/rounds/index.ts';
 import { CLASH_NOT_A_CLASH } from '#lib/server/rounds/events.ts';
 import { at, shops, TEXT, type Shop } from '#lib/server/rounds/shop.fixture.ts';
-import { removeMember } from '#lib/server/team/index.ts';
+import {
+	createInvite,
+	joinWithInvite,
+	removeMember,
+	teamOverview
+} from '#lib/server/team/index.ts';
 import { documentHistory, HISTORY_PAGE, STEP_CHARACTERS, STEPS_SHOWN } from './history.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
@@ -648,5 +654,108 @@ describe('TSK-C47CB4 the checker in History', () => {
 			['Said a clash the practice checker found was not one', 'Two doors.'],
 			['Said a clash the checker found was not one', 'Two tills.']
 		]);
+	});
+});
+
+describe('TSK-6A5C61 work done through an assistant in History', () => {
+	let opened: Opened;
+	const db = (): Db => opened.db;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+	});
+	afterAll(() => opened.close());
+	const { shop, submit, say } = shops(db);
+
+	it("names the key to every reader and shows the person's own words only to that person", async () => {
+		const s = await shop(['Editor', 'Editor'], { gated: false });
+		const [ana, ben] = s.people as [string, string];
+		const label = (await labelsOf(db(), s.orgId, [ana])).get(ana)!;
+		const words = 'Yes, please send that change in.';
+		await actingThrough(
+			{
+				accountId: ana,
+				organizationId: s.orgId,
+				label,
+				tokenId: 'key-1',
+				tokenName: 'Laptop helper'
+			},
+			() =>
+				withEvidence(words, async () => {
+					expect(
+						await submit(s, ana, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2))
+					).toMatchObject({ ok: true });
+				})
+		);
+		const newest = async (viewer: string) =>
+			(await documentHistory(db(), viewer, s.id))!.entries.find((e) => e.reason === 'Clearer.')!;
+
+		const mine = await newest(ana);
+		expect(mine).toMatchObject({
+			viaAgent: true,
+			agentName: 'Laptop helper',
+			you: true,
+			evidence: words
+		});
+		for (const viewer of [ben, s.owner]) {
+			const seen = await newest(viewer);
+			expect(seen).toMatchObject({ viaAgent: true, agentName: 'Laptop helper', evidence: null });
+			expect(JSON.stringify(seen)).not.toContain(words);
+		}
+		// What nobody did through a key says nothing of one.
+		const created = (await documentHistory(db(), ana, s.id))!.entries.at(-1)!;
+		expect(created).toMatchObject({ viaAgent: false, agentName: null, evidence: null });
+	});
+
+	it('marks an answer given through an assistant for every reader, with the words only for the one who said them', async () => {
+		const s = await shop(['Editor', 'Approver', 'Viewer']);
+		const [author, approver, viewer] = s.people as [string, string, string];
+		await submit(s, author, TEXT.replace('Open', 'Open up'), 'Clearer.', at(2));
+		const label = (await labelsOf(db(), s.orgId, [approver])).get(approver)!;
+		const words = 'Yes, agree to that change for me.';
+		await actingThrough(
+			{
+				accountId: approver,
+				organizationId: s.orgId,
+				label,
+				tokenId: 'key-2',
+				tokenName: 'Phone helper'
+			},
+			() => withEvidence(words, () => say(s, approver, 'agree', at(3)))
+		);
+		// Its time is up: the change is agreed, and History tells what each person said.
+		await advanceDocument(db(), s.id, at(60));
+		const answersFor = async (viewerId: string) =>
+			(await documentHistory(db(), viewerId, s.id))!.entries.flatMap((e) => e.answers ?? []);
+		const mine = await answersFor(approver);
+		expect(mine.find((a) => a.you)).toMatchObject({
+			answer: 'agree',
+			agentName: 'Phone helper',
+			evidence: words
+		});
+		for (const reader of [author, viewer, s.owner]) {
+			const seen = await answersFor(reader);
+			const given = seen.find((a) => a.answer === 'agree' && a.agentName);
+			expect(given).toMatchObject({ agentName: 'Phone helper', you: false });
+			expect(JSON.stringify(seen)).not.toContain(words);
+		}
+	});
+
+	it("never gives a removed member's label to someone new, so words kept for one label stay theirs", async () => {
+		const s = await shop(['Editor', 'Editor']);
+		const [gone] = s.people as [string, string];
+		const before = (await labelsOf(db(), s.orgId, [gone])).get(gone)!;
+		expect(await removeMember(db(), s.owner, gone, at(5))).toMatchObject({ ok: true });
+		const [made] = await db()
+			.insert(account)
+			.values({ email: `late-${randomUUID()}@example.com`, passwordHash: 'none', createdAt: at(5) })
+			.returning({ id: account.id });
+		const role = (await teamOverview(db(), s.owner, at(5)))!.roles.find(
+			(r) => r.name === 'Editor'
+		)!;
+		const link = await createInvite(db(), s.owner, role.id, at(5));
+		if (!link.ok) throw new Error(link.problem);
+		expect(await joinWithInvite(db(), made!.id, link.token, at(5))).toMatchObject({ ok: true });
+		const after = (await labelsOf(db(), s.orgId, [made!.id])).get(made!.id)!;
+		expect(after).not.toBe(before);
 	});
 });

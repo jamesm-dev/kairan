@@ -67,6 +67,13 @@ export type HistoryEntry = {
 	who: string;
 	you: boolean;
 	viaAgent: boolean;
+	/** The name of the key it was made through, shown to every reader; null when it was not made through an agent. */
+	agentName: string | null;
+	/**
+	 * The person's own words that made the agent act: only for the person who said them, never another reader.
+	 * Null for everyone else, and when nothing was kept.
+	 */
+	evidence: string | null;
 	/** The team owner's own edit: official at once, without a round (ADR-0018). */
 	asOwner: boolean;
 	reason: string | null;
@@ -119,6 +126,7 @@ type Row = {
 	type: string;
 	actorLabel: string;
 	viaAgent: boolean;
+	agentName: string | null;
 	at: Date;
 	reason: string | null;
 	submissionId: string | null;
@@ -206,6 +214,7 @@ function groups(rows: Row[]): Row[][] {
 			last.at.getTime() === row.at.getTime() &&
 			last.actorLabel === row.actorLabel &&
 			last.viaAgent === row.viaAgent &&
+			last.agentName === row.agentName &&
 			last.reason === row.reason &&
 			last.submissionId === row.submissionId
 		)
@@ -404,6 +413,7 @@ export async function documentHistory(
 				type: event.type,
 				actorLabel: event.actorLabel,
 				viaAgent: event.viaAgent,
+				agentName: event.agentName,
 				at: event.at,
 				reason: event.reason,
 				submissionId: event.submissionId,
@@ -523,6 +533,24 @@ export async function documentHistory(
 				m.reason === row.reason
 		);
 
+	// Evidence privacy rests on a label never being reused in a team: membership rows are kept, `membership_team_label`
+	// is unique over all of them, and `nextLabel` counts every membership ever made (tested in history.test.ts).
+	// The person's own words behind what an agent did for them: asked for only for the viewer's own entries, and
+	// by column, never as whole rows, so no other reader's page can carry them.
+	const mine = found.flatMap((g) =>
+		g
+			.filter((r) => r.viaAgent && myLabel !== undefined && r.actorLabel === myLabel)
+			.map((r) => r.id)
+	);
+	const evidence = new Map<number, string>();
+	if (mine.length > 0) {
+		const kept = await db
+			.select({ id: event.id, evidence: event.evidence })
+			.from(event)
+			.where(and(eq(event.documentId, documentId), inArray(event.id, mine)));
+		for (const k of kept) if (k.evidence) evidence.set(k.id, k.evidence);
+	}
+
 	// What each shown entry needs read: its first steps, its notes, its title, its moves' words.
 	const plan = found.map((newestFirst) => {
 		const inOrder = [...newestFirst].reverse();
@@ -552,7 +580,9 @@ export async function documentHistory(
 		db,
 		doc.organizationId,
 		plan.flatMap((p) => (p.asked ? [p.asked] : [])),
-		(label) => ({ who: nameOf(label), you: label === myLabel })
+		(label) => ({ who: nameOf(label), you: label === myLabel }),
+		undefined,
+		true
 	);
 	const authors = await authorsOf(
 		db,
@@ -650,6 +680,8 @@ export async function documentHistory(
 			who: nameOf(first.actorLabel),
 			you: first.actorLabel === myLabel,
 			viaAgent: first.viaAgent,
+			agentName: first.viaAgent ? first.agentName : null,
+			evidence: p.inOrder.map((r) => evidence.get(r.id)).find((e) => e !== undefined) ?? null,
 			asOwner: asOwner(first),
 			reason: first.reason,
 			title: titleOf(p.inOrder),

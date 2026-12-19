@@ -109,7 +109,7 @@
 							<p class="text-sm leading-snug">
 								<span class="font-medium">{entry.you ? 'You' : entry.who}</span>
 								{lowerFirst(entry.title)}{entry.asOwner ? ', as the owner' : ''}{entry.viaAgent
-									? ', through an agent'
+									? `, via assistant '${entry.agentName ?? 'unnamed key'}'`
 									: ''}
 							</p>
 							<p class="mt-0.5 text-xs text-mute">
@@ -119,6 +119,11 @@
 					</div>
 					{#if entry.check}
 						<p class="text-xs text-mute">{entry.check}</p>
+					{/if}
+					{#if entry.evidence}
+						<p class="text-xs leading-relaxed break-words text-mute">
+							What you told it: “{entry.evidence}”
+						</p>
 					{/if}
 					{#if entry.reason}
 						<p class="rounded-lg bg-soft px-3.5 py-2.5 text-sm leading-relaxed">

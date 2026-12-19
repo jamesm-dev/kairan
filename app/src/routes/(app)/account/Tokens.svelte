@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { formatMoment, zoneOf } from '#lib/time-zone.ts';
 	import { danger, input, panelTitle, problemBox, savedBox, soft } from '#lib/ui/styles.ts';
@@ -37,6 +38,14 @@
 		A key lets an AI assistant that you use read and change documents as you, with the same rules as
 		you: it can do nothing you cannot. What it does shows in the record as done by you, through the
 		key’s name. Switch a key off here and it stops at once.
+	</p>
+	<p class="text-sm leading-relaxed">
+		<a
+			class="inline-flex min-h-11 items-center underline underline-offset-4"
+			href={resolve('/(app)/account/claude-code')}
+		>
+			How to use a key with Claude Code
+		</a>
 	</p>
 
 	{#if made}
