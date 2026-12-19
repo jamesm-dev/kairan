@@ -204,6 +204,10 @@ export const stepsInWords = (counts: Kinds, verbs: Record<keyof Kinds, string>):
 		.filter((kind) => counts[kind] > 0)
 		.map((kind) => `${verbs[kind]} ${plural(counts[kind], 'step', 'steps')}`);
 
+/** The change whose own outcome (agreed, or sent back) an entry holds, oldest row first; null for any other. */
+const outcomeOf = (inOrder: readonly Row[]): string | null =>
+	inOrder.find((r) => r.type === CHANGE_AGREED || r.type === CHANGE_BACK)?.submissionId ?? null;
+
 /** The rows one action wrote: same moment, person, agent, reason and change, next to each other in the log. */
 function groups(rows: Row[]): Row[][] {
 	const out: Row[][] = [];
@@ -551,6 +555,54 @@ export async function documentHistory(
 		for (const k of kept) if (k.evidence) evidence.set(k.id, k.evidence);
 	}
 
+	// A gated change is made official in another person's request, so its step entries carry no mark of the
+	// assistant that sent it in. That mark is on the change's own 'change.submitted' or 'change.revised' entry
+	// (hidden here); the newest decides, as for answers. It goes only to the entry that holds the change's own
+	// outcome (agreed, or sent back), and only when that entry is written under the same label: other entries carry
+	// the change's id too, such as a clash settled against it, or the author's own decision by hand on a clash
+	// found with it. Named columns only, and the words are read only on the viewer's own rows.
+	const sentIn = new Map<
+		string,
+		{ label: string; via: boolean; agentName: string | null; evidence: string | null }
+	>();
+	const unmarked = [
+		...new Set(
+			found.flatMap((g) => {
+				const id = g[0]!.viaAgent ? null : outcomeOf([...g].reverse());
+				return id ? [id] : [];
+			})
+		)
+	];
+	if (unmarked.length > 0) {
+		const sent = await db
+			.select({
+				submissionId: event.submissionId,
+				actorLabel: event.actorLabel,
+				viaAgent: event.viaAgent,
+				agentName: event.agentName,
+				evidence: sql<
+					string | null
+				>`case when ${event.actorLabel} = ${myLabel ?? null} then ${event.evidence} else null end`
+			})
+			.from(event)
+			.where(
+				and(
+					eq(event.documentId, documentId),
+					inArray(event.type, ['change.submitted', 'change.revised']),
+					inArray(event.submissionId, unmarked)
+				)
+			)
+			.orderBy(desc(event.id));
+		for (const e of sent)
+			if (e.submissionId && !sentIn.has(e.submissionId))
+				sentIn.set(e.submissionId, {
+					label: e.actorLabel,
+					via: e.viaAgent,
+					agentName: e.agentName,
+					evidence: e.evidence
+				});
+	}
+
 	// What each shown entry needs read: its first steps, its notes, its title, its moves' words.
 	const plan = found.map((newestFirst) => {
 		const inOrder = [...newestFirst].reverse();
@@ -571,9 +623,7 @@ export async function documentHistory(
 				.filter((r) => r.type === CLASH_ACCEPTED || r.type === CLASH_SETTLED)
 				.slice(0, 1),
 			// What people said is kept with the change they were asked about, and frozen once it is settled.
-			asked:
-				inOrder.find((r) => r.type === CHANGE_AGREED || r.type === CHANGE_BACK)?.submissionId ??
-				null
+			asked: outcomeOf(inOrder)
 		};
 	});
 	const said = await answersGiven(
@@ -606,6 +656,11 @@ export async function documentHistory(
 
 	const entries = plan.map((p): HistoryEntry => {
 		const first = p.inOrder[0]!;
+		const sent = first.viaAgent || !p.asked ? undefined : sentIn.get(p.asked);
+		const sentFrom =
+			sent?.via && sent.agentName && sent.label === first.actorLabel
+				? { agentName: sent.agentName, evidence: sent.evidence }
+				: undefined;
 		const steps: HistoryStep[] = [];
 		for (const r of p.renamed) {
 			const t = text.get(r.id) ?? none;
@@ -679,9 +734,12 @@ export async function documentHistory(
 			at: first.at,
 			who: nameOf(first.actorLabel),
 			you: first.actorLabel === myLabel,
-			viaAgent: first.viaAgent,
-			agentName: first.viaAgent ? first.agentName : null,
-			evidence: p.inOrder.map((r) => evidence.get(r.id)).find((e) => e !== undefined) ?? null,
+			viaAgent: first.viaAgent || sentFrom !== undefined,
+			agentName: first.viaAgent ? first.agentName : (sentFrom?.agentName ?? null),
+			evidence:
+				p.inOrder.map((r) => evidence.get(r.id)).find((e) => e !== undefined) ??
+				sentFrom?.evidence ??
+				null,
 			asOwner: asOwner(first),
 			reason: first.reason,
 			title: titleOf(p.inOrder),
