@@ -11,6 +11,7 @@
 		busy,
 		words,
 		refused,
+		hint = 'It becomes your version, for the others to accept. People who were asked about your change are asked again.',
 		children
 	}: {
 		id: string;
@@ -20,6 +21,8 @@
 		words: string;
 		/** What they wrote, when the server did not take it. */
 		refused: string | undefined;
+		/** What happens to it, in a sentence. */
+		hint?: string;
 		/** Which clash it is, as hidden fields. */
 		children: Snippet;
 	} = $props();
@@ -44,8 +47,7 @@
 				class="{softInput} py-2.5"></textarea>
 		</div>
 		<p id="combine-hint-{id}" class="text-xs leading-relaxed text-mute">
-			It becomes your version, for the others to accept. People who were asked about your change are
-			asked again.
+			{hint}
 		</p>
 		<button type="submit" disabled={busy} class={solidSm}>Send it</button>
 	</form>

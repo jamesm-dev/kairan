@@ -6,12 +6,21 @@
  *
  * It asks nothing about access: `documentPending` has shown that they read the document.
  */
-import { and, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import {
+	relayMessage,
+	checkerName,
+	type Answer,
+	type RelayParts,
+	type Role,
+	type WaitsFor
+} from '#lib/clashes.ts';
 import { compareText, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
-import { submissionStep } from '#lib/server/db/schema.ts';
+import { submissionStep, suggestion } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { STEP_CHARACTERS } from '#lib/server/documents/history.ts';
-import { keeps, seenOf, waitsFor, type Clash } from './clash.ts';
+import { keeps, seenOf, waitsFor, type Clash, type Standing } from './clash.ts';
+import { offeredCombine, seenFor, standingOfFound, type FoundView } from './found.ts';
 import { plainWords } from './merge.ts';
 
 export type VersionShown = {
@@ -21,7 +30,8 @@ export type VersionShown = {
 	you: boolean;
 	/** Why its author wants the change, or why they revised it. */
 	reason: string;
-	at: Date;
+	/** When it was written; null when that is not known (an official line with no entry to say). */
+	at: Date | null;
 	/** It takes the step out, instead of saying it in other words. */
 	removes: boolean;
 	lines: DiffLine[];
@@ -31,8 +41,49 @@ export type VersionShown = {
 	kept: boolean;
 };
 
+/** What is shown of a clash the checker found, besides the versions (ADR-0032). All of it is plain text. */
+export type FoundShown = {
+	/** The other side is an official line. */
+	line: boolean;
+	/** Both sides are official lines: nothing waits. */
+	bothOfficial: boolean;
+	/** The steps of the two versions, to mark unresolved where the document shows them. */
+	unresolved: { sectionId: string; words: string }[];
+	/** Each version whole, as it stands now, and the piece the checker quoted of it. */
+	change: { words: string; quote: string };
+	other: { words: string; quote: string };
+	/** The checker's own reading, apart from anything a person wrote. */
+	why: string;
+	practice: boolean;
+	checker: string;
+	/** Which side the reader is on, if either. */
+	you: Role | null;
+	/** What each side answered. */
+	sides: {
+		role: Role;
+		who: string;
+		you: boolean;
+		answer: Answer | null;
+		/** Only shown for "not a clash", where everyone sees why. */
+		reason: string | null;
+	}[];
+	/** What the reader is told of the other side, in separate parts. Null: they are on neither side. */
+	relay: RelayParts | null;
+	/** A combined version the checker offered, if any. */
+	proposal: { text: string; practice: boolean } | null;
+	outcome: WaitsFor['outcome'];
+	/** The people it still waits for, by label. */
+	waitsFor: string[];
+	/** The reader would break a tie as the creator, and must say why. */
+	reasonRequired: boolean;
+	/** Who settles it when the sides cannot agree, for everyone's page: the team owner, or the creator when the team has none. */
+	settledBy: 'owner' | 'creator';
+	/** The reader may say it is not a clash: a side, the team owner or the document's creator. */
+	mayDismiss: boolean;
+};
+
 export type ClashShown = {
-	/** The step's id, with which an answer names the clash. */
+	/** The step's id, with which an answer names the clash; for one the checker found, its own id. */
 	id: string;
 	/** What is shown here, sent back with an answer. */
 	seen: string;
@@ -47,6 +98,10 @@ export type ClashShown = {
 	held: boolean;
 	/** Every author keeps theirs, so only the team owner can settle it. */
 	stuck: boolean;
+	/** A combined version the checker offered, if any: for a found clash and a same-step one alike. */
+	proposal: { text: string; practice: boolean } | null;
+	/** Set for a clash the checker found. */
+	found: FoundShown | null;
 };
 
 export const CLASHES_SHOWN = 10;
@@ -94,6 +149,18 @@ export async function clashesShown(
 	const cut = (text: string | null) => text && text.slice(0, STEP_CHARACTERS);
 	const long = (text: string | null) => (text?.length ?? 0) > STEP_CHARACTERS;
 
+	const proposals = new Map(
+		await Promise.all(
+			shown.map(
+				async ({ clash }) =>
+					[
+						clash.sectionId,
+						await offeredCombine(db, clash.sides[0]!.change.documentId, clash.sectionId, null)
+					] as const
+			)
+		)
+	);
+
 	return shown.map(({ clash, forYou }): ClashShown => {
 		const versionIn = (changeId: string) => {
 			const of = rows.filter((r) => r.submissionId === changeId);
@@ -139,7 +206,151 @@ export async function clashesShown(
 				: null,
 			forYou,
 			held: clash.sides.some((s) => s.change.heldAt !== null),
-			stuck: kept.every(Boolean)
+			stuck: kept.every(Boolean),
+			proposal: proposals.get(clash.sectionId) ?? null,
+			found: null
 		};
 	});
 }
+
+/**
+ * The open clashes the checker found, as one reader may see them: both versions as they stand, the checker's
+ * reading apart and marked, what each side answered, and what the reader is told of the other side.
+ * `breaks`: the reader settles ties here (the owner, or the creator when there is no owner).
+ */
+export async function foundClashesShown(
+	db: Db,
+	views: FoundView[],
+	reader: {
+		id: string;
+		breaks: boolean;
+		creatorBreaks: boolean;
+		/** The reader's standing on the document: owner, creator, and whether the team still has an owner. */
+		standing: Standing;
+		name: (accountId: string) => { who: string; you: boolean };
+	},
+	/** The document's steps as they are. */
+	current: { id: string; text: string }[],
+	budget: DiffBudget
+): Promise<ClashShown[]> {
+	const shown = views
+		.map((view) => ({ view, tie: standingOfFound(view, reader.id, reader.breaks) }))
+		.sort((a, b) => Number(b.tie.forYou) - Number(a.tie.forYou))
+		.slice(0, CLASHES_SHOWN);
+	if (shown.length === 0) return [];
+	const offered = await db
+		.select({
+			foundClashId: suggestion.foundClashId,
+			text: suggestion.text,
+			practice: suggestion.practice
+		})
+		.from(suggestion)
+		.where(
+			and(
+				eq(suggestion.documentId, shown[0]!.view.clash.documentId),
+				inArray(
+					suggestion.foundClashId,
+					shown.map(({ view }) => view.clash.id)
+				),
+				sql`${suggestion.kind} = 'combined' and ${suggestion.state} = 'offered'`
+			)
+		)
+		.orderBy(desc(suggestion.at));
+	const cut = (text: string | null) => text && text.slice(0, STEP_CHARACTERS);
+	const person = (accountId: string | null) =>
+		accountId ? reader.name(accountId) : { who: 'Nobody', you: false };
+
+	return shown.map(({ view, tie }): ClashShown => {
+		const c = view.clash;
+		const mine = view.sides.find((s) => s.accountId === reader.id) ?? null;
+		const textOf = (role: Role) => (role === 'change' ? c.changeText : c.otherText);
+		const changeOf = (role: Role) => (role === 'change' ? view.change : view.other);
+		const sectionOf = (role: Role) => (role === 'change' ? c.sectionId : c.otherSectionId);
+		const versionOf = (role: Role): VersionShown => {
+			const side = view.sides.find((s) => s.role === role)!;
+			const change = changeOf(role);
+			const text = textOf(role);
+			// A waiting change is shown against the step as it is; an official line, as it stands.
+			const before = change ? (current.find((s) => s.id === sectionOf(role))?.text ?? null) : text;
+			return {
+				change: change?.id ?? '',
+				...person(side.accountId),
+				reason: change ? (change.revisionReason ?? change.reason) : '',
+				at:
+					(change ? (change.revisedAt ?? change.submittedAt) : null) ??
+					(role === 'change' ? view.changeLineAt : view.lineAt) ??
+					null,
+				removes: false,
+				lines: compareText(cut(before), cut(text), budget),
+				partial: text.length > STEP_CHARACTERS,
+				kept: side.answer?.kind === 'kept'
+			};
+		};
+		const order: Role[] = mine?.role === 'change' ? ['other', 'change'] : ['change', 'other'];
+		const other: Role | null = mine ? (mine.role === 'change' ? 'other' : 'change') : null;
+		const otherSide = other ? view.sides.find((s) => s.role === other)! : null;
+		const proposal = offered.find((o) => o.foundClashId === c.id) ?? null;
+		return {
+			id: c.id,
+			seen: seenFor(c, mine?.role ?? null),
+			versions: order.map(versionOf),
+			more: 0,
+			yours: mine
+				? {
+						change: changeOf(mine.role)?.id ?? '',
+						words: ownWords(c, mine.role),
+						kept: mine.answer?.kind === 'kept'
+					}
+				: null,
+			forYou: tie.forYou,
+			held: view.change?.heldAt != null,
+			stuck: tie.outcome === 'stuck',
+			proposal: proposal ? { text: proposal.text, practice: proposal.practice } : null,
+			found: {
+				line: view.other === null,
+				bothOfficial: view.change === null && view.other === null,
+				unresolved: [
+					{ sectionId: c.sectionId, words: c.changeText },
+					{ sectionId: c.otherSectionId, words: c.otherText }
+				],
+				change: { words: c.changeText, quote: c.changeQuote },
+				other: { words: c.otherText, quote: c.otherQuote },
+				why: c.why,
+				practice: c.practice,
+				checker: checkerName(c.practice ? 'practice' : 'claude'),
+				you: mine?.role ?? null,
+				sides: view.sides.map((s) => ({
+					role: s.role,
+					...person(s.accountId),
+					answer: s.answer?.kind ?? null,
+					reason: s.answer?.kind === 'not_a_clash' ? (s.answer.reason ?? null) : null
+				})),
+				relay:
+					mine && other && otherSide
+						? relayMessage({
+								forSide: person(mine.accountId).who,
+								otherLabel: person(otherSide.accountId).who,
+								otherWords: textOf(other),
+								otherReason: changeOf(other)
+									? (changeOf(other)!.revisionReason ?? changeOf(other)!.reason)
+									: null,
+								why: c.why,
+								checker: c.practice ? 'practice' : 'claude'
+							})
+						: null,
+				proposal: proposal ? { text: proposal.text, practice: proposal.practice } : null,
+				outcome: tie.outcome,
+				waitsFor: tie.labels,
+				reasonRequired: reader.creatorBreaks,
+				settledBy: reader.standing.ownerPresent ? 'owner' : 'creator',
+				mayDismiss: mine !== null || reader.standing.owner || reader.standing.creator
+			}
+		};
+	});
+}
+
+/** A side's own words, to write others from: without the step's number or bullet. Not for one too long to show. */
+const ownWords = (c: { changeText: string; otherText: string }, role: Role) => {
+	const words = role === 'change' ? c.changeText : c.otherText;
+	return words.length > STEP_CHARACTERS ? '' : plainWords(words);
+};

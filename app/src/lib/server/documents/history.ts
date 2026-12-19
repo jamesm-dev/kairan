@@ -25,11 +25,13 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
+import { PRACTICE_CHECKER_LABEL, statusWords, type Checker } from '#lib/clashes.ts';
 import { compareText, diffBudget, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import type { Permission } from '#lib/permissions.ts';
 import {
 	account,
+	checkEntry,
 	document,
 	event,
 	membership,
@@ -43,6 +45,7 @@ import {
 	CHANGE_AGREED,
 	CHANGE_BACK,
 	CLASH_ACCEPTED,
+	CLASH_NOT_A_CLASH,
 	CLASH_SETTLED,
 	QUIET_EVENTS
 } from '#lib/server/rounds/events.ts';
@@ -83,6 +86,11 @@ export type HistoryEntry = {
 	renumbered: number;
 	/** For a change people were asked about: what each of them said, objections first. */
 	answers: AnswerShown[] | null;
+	/**
+	 * For a change made directly (no round), where it stands with the clash checker, in the words the pages
+	 * use. Null for every other entry, and whenever the caller did not say which checker is in use.
+	 */
+	check: string | null;
 };
 
 /**
@@ -114,6 +122,8 @@ type Row = {
 	at: Date;
 	reason: string | null;
 	submissionId: string | null;
+	/** Only for 'clash.not_a_clash': the checker that found the clash (its label). */
+	checker: string | null;
 	/** It only changed the step's list number. */
 	numbers: boolean;
 	/** Not shown as a change: blank space, or a number that followed from what else the action did. */
@@ -211,6 +221,10 @@ function titleOf(rows: Row[]): string {
 	if (count('document.archived') > 0) return 'Archived it';
 	if (count('document.restored') > 0) return 'Brought it back';
 	if (count(CHANGE_BACK) > 0) return 'Asked for a change that was sent back';
+	if (count(CLASH_NOT_A_CLASH) > 0)
+		return rows.some((r) => r.type === CLASH_NOT_A_CLASH && r.checker === PRACTICE_CHECKER_LABEL)
+			? 'Said a clash the practice checker found was not one'
+			: 'Said a clash the checker found was not one';
 	if (count(CLASH_SETTLED) > 0) return 'Settled a clash over a step';
 	if (count(CLASH_ACCEPTED) > 0) return 'Accepted another version of a step';
 	const edits = rows.filter((r) => r.type === 'section.edited' && !r.quiet);
@@ -328,6 +342,11 @@ export async function documentHistory(
 		budget?: DiffBudget;
 		/** What `openDocument` already worked out for this same person and document: not asked twice. */
 		permissions?: ReadonlySet<Permission>;
+		/**
+		 * Which clash checker is in use (ADR-0031). Given, a change made directly says where it stands with
+		 * the checker; left out, History says nothing about it.
+		 */
+		checker?: 'off' | Checker;
 	} = {}
 ): Promise<DocumentHistory | null> {
 	const permissions = options.permissions ?? (await permissionsOn(db, viewerId, documentId));
@@ -387,7 +406,10 @@ export async function documentHistory(
 				viaAgent: event.viaAgent,
 				at: event.at,
 				reason: event.reason,
-				submissionId: event.submissionId
+				submissionId: event.submissionId,
+				checker: sql<
+					string | null
+				>`case when ${event.type} = ${CLASH_NOT_A_CLASH} then ${event.before} else null end`
 			})
 			.from(event)
 			.where(and(ofDocument, below))
@@ -437,6 +459,47 @@ export async function documentHistory(
 		}
 	}
 
+	// Where each directly made change stands with the checker: its entry in the waiting line was added at the
+	// moment it was made, with no waiting change behind it. Every such group but the creation is looked up
+	// (a move or a renumbering is checked too); whether an entry exists decides.
+	const checks = new Map<
+		number,
+		{ entry: 'unchecked' | 'checking' | 'checked'; checker: Checker | null }
+	>();
+	const isDirect = (g: Row[]) =>
+		g[0]!.submissionId === null && !g.some((r) => r.type === 'document.created');
+	const checkedAts = options.checker ? found.filter(isDirect).map((g) => g[0]!.at) : [];
+	if (checkedAts.length > 0) {
+		const entries = await db
+			.select({ at: checkEntry.enqueuedAt, status: checkEntry.status, checker: checkEntry.checker })
+			.from(checkEntry)
+			.where(
+				and(
+					eq(checkEntry.documentId, documentId),
+					eq(checkEntry.kind, 'check'),
+					isNull(checkEntry.submissionId),
+					inArray(checkEntry.enqueuedAt, checkedAts)
+				)
+			)
+			.orderBy(desc(checkEntry.revision), desc(checkEntry.enqueuedAt));
+		for (const e of entries) {
+			if (checks.get(e.at.getTime())?.entry === 'checked') continue;
+			checks.set(e.at.getTime(), {
+				entry:
+					e.status === 'done' && e.checker
+						? 'checked'
+						: e.status === 'taken'
+							? 'checking'
+							: 'unchecked',
+				checker: e.checker
+			});
+		}
+	}
+	const checkOf = (at: Date): string | null => {
+		const c = checks.get(at.getTime());
+		return c ? statusWords({ ...c, mediatorOff: options.checker === 'off' }) : null;
+	};
+
 	// Which of them the team owner made directly. Asked for, not looked for among the rows read: the mark
 	// is the first entry such an edit writes, so one that fills the page leaves it on an older page.
 	const marks = await db
@@ -468,6 +531,7 @@ export async function documentHistory(
 		);
 		return {
 			inOrder,
+			newestFirst,
 			upTo: newestFirst[0]!.id,
 			shownSteps: steps.slice(0, STEPS_SHOWN),
 			changed: steps.length,
@@ -593,7 +657,8 @@ export async function documentHistory(
 			steps,
 			more: Math.max(0, p.changed - p.shownSteps.length),
 			renumbered: p.renumbered,
-			answers: p.asked ? (said.get(p.asked) ?? []) : null
+			answers: p.asked ? (said.get(p.asked) ?? []) : null,
+			check: isDirect(p.newestFirst) ? checkOf(first.at) : null
 		};
 	});
 	return { title: doc.title, entries, older: next };

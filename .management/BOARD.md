@@ -23,20 +23,7 @@ status: active
 ## Next up
 
 - [ ] TSK-F61FD0 A submission returns at once, and its check runs in the background and finishes within 30 seconds for a 50-step SOP (5 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
-- [ ] TSK-813902 Each change is labelled addition, wording or contradiction, with the exact words quoted from each side (3 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
-- [ ] TSK-357611 A finding whose quotes are not really in the text is thrown away and the check is retried (2 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
-- [ ] TSK-FD6E81 When the AI is unavailable the change says "not checked for clashes yet", the check is retried, and nothing is hidden or blocked (3 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
-- [ ] TSK-A7386C Anyone involved can mark a finding "not a clash" with a reason, and it is recorded (2 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
 - [ ] TSK-5B45B9 Text inside a document cannot change what the mediator does, proven by hostile cases in the labelled set (3 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2)
-- [ ] TSK-8CC4BB Each side is told what the other wrote and why, with three answers: keep mine, accept theirs, or propose something else (5 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-4A3ED5 When every side is on the same text the clash is settled, and the settled text carries on through the round (5 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-C70989 A clash nobody settles shows both versions in the document, marked unresolved, and silence never settles it (3 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-43A28F Where a change contradicts an official line, that line's last editor is asked too (3 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-647CA1 If a document has no owner, its creator can break the tie with a reason that everyone sees (2 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-C47CB4 Every message relayed and every reply is in the record (1 pt) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2)
-- [ ] TSK-DD3D4E A wording finding comes with one suggested text, which its author can accept, edit or ignore (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2)
-- [ ] TSK-EBF8FD A clash can ask for a combined version, offered to all sides as a proposal like any other (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2)
-- [ ] TSK-E37F0A A finished round offers one wording pass over the document as a draft change, never applied by itself (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2)
 - [ ] TSK-735E13 Suggested wording keeps the meaning in at least 95% of the labelled wording cases (2 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2)
 - [ ] TSK-D545E7 A decision is recorded on whether the Claude app connects with a personal access token or needs OAuth, after a 1-day spike (2 pts) — [Agent Access](../.idea/epics/Agent%20Access.md) (Phase 3)
 - [ ] TSK-8E969D A person creates, names and withdraws agent tokens; only a fingerprint of each is stored and it is shown once (3 pts) — [Agent Access](../.idea/epics/Agent%20Access.md) (Phase 3)
@@ -174,4 +161,17 @@ status: active
 - [x] TSK-74B8E4 A new document saves itself as a private draft while it is written and when the page is left; the author finds it under "Your drafts", continues or discards it, and creating the document removes it (3 pts) — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md) (Phase 1), 2026-12-16
 - [x] TSK-BD7756 Beside "New document", a person imports a Word, PDF, web page, Markdown or text file up to 5 MB; it becomes a draft of a new document with its title and Markdown (a taken title gets the next free number: 2.0, 3.0…), and says what could not be kept (5 pts) — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md) (Phase 1), 2026-12-17
 - [x] TSK-7C6B81 An import refuses unsupported, broken, protected, oversized and booby-trapped files in plain words, within bounded memory and time, proven by tests (2 pts) — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md) (Phase 1), 2026-12-19
+- [x] TSK-813902 Each change is labelled addition, wording or contradiction, with the exact words quoted from each side (3 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2), 2026-12-19
+- [x] TSK-357611 A finding whose quotes are not really in the text is thrown away and the check is retried (2 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2), 2026-12-19
+- [x] TSK-FD6E81 When the AI is unavailable the change says "not checked for clashes yet", the check is retried, and nothing is hidden or blocked (3 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2), 2026-12-19
+- [x] TSK-A7386C Anyone involved can mark a finding "not a clash" with a reason, and it is recorded (2 pts) — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md) (Phase 2), 2026-12-19
+- [x] TSK-8CC4BB Each side is told what the other wrote and why, with three answers: keep mine, accept theirs, or propose something else (5 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-4A3ED5 When every side is on the same text the clash is settled, and the settled text carries on through the round (5 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-C70989 A clash nobody settles shows both versions in the document, marked unresolved, and silence never settles it (3 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-43A28F Where a change contradicts an official line, that line's last editor is asked too (3 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-647CA1 If a document has no owner, its creator can break the tie with a reason that everyone sees (2 pts) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-C47CB4 Every message relayed and every reply is in the record (1 pt) — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md) (Phase 2), 2026-12-19
+- [x] TSK-DD3D4E A wording finding comes with one suggested text, which its author can accept, edit or ignore (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2), 2026-12-19
+- [x] TSK-EBF8FD A clash can ask for a combined version, offered to all sides as a proposal like any other (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2), 2026-12-19
+- [x] TSK-E37F0A A finished round offers one wording pass over the document as a draft change, never applied by itself (3 pts) — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md) (Phase 2), 2026-12-19
 - [x] TSK-78D964 An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged (3 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5), 2026-12-17

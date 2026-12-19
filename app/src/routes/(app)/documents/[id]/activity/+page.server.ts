@@ -4,6 +4,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
 import { catchUp } from '#lib/server/rounds/index.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
+import { checkerInUse, loadChecks } from '../checks.ts';
 import { pendingActions } from '../pending.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,10 +19,12 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const pending = await documentPending(db, locals.account.id, params.id, { budget });
 	const history = await documentHistory(db, locals.account.id, params.id, {
 		older: olderFrom(url),
-		budget
+		budget,
+		checker: checkerInUse()
 	});
 	if (!pending || !history) error(404, 'There is no document here.');
-	return { id: params.id, pending, history };
+	const checks = await loadChecks(db, locals.account.id, params.id);
+	return { id: params.id, pending, history, checks };
 };
 
 export const actions = pendingActions satisfies Actions;

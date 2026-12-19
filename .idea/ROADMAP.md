@@ -16,7 +16,7 @@ status: active
 |---|---|---|---|
 | 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
 | 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | verified |
-| 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | planned |
+| 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | in-progress |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | planned |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
 | 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
@@ -141,9 +141,15 @@ keeps the clash visible until they settle it.
 **Exit criteria**
 - [ ] The spec's own demo works with the real model: three onboarding SOPs, and day 1 against day 3 is caught and settled.
 - [ ] The mediator's scores on the labelled set still meet the bar, run through the app's own code.
-- [ ] With the AI switched off, everything from Phase 1 still works and says what was not checked.
-- [ ] No test or code path lets the mediator change official text or answer for a person.
-- [ ] An unresolved clash shows both versions to every reader.
+- [x] With the AI switched off, everything from Phase 1 still works and says what was not checked. — verified by ai-off.e2e.ts (with the checker off a change is sent, answered and made official, and each change says it was not checked), choose.test.ts and worker.test.ts (off: nothing taken, nothing held), 4f60b64, 4f49039 and b147d35, 2026-12-19
+- [x] No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19
+- [x] An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19
+
+> [!note] Built on 2026-12-19, on its branch
+> Every exit criterion this computer can check is met, with the free practice checker. What remains
+> are the two that need the real model: the spec's demo and the scores on the labelled set. Each is a
+> paid run that waits for the owner's yes. Migration 0014 is not on Supabase yet, which needs the
+> owner's yes too.
 
 **Demo.** "Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and
 she agrees. Here is the record of it."

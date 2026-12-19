@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { answerWithinWords, ANSWER_WITHIN, ROUND_EVERY, roundEveryWords } from '#lib/rounds.ts';
+	import type { ChecksShown } from '#lib/server/findings/shown.ts';
 	import type { BackChange, DocumentPending, PendingChange } from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
@@ -18,6 +19,7 @@
 	} from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
 	import { actionOn, oneAtATime, type FormAnswer } from './forms.svelte.ts';
+	import type { Parts } from './parts.ts';
 	import PendingAnswer from './PendingAnswer.svelte';
 	import Steps from './Steps.svelte';
 
@@ -32,8 +34,16 @@
 	let {
 		pending,
 		pad,
+		checks,
+		parts,
 		whole = false
-	}: { pending: DocumentPending; pad: string; whole?: boolean } = $props();
+	}: {
+		pending: DocumentPending;
+		pad: string;
+		checks: ChecksShown;
+		parts: Parts;
+		whole?: boolean;
+	} = $props();
 
 	// The answer of the page's last form. It is shown by the change it was about.
 	const form = $derived(page.form as FormAnswer);
@@ -104,6 +114,12 @@
 	<div class="{pad} pb-5">{@render note(form.where)}</div>
 {/if}
 
+{#if !whole && parts.Offers && (checks.lines.length > 0 || checks.pass)}
+	<div class="{pad} space-y-3 pb-7">
+		<parts.Offers lines={checks.lines} pass={checks.pass} action={to} {submit} {busy} />
+	</div>
+{/if}
+
 {#if pending.back.length > 0}
 	<ul role="list" aria-label="Back with you" class="space-y-7 {pad} pb-7">
 		{#each pending.back as change (change.id)}
@@ -161,6 +177,14 @@
 					</div>
 				{/if}
 				<Steps steps={change.steps} more={change.more} renumbered={change.renumbered} />
+				{#if parts.CheckNote}
+					<parts.CheckNote
+						check={checks.changes.find((c) => c.submissionId === change.id)}
+						action={to}
+						{submit}
+						{busy}
+					/>
+				{/if}
 				{#if cut(change) && (!change.yours || change.goesOut)}{@render readAll(change)}{/if}
 				{#if change.since}
 					<p class="text-sm leading-relaxed text-warn">

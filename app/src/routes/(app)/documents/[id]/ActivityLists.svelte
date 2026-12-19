@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import type { DocumentHistory } from '#lib/server/documents/history.ts';
+	import type { ChecksShown } from '#lib/server/findings/shown.ts';
 	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
+	import { problemBox } from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
-	import Conflicts from './Conflicts.svelte';
+	import type { Parts } from './parts.ts';
+	import { type FormAnswer } from './forms.svelte.ts';
 	import Pending from './Pending.svelte';
+	import Saved from './Saved.svelte';
 	import Steps from './Steps.svelte';
 
 	/**
@@ -18,11 +22,15 @@
 	let {
 		history,
 		pending,
+		checks,
+		parts,
 		base,
 		fullPage = false
 	}: {
 		history: DocumentHistory;
 		pending: DocumentPending;
+		checks: ChecksShown;
+		parts: Parts;
 		base: string;
 		fullPage?: boolean;
 	} = $props();
@@ -33,6 +41,8 @@
 
 	const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+	// The answer to the last clash, when that was the last one and it is gone: Conflicts is not loaded then.
+	const form = $derived(page.form as FormAnswer);
 	const newest = $derived(!page.url.searchParams.has('older'));
 
 	const sectionTitle = $derived(
@@ -50,7 +60,7 @@
 			</span>
 		{/if}
 	</svelte:element>
-	<Pending {pending} {pad} />
+	<Pending {pending} {pad} {checks} {parts} />
 </section>
 
 <section aria-labelledby="conflicts-heading">
@@ -62,7 +72,20 @@
 			</span>
 		{/if}
 	</svelte:element>
-	<Conflicts {pending} {pad} />
+	{#if parts.Conflicts}
+		<parts.Conflicts {pending} {pad} {parts} />
+	{:else}
+		{#if form?.where?.startsWith('clash:')}
+			<div class="{pad} pb-5">
+				{#if form.problem}
+					<p role="alert" class={problemBox}>{form.problem}</p>
+				{:else if form.saved}
+					<Saved {form} gone />
+				{/if}
+			</div>
+		{/if}
+		<p class="{pad} text-sm leading-relaxed text-mute">No clashes.</p>
+	{/if}
 </section>
 
 <section aria-labelledby="history-heading" id="history">
@@ -94,6 +117,9 @@
 							</p>
 						</div>
 					</div>
+					{#if entry.check}
+						<p class="text-xs text-mute">{entry.check}</p>
+					{/if}
 					{#if entry.reason}
 						<p class="rounded-lg bg-soft px-3.5 py-2.5 text-sm leading-relaxed">
 							{entry.reason}

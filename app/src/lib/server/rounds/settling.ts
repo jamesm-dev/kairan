@@ -7,10 +7,13 @@
  * `record()` call made holding the document's row lock, which looks again at what it decides on, and a
  * clash the actor is not shown, or is no part of, is "not found".
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { diffBlocks } from '#lib/documents/markdown/index.ts';
+import { asChanges } from '#lib/server/checks/changes.ts';
+import { kick } from '#lib/server/checks/kick.ts';
+import { enqueueCheck } from '#lib/server/checks/line.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
-import { submission, submissionStep } from '#lib/server/db/schema.ts';
+import { checkEntry, submission, submissionStep } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import {
 	arrange,
@@ -21,9 +24,10 @@ import {
 } from '#lib/server/editor/rewrite.ts';
 import { checkText } from '#lib/server/editor/text.ts';
 import { NOT_FOUND, problem, type Done, type Member } from '#lib/server/team/index.ts';
-import { clashesOn, keeps, seenOf, type Clash, type Side } from './clash.ts';
+import { breakerOf, clashesOn, keeps, seenOf, standingOn, type Clash, type Side } from './clash.ts';
 import { CLASH_ACCEPTED, CLASH_SETTLED } from './events.ts';
 import { letGoOfAll } from './leaving.ts';
+import { offerPass } from './pass.ts';
 import {
 	advanceDocument,
 	authorGone,
@@ -35,7 +39,8 @@ import {
 	revise,
 	stepsKept,
 	stopped,
-	waitingOn
+	waitingOn,
+	type Waiting
 } from './index.ts';
 import {
 	reworded,
@@ -47,6 +52,8 @@ import {
 	type Step
 } from './merge.ts';
 
+/** How long the reason of a tie-break may be, as for an answer in a round. */
+const MAX_WHY = 500;
 const SETTLED = 'This clash is settled already. Look at what became of it.';
 const MOVED_ON = 'Another version came in since you looked at this. Read them again, then answer.';
 const NOT_WITHOUT =
@@ -65,7 +72,11 @@ type Held = {
 	step: Section;
 	clash: Clash;
 	member: Member;
+	/** Who breaks ties here: the team owner, or the creator when the team has no owner. */
+	breaker: 'owner' | 'creator' | null;
 	events: NewEvent[];
+	/** Set when a pass was queued: `kick()` is called once the change has committed. */
+	later: { kick: boolean };
 };
 
 /** Looks at the clash again holding the document's lock, then writes what `work` does about it. */
@@ -82,6 +93,7 @@ async function settling(
 	if (!who || (may === 'edit' && !who.permissions.has('doc:edit'))) return problem(NOT_FOUND);
 	await advanceDocument(db, documentId, now);
 	const events: NewEvent[] = [];
+	const later = { kick: false };
 	const done = await stopped(
 		record(
 			db,
@@ -94,17 +106,31 @@ async function settling(
 				const step = sections.find((s) => s.id === clash?.sectionId);
 				if (!doc || !clash || !step) throw new Stop(problem(SETTLED));
 				const { member } = who;
-				if (!member.isOwner && !clash.sides.some((s) => s.change.accountId === actorId))
+				const breaker = breakerOf(await standingOn(tx, documentId, actorId));
+				if (!breaker && !clash.sides.some((s) => s.change.accountId === actorId))
 					throw new Stop(problem(NOT_FOUND));
 				if (seenOf(clash) !== input.seen) throw new Stop(problem(MOVED_ON));
 				const { version } = doc;
-				await work({ tx, doc: { id: documentId, version }, sections, step, clash, member, events });
+				await work({
+					tx,
+					doc: { id: documentId, version },
+					sections,
+					step,
+					clash,
+					member,
+					breaker,
+					events,
+					later
+				});
 				return { ok: true as const };
 			}
 		)
 	);
 	// A change that waited only for this is official now.
-	if (done.ok) await advanceDocument(db, documentId, now);
+	if (done.ok) {
+		if (later.kick) void kick();
+		await advanceDocument(db, documentId, now);
+	}
 	return done;
 }
 
@@ -155,14 +181,15 @@ export function keepVersion(
 
 /**
  * Takes the version of the change `take`. An author gives up their own for it, and a clash with others is
- * still open; the team owner settles it: every other version is given up. A change left with nothing to do
- * ends: with its author's own answer it is gone, and by the owner's it goes back to its author.
+ * still open; the team owner settles it: every other version is given up, and so does the creator when the
+ * team has no owner, who must say why (ADR-0006 rule 9). A change left with nothing to do ends: with its
+ * author's own answer it is gone, and by the tie-breaker's it goes back to its author.
  */
 export function takeVersion(
 	db: Db,
 	actorId: string,
 	documentId: string,
-	input: ClashInput & { take: string },
+	input: ClashInput & { take: string; reason?: string },
 	now: Date
 ): Promise<Done> {
 	return settling(
@@ -172,20 +199,27 @@ export function takeVersion(
 		input,
 		'read',
 		async (held) => {
-			const { tx, clash, step, member, events } = held;
+			const { tx, clash, step, member, breaker, events } = held;
 			const taken = clash.sides.find((s) => s.change.id === input.take);
 			if (!taken) throw new Stop(problem(SETTLED));
-			const given = member.isOwner
+			const given = breaker
 				? clash.sides.filter((s) => s !== taken)
 				: ownOf(clash, actorId).filter((s) => s !== taken);
-			if (!member.isOwner && taken.change.accountId === actorId)
+			if (!breaker && taken.change.accountId === actorId)
 				throw new Stop(problem('That is your own version.'));
+			// Said by a creator, it is a tie-break nobody else was asked for: everyone sees why.
+			const why = typeof input.reason === 'string' ? input.reason.trim() : '';
+			if (breaker === 'creator' && why === '')
+				throw new Stop(problem('Say why you settle it this way: everyone sees it.'));
+			if (why.length > MAX_WHY)
+				throw new Stop(problem(`Keep the reason under ${MAX_WHY} characters.`));
 			const version = versionOf(await stepsKept(tx, taken.change.id), clash.sectionId);
 			events.push(
-				entry(taken.change, member.isOwner ? CLASH_SETTLED : CLASH_ACCEPTED, member.label, now, {
+				entry(taken.change, breaker ? CLASH_SETTLED : CLASH_ACCEPTED, member.label, now, {
 					sectionId: clash.sectionId,
 					before: step.text,
-					after: version
+					after: version,
+					...(breaker && why !== '' ? { reason: why } : {})
 				})
 			);
 			for (const side of given)
@@ -197,18 +231,55 @@ export function takeVersion(
 
 /** Takes the step out of a change whose version of it is given up. `own`: by its author's own answer. */
 async function giveUp(
-	{ tx, doc, sections, clash, member, events }: Held,
+	{ tx, doc, sections, clash, member, events, later }: Held,
 	{ change }: Side,
 	instead: string | null,
 	own: boolean,
 	now: Date
 ): Promise<void> {
+	const offered = await takeStepOut(
+		tx,
+		doc,
+		sections,
+		change,
+		clash.sectionId,
+		instead,
+		own,
+		member.label,
+		now,
+		events
+	);
+	if (offered) later.kick = true;
+}
+
+/**
+ * Takes one step out of a waiting change whose version of it is given up, the rest of it going on as it
+ * was (ADR-0020 rule 4). `own`: by its author's own answer; else it goes back to its author, who can start
+ * again from it. Shared with the clashes the checker finds. Whether something was queued for the worker (a
+ * pass, or a fresh check of the steps kept): the caller calls `kick()` after the commit when it was.
+ */
+export async function takeStepOut(
+	tx: Db,
+	doc: { id: string; version: number },
+	sections: Section[],
+	change: Waiting,
+	sectionId: string,
+	instead: string | null,
+	own: boolean,
+	label: string,
+	now: Date,
+	events: NewEvent[]
+): Promise<boolean> {
 	const steps = await stepsKept(tx, change.id);
-	const rest = withoutStep(steps, clash.sectionId);
+	// A step reworded so much that it reads as one removed and another added in its place is one step: the
+	// clash may name the added one, and giving it up gives up the removed one too.
+	const base = steps.find((s) => s.sectionId === sectionId)?.replaces ?? sectionId;
+	const rest = withoutStep(steps, base);
 	events.push(
-		entry(change, 'clash.dropped', member.label, now, {
-			sectionId: clash.sectionId,
-			before: versionOf(steps, clash.sectionId),
+		entry(change, 'clash.dropped', label, now, {
+			// The step as the record knows it: the official line a replacing step stood in for.
+			sectionId: base,
+			before: versionOf(steps, base),
 			after: instead
 		})
 	);
@@ -217,7 +288,36 @@ async function giveUp(
 		const { steps: kept, ...columns } = written;
 		await tx.update(submission).set(columns).where(eq(submission.id, change.id));
 		await keepSteps(tx, change.id, kept);
-		return;
+		// A check of the change that has not finished read the steps it had: it is replaced by one of the steps
+		// kept, at the same revision. One that finished read what is left, as far as it goes: nothing is queued.
+		const unfinished = await tx
+			.select({ id: checkEntry.id, status: checkEntry.status })
+			.from(checkEntry)
+			.where(
+				and(
+					eq(checkEntry.kind, 'check'),
+					eq(checkEntry.submissionId, change.id),
+					inArray(checkEntry.status, ['waiting', 'taken'])
+				)
+			);
+		if (unfinished.length === 0) return false;
+		// Only those that wait are closed. One a worker has taken is its own: it sees the snapshot is stale, finishes
+		// it quietly and keeps its checker and tokens, so pace and cost stay right.
+		const waiting = unfinished.filter((e) => e.status === 'waiting').map((e) => e.id);
+		if (waiting.length > 0)
+			await tx
+				.update(checkEntry)
+				.set({ status: 'done', changes: null, checker: null, finishedAt: now })
+				.where(inArray(checkEntry.id, waiting));
+		await enqueueCheck(tx, {
+			documentId: change.documentId,
+			organizationId: change.organizationId,
+			submissionId: change.id,
+			revision: change.revision,
+			changes: asChanges(kept, change.revisionReason ?? change.reason),
+			now
+		});
+		return true;
 	}
 	if (rest.length > 0 && own) throw new Stop(problem(NOT_WITHOUT));
 	// Nothing is left of it, or nothing that can be made: it is over. Its author has seen that when they
@@ -230,10 +330,13 @@ async function giveUp(
 	// One whose author's account is gone goes with it, as their drafts did (ADR-0026 rule 4).
 	else if ((await authorGone(tx, change)) === 'deleted')
 		await letGoOfAll(tx, change.accountId, now);
+	// This may be the last change of a send-out to be settled: a pass over the new version is offered.
+	// Whoever called this calls `kick()` once it has committed, when this says true.
+	return offerPass(tx, change, now);
 }
 
 /** A change with these steps, made on the text there is. Null when they cannot be put together. */
-function writtenWith(sections: Section[], version: number, steps: Step[]) {
+export function writtenWith(sections: Section[], version: number, steps: Step[]) {
 	const text = putTogether(sections, steps);
 	if (text === null) return null;
 	const changes = diffBlocks(sections, text);
@@ -257,7 +360,7 @@ export async function combineVersions(
 	const typed = checkText(input?.words ?? '');
 	if ('problem' in typed) return typed;
 	const words = typed.text;
-	return settling(
+	const done = await settling(
 		db,
 		actorId,
 		documentId,
@@ -304,4 +407,7 @@ export async function combineVersions(
 		},
 		now
 	);
+	// Revising queued a check of the new version: not waited for.
+	if (done.ok) void kick();
+	return done;
 }

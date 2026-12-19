@@ -6,8 +6,15 @@
  *
  * It only reads, and asks nothing about access: the callers have.
  */
-import { and, inArray, sql } from 'drizzle-orm';
-import { submissionStep } from '#lib/server/db/schema.ts';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+	account,
+	document,
+	event,
+	membership,
+	organization,
+	submissionStep
+} from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import type { Waiting } from './index.ts';
@@ -124,4 +131,60 @@ export async function clashesOn(db: Db, documentId: string, waiting: Waiting[]):
 			}
 		];
 	});
+}
+
+/** What a person is to a document's clashes besides an author: the team's owner, or the document's creator. */
+export type Standing = { owner: boolean; creator: boolean; ownerPresent: boolean };
+
+/** Who breaks a tie: the team owner, or, when the team has no owner left to ask, the creator (ADR-0006 rule 9). */
+export const breakerOf = (s: Standing): 'owner' | 'creator' | null =>
+	s.owner ? 'owner' : s.creator && !s.ownerPresent ? 'creator' : null;
+
+/**
+ * Whether this person owns the document's team, created the document, and whether the team has an owner
+ * who still belongs to it (their account is not deleted and they were not removed). The creator is who the
+ * 'document.created' entry names, by label. It only reads, and asks nothing about access.
+ */
+export async function standingOn(db: Db, documentId: string, accountId: string): Promise<Standing> {
+	const none = { owner: false, creator: false, ownerPresent: true };
+	const [doc] = await db
+		.select({ organizationId: document.organizationId, ownerId: organization.ownerAccountId })
+		.from(document)
+		.innerJoin(organization, eq(organization.id, document.organizationId))
+		.where(eq(document.id, documentId));
+	if (!doc?.organizationId) return none;
+	const [present] = await db
+		.select({ id: membership.id })
+		.from(membership)
+		.innerJoin(account, eq(account.id, membership.accountId))
+		.where(
+			and(
+				eq(membership.accountId, doc.ownerId),
+				eq(membership.organizationId, doc.organizationId),
+				isNull(membership.removedAt),
+				isNull(account.deletedAt)
+			)
+		)
+		.limit(1);
+	const [mine] = await db
+		.select({ label: membership.label })
+		.from(membership)
+		.where(
+			and(
+				eq(membership.accountId, accountId),
+				eq(membership.organizationId, doc.organizationId),
+				isNull(membership.removedAt)
+			)
+		);
+	const [made] = await db
+		.select({ label: event.actorLabel })
+		.from(event)
+		.where(and(eq(event.documentId, documentId), eq(event.type, 'document.created')))
+		.orderBy(asc(event.id))
+		.limit(1);
+	return {
+		owner: doc.ownerId === accountId,
+		creator: !!mine && made?.label === mine.label,
+		ownerPresent: !!present
+	};
 }

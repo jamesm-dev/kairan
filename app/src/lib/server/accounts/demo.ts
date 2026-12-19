@@ -599,6 +599,104 @@ async function happens(
 	return (await submitDraft(db, who, id, input, at)).ok;
 }
 
+/**
+ * A gated onboarding document built from three people's submitted versions, for trying the clash checker:
+ * the practice checker flags a change that says "Laptop on day 3" against the line Ana wrote ("day 1").
+ * Nothing waits on it and no clash is open when seeding ends (ADR-0032).
+ */
+export const ONBOARDING_DOCUMENT = { id: doc(108), title: 'Day one handover' };
+/** The line the demo plays on, and the person who last edited it. */
+export const ONBOARDING_LINE = { text: 'Laptop on day 1', editor: 'writer@kairan.test' };
+const ONBOARDING_START: Part[] = [
+	heading('Day one'),
+	step('Welcome the new starter at reception'),
+	step('Show the desk')
+];
+const ONBOARDING_TEAM = {
+	name: 'Onboarding',
+	role: 'Approver',
+	members: [
+		'writer@kairan.test',
+		'trainer@kairan.test',
+		'lead@kairan.test',
+		'editor@kairan.test',
+		'approver@kairan.test'
+	]
+};
+/** Three people's versions, while nothing is gated: each is official at once. */
+const ONBOARDING_HISTORY: Moment[] = [
+	{
+		email: ONBOARDING_LINE.editor,
+		hoursAgo: 12 * 24,
+		reason: 'New starters lose a morning without their laptop.',
+		change: (p) => insertAfter(p, 'Show the desk', step(ONBOARDING_LINE.text))
+	},
+	{
+		email: 'trainer@kairan.test',
+		hoursAgo: 9 * 24,
+		reason: 'The training room is booked for the first week.',
+		change: (p) => insertAfter(p, ONBOARDING_LINE.text, step('Book the training room'))
+	},
+	{
+		email: 'lead@kairan.test',
+		hoursAgo: 7 * 24,
+		reason: 'The team eats together on the first Friday.',
+		change: (p) => [...p, step('Have lunch with the team')]
+	}
+];
+
+/**
+ * The onboarding document, once: three people write it, then its department turns the approval gate on, so
+ * the next change waits. Stops quietly at the first thing that does not work.
+ */
+async function seedOnboardingDocument(db: Db, ownerId: string, now: Date): Promise<void> {
+	const id = ONBOARDING_DOCUMENT.id;
+	if ((await db.$count(document, eq(document.id, id))) > 0) return;
+	const me = await memberOf(db, ownerId);
+	const overview = await teamOverview(db, ownerId, now);
+	const approver = overview?.roles.find((r) => r.name === ONBOARDING_TEAM.role);
+	if (!me || !approver) return;
+	const idOf = async (email: string) =>
+		(await db.select({ id: account.id }).from(account).where(eq(account.email, email)))[0]?.id;
+	// Its people come from the other demo seeds: without them the document is left out, not half made.
+	const members: string[] = [];
+	for (const email of ONBOARDING_TEAM.members) {
+		const who = await idOf(email);
+		if (!who) return;
+		members.push(who);
+	}
+	const made = await createDepartment(
+		db,
+		ownerId,
+		{ name: ONBOARDING_TEAM.name, roleId: approver.id },
+		now
+	);
+	const team = made.ok
+		? made.departmentId
+		: overview?.departments.find((d) => d.name === ONBOARDING_TEAM.name)?.id;
+	if (!team) return;
+	for (const who of members) await addToDepartment(db, ownerId, team, who, now);
+
+	const hour = 60 * 60 * 1000;
+	const start = new Date(now.getTime() - 14 * 24 * hour);
+	const spec = { ...ONBOARDING_DOCUMENT, heading: '', steps: [], departments: [] };
+	const written = { ...spec, markdown: fromSections(ONBOARDING_START) };
+	if (!(await makeDemoDocument(db, me.organizationId, me.label, written, start))) return;
+	await setDocumentPlacement(db, ownerId, id, { departmentIds: [team], confirmed: true }, start);
+	for (const m of ONBOARDING_HISTORY) {
+		if ('gate' in m || 'of' in m) continue;
+		const who = await idOf(m.email);
+		const at = new Date(now.getTime() - m.hoursAgo * hour);
+		if (!who || !(await happens(db, { ownerId, who, id, m }, at))) return;
+	}
+	await setGate(
+		db,
+		ownerId,
+		{ departmentId: team, on: true },
+		new Date(now.getTime() - 6 * 24 * hour)
+	);
+}
+
 /** Gives the demo owner a team with three roles, four people and three departments, once. */
 async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	if (!(await memberOf(db, ownerId))) {
@@ -616,6 +714,7 @@ async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	// and the other team now.
 	await seedDemoDocuments(db, ownerId, now);
 	await seedActivityDocument(db, ownerId, now);
+	await seedOnboardingDocument(db, ownerId, now);
 	await seedOtherTeam(db, now);
 }
 

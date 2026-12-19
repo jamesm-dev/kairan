@@ -64,7 +64,9 @@ test.describe('three people, from sign-up to an official SOP', () => {
 					DATABASE_URL: 'memory://',
 					MANAGEMENT_STATE: '../.management/contract/fixtures/plan.json',
 					MANAGEMENT_DB: ':memory:',
-					KAIRAN_CLOCK_FILE: clockFile
+					KAIRAN_CLOCK_FILE: clockFile,
+					// After the spread, so a setting in app/.env can never switch on a paid checker here.
+					MEDIATOR: 'practice'
 				},
 				stdio: ['ignore', 'pipe', 'pipe']
 			}

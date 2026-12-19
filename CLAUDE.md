@@ -142,7 +142,7 @@ Rules that are easy to break without noticing:
 - State changes only through `record()`, which writes the change and its event together (ADR-0005).
 - Never read `app/evals/mediator/cases/holdout.json`. It judges the clash checker's instructions, and
   whoever has read it can no longer write them.
-- `pnpm eval:mediator` costs money on the owner's key: ask first. So does a deploy, in credits.
+- `pnpm eval:mediator --mediator claude` costs money on the owner's key: ask first. So does a deploy, in credits.
 - What exists, each with the owner's yes: the private GitHub repository `jamesm-dev/kairan` (work goes
   into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
   in us-east-2, migrated and seeded. Its connection details are only in `app/.env.supabase`, which git

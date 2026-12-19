@@ -4,7 +4,7 @@
  * the database does not hold, with the team's id and the company bound in, so a copy of the database
  * opens nothing, a sealed key moved to another team does not open, and a key marked as another
  * company's does not open either. The key itself never leaves this file except to whoever opens it: not
- * to a page, a log, an error or the record. Nothing uses it yet.
+ * to a page, a log, an error or the record. Only the clash checker opens it (`teamKeyFor`).
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -273,4 +273,27 @@ export async function removeTeamKey(db: Db, actorId: string, now: Date): Promise
 		throw error;
 	}
 	return { ok: true };
+}
+
+/**
+ * A team's key, opened for the clash checker (ADR-0031): the one place the key leaves this file. Null when
+ * the team has none, when there is no secret to open it with, or when it does not open (another secret,
+ * another team, a changed value): the checker then falls back as if the team had saved nothing. The
+ * caller keeps it in memory for one call and never writes it anywhere.
+ */
+export async function teamKeyFor(
+	db: Db,
+	lock: Buffer | null,
+	organizationId: string
+): Promise<{ provider: ProviderId; key: string } | null> {
+	if (!lock) return null;
+	const [row] = await db
+		.select({ provider: teamKey.provider, sealed: teamKey.sealed })
+		.from(teamKey)
+		.where(eq(teamKey.organizationId, organizationId));
+	if (!row) return null;
+	const provider = providerOf(row.provider);
+	if (!provider) return null;
+	const key = unseal(lock, organizationId, provider.id, row.sealed);
+	return key === null ? null : { provider: provider.id, key };
 }

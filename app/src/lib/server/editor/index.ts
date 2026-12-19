@@ -32,6 +32,8 @@ import { natural } from '#lib/access/reach.ts';
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
 import { checkEmail } from '#lib/server/accounts/index.ts';
 import { holdersOf, linkTargets, permissionsOn } from '#lib/server/access/index.ts';
+import { asChangesFromEvents } from '#lib/server/checks/changes.ts';
+import { kick } from '#lib/server/checks/kick.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
 	account,
@@ -57,6 +59,7 @@ import {
 	submitForAgreement
 } from '#lib/server/rounds/index.ts';
 import { stepsOf } from '#lib/server/rounds/merge.ts';
+import { enqueueDirectCheck } from '#lib/server/rounds/pass.ts';
 import {
 	NOT_FOUND,
 	foreignKeyViolation,
@@ -750,7 +753,8 @@ export async function submitDraft(
 	const checked = checkText(mine.text);
 	if ('problem' in checked) return checked;
 
-	const change = rewrite(doc, await sectionsOf(db, doc.id), checked.text, {
+	const base = await sectionsOf(db, doc.id);
+	const change = rewrite(doc, base, checked.text, {
 		organizationId: member.organizationId,
 		actorLabel: member.label,
 		reason,
@@ -791,7 +795,20 @@ export async function submitDraft(
 			await unmoved(tx);
 			await change.write(tx);
 			await tx.delete(draft).where(and(eq(draft.documentId, doc.id), eq(draft.accountId, actorId)));
+			// Official at once, and checked all the same (ADR-0032 rule 1).
+			await enqueueDirectCheck(tx, {
+				documentId: doc.id,
+				organizationId: member.organizationId,
+				version: change.version,
+				changes: asChangesFromEvents(
+					change.events,
+					reason,
+					(id) => base.find((b) => b.id === id)?.text ?? null
+				),
+				now
+			});
 		});
+		void kick();
 	} catch (error) {
 		if (error instanceof Stop) return error.answer;
 		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');

@@ -30,6 +30,7 @@ import {
 	session
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { kick } from '#lib/server/checks/kick.ts';
 import { sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 
 import { PERMISSION_LABELS, PERMISSIONS, type Permission } from '#lib/permissions.ts';
@@ -1130,11 +1131,13 @@ export async function removeMember(
 			organizationId: owner.organizationId
 		}
 	];
+	// A round they leave behind may be over: its wording pass is queued, and the checker started after.
+	let passOffered = false;
 	try {
 		await record(db, events, async (tx) => {
 			// Their waiting changes go back to them first (ADR-0026), which locks those documents before the
 			// membership, in the order sharing takes them.
-			await sendBackOnLeaving(tx, owner.organizationId, person, now, events);
+			passOffered = await sendBackOnLeaving(tx, owner.organizationId, person, now, events);
 			// Their membership, locked and read again: if they left or were removed a moment ago, there is
 			// nothing to remove, and the record must not say there was.
 			const [held] = await tx
@@ -1156,6 +1159,7 @@ export async function removeMember(
 		if (uniqueViolation(error)) return problem('Try again.');
 		throw error;
 	}
+	if (passOffered) void kick();
 	return { ok: true };
 }
 

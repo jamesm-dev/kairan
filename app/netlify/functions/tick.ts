@@ -1,3 +1,5 @@
+import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
+import { loggable } from '#lib/server/errors.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
 import { tick } from '#lib/server/jobs/jobs.ts';
 import { required } from '#lib/server/jobs/required.ts';
@@ -6,16 +8,19 @@ import { required } from '#lib/server/jobs/required.ts';
 export default async () => {
 	const { db, close } = openPostgres(required('DATABASE_URL'));
 	try {
-		await tick(db, async () => {
-			const response = await fetch(
-				new URL('/.netlify/functions/check-background', required('URL')),
-				{
-					method: 'POST',
-					headers: { authorization: `Bearer ${required('JOB_SECRET')}` }
-				}
-			);
-			if (!response.ok) throw new Error(`The background job answered ${response.status}.`);
-		});
+		await tick(
+			db,
+			// The address and the secret are the site's own settings, never anything a request said.
+			() => postToBackground({ url: required('URL'), secret: required('JOB_SECRET') }),
+			() => new Date(),
+			{ off: checkerIsOff(process.env) }
+		);
+	} catch (error) {
+		// A failed query's own message repeats what it was sent: the log gets the database's answer only.
+		console.error('The tick failed:', loggable(error));
+		// The cause stays out on purpose: Netlify would print it whole.
+		// eslint-disable-next-line preserve-caught-error
+		throw new Error('The tick failed. The log line before this says why.');
 	} finally {
 		await close();
 	}

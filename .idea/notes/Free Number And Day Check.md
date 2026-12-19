@@ -1,15 +1,15 @@
 ---
 title: Free Number And Day Check
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-19
 tags: [idea, cost]
-status: exploring
+status: committed
 theme: Paying For Checks
 horizon: now
 impact: 3
 effort: 2
 confidence: 3
-epic:
+epic: Clash Check On Submit
 ---
 
 # Free Number And Day Check
@@ -42,3 +42,4 @@ at once.
 - Theme: [[Paying For Checks]]
 - Builds on: [[Contradiction Detection]]
 - Session: [[2026-12-17 Brainstorm - The Mediator Agent]]
+- Built as the practice checker in [[Clash Check On Submit]]: [[ADR-0031 How The Clash Checker Is Picked]]

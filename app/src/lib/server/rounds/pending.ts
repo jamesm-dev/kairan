@@ -11,7 +11,8 @@
  * change cut short by that is read whole on a page of its own (`only`), as nobody should agree to what
  * they were not shown: one change is never longer than a document may be.
  */
-import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Permission } from '#lib/permissions.ts';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
 import { compareText, diffBudget, type DiffBudget } from '#lib/documents/diff.ts';
@@ -21,6 +22,8 @@ import {
 	account,
 	document,
 	event,
+	foundClash,
+	foundClashSide,
 	membership,
 	organization,
 	submission,
@@ -38,10 +41,11 @@ import {
 } from '#lib/server/documents/history.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { sectionsOf } from '#lib/server/editor/rewrite.ts';
-import { isId } from '#lib/server/team/index.ts';
+import { isId, memberOf } from '#lib/server/team/index.ts';
 import { answersGiven, type AnswerShown } from './answers.ts';
-import { clashesOn, waitsFor } from './clash.ts';
-import { clashesShown, type ClashShown } from './conflicts.ts';
+import { breakerOf, clashesOn, standingOn, waitsFor } from './clash.ts';
+import { CLASHES_SHOWN, clashesShown, foundClashesShown, type ClashShown } from './conflicts.ts';
+import { foundViews, standingOfFound } from './found.ts';
 import { answersOf, gateOf, labelsOf, lastRoundOf, waitingOn, type Gate } from './index.ts';
 import { fingerprints, stillFits } from './merge.ts';
 
@@ -114,6 +118,15 @@ export type DocumentPending = {
 	/** All there are, and how many of them wait for the reader. */
 	clashCount: number;
 	clashesForYou: number;
+	/**
+	 * Who settles ties among these clashes, if it is the reader: the team owner, or the creator when the team
+	 * has no owner. Only worked out while a clash is open: null otherwise.
+	 */
+	tieBreaker: 'owner' | 'creator' | null;
+	/** Who settles a clash the sides cannot, for every reader: the team owner, or the creator when the team has none. */
+	settledBy: 'owner' | 'creator';
+	/** The reader breaks ties as the creator, so every one needs a reason everyone sees (ADR-0006 rule 9). */
+	reasonRequired: boolean;
 	/** The reader may write here, so also a version that combines others. */
 	writes: boolean;
 	/** The document is archived: its changes cannot be opened as drafts again. */
@@ -322,7 +335,10 @@ export async function documentPending(
 		.orderBy(sql`${submission.settledAt} desc`)
 		.limit(BACK_SHOWN);
 	const writes = permissions.has('doc:edit');
-	if (waiting.length === 0 && back.length === 0)
+	// Clashes the checker found are asked for first: two official lines can clash with nothing waiting.
+	const clashes = await clashesOn(db, documentId, waiting);
+	const found = await foundViews(db, documentId, waiting, clashes);
+	if (waiting.length === 0 && back.length === 0 && found.length === 0)
 		return {
 			title: doc.title,
 			gate,
@@ -335,6 +351,9 @@ export async function documentPending(
 			clashes: [],
 			clashCount: 0,
 			clashesForYou: 0,
+			tieBreaker: null,
+			settledBy: 'owner',
+			reasonRequired: false,
 			writes,
 			archived: doc.archivedAt !== null
 		};
@@ -356,8 +375,15 @@ export async function documentPending(
 		.filter((w) => only === undefined || w.id === only)
 		.sort((a, b) => Number(unanswered(b)) - Number(unanswered(a)))
 		.slice(0, PENDING_SHOWN);
-	const clashes = await clashesOn(db, documentId, waiting);
-	const clashing = new Set(clashes.flatMap((c) => c.sides.map((s) => s.change.id)));
+	const clashing = new Set([
+		...clashes.flatMap((c) => c.sides.map((s) => s.change.id)),
+		...found.flatMap((v) => [v.change?.id, v.other?.id].filter((id): id is string => !!id))
+	]);
+	// Whoever settles ties: the team owner, or the creator when the team has no owner (ADR-0006 rule 9).
+	const readerStanding =
+		clashes.length + found.length === 0 ? null : await standingOn(db, documentId, viewerId);
+	const breaker = readerStanding ? breakerOf(readerStanding) : null;
+	const breaks = breaker !== null;
 
 	const emails = manages
 		? new Map(
@@ -375,7 +401,8 @@ export async function documentPending(
 	const labels = await labelsOf(db, doc.organizationId, [
 		viewerId,
 		...shown.map((s) => s.accountId),
-		...clashes.flatMap((c) => c.sides.map((s) => s.change.accountId))
+		...clashes.flatMap((c) => c.sides.map((s) => s.change.accountId)),
+		...found.flatMap((v) => v.sides.flatMap((s) => (s.accountId ? [s.accountId] : [])))
 	]);
 	const myLabel = labels.get(viewerId);
 	const name = (label: string) => ({ who: emails.get(label) ?? label, you: label === myLabel });
@@ -413,7 +440,30 @@ export async function documentPending(
 	});
 	const conflicts =
 		only === undefined
-			? await clashesShown(db, clashes, { id: viewerId, manages, name: nameOf }, sections, budget)
+			? [
+					...(await clashesShown(
+						db,
+						clashes,
+						{ id: viewerId, manages: breaks, name: nameOf },
+						sections,
+						budget
+					)),
+					...(await foundClashesShown(
+						db,
+						found,
+						{
+							id: viewerId,
+							breaks,
+							creatorBreaks: breaker === 'creator',
+							standing: readerStanding ?? { owner: false, creator: false, ownerPresent: true },
+							name: nameOf
+						},
+						sections,
+						budget
+					))
+				]
+					.sort((a, b) => Number(b.forYou) - Number(a.forYou))
+					.slice(0, CLASHES_SHOWN)
 			: [];
 
 	return {
@@ -424,8 +474,13 @@ export async function documentPending(
 		count: waiting.length,
 		forYou: waiting.filter(unanswered).length,
 		clashes: conflicts,
-		clashCount: clashes.length,
-		clashesForYou: clashes.filter((c) => waitsFor(c, viewerId, manages)).length,
+		clashCount: clashes.length + found.length,
+		clashesForYou:
+			clashes.filter((c) => waitsFor(c, viewerId, breaks)).length +
+			found.filter((v) => standingOfFound(v, viewerId, breaks).forYou).length,
+		tieBreaker: breaker,
+		settledBy: readerStanding && !readerStanding.ownerPresent ? 'creator' : 'owner',
+		reasonRequired: breaker === 'creator',
 		writes,
 		archived: doc.archivedAt !== null,
 		waiting: shown.map((s): PendingChange => {
@@ -539,6 +594,14 @@ async function clashesFor(
 	accountId: string,
 	mayRead: Set<string>
 ): Promise<WaitingFor['settle']> {
+	const member = await memberOf(db, accountId);
+	// Whether the team's owner still belongs to it is the same for every document: asked once.
+	const ownerPresent = member ? await ownerIsPresent(db, member.organizationId) : true;
+	// With no owner left, the creator breaks ties, and these are the documents they made.
+	const mayCreate = !!member && !member.isOwner && !ownerPresent;
+	const made = mayCreate
+		? sql`exists (select 1 from ${event} e where e.document_id = ${document.id} and e.type = 'document.created' and e.actor_label = ${member.label})`
+		: sql`false`;
 	const found = await db
 		.selectDistinct({
 			id: document.id,
@@ -554,17 +617,138 @@ async function clashesFor(
 				isNull(document.archivedAt),
 				// Only where two people change the same step, so nothing else is looked at further.
 				sql`exists (select 1 from ${submissionStep} a join ${submission} o on o.document_id = ${submission.documentId} and o.status = 'waiting' and o.account_id <> ${submission.accountId} join ${submissionStep} b on b.submission_id = o.id and b.section_id = a.section_id and b.kind in ('edited', 'removed') where a.submission_id = ${submission.id} and a.kind in ('edited', 'removed'))`,
-				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId})`
+				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId} or (${made} and ${document.organizationId} = ${member?.organizationId ?? null}))`
 			)
 		)
 		.orderBy(asc(document.title))
 		.limit(CLASH_DOCUMENTS);
-	const out: WaitingFor['settle'] = [];
+	const creators = mayCreate
+		? await createdBy(
+				db,
+				found.map((d) => d.id)
+			)
+		: new Map<string, string>();
+	const byDocument = new Map<string, { id: string; title: string; clashes: number }>();
+	const add = (id: string, title: string, n: number) => {
+		if (n > 0) byDocument.set(id, { id, title, clashes: (byDocument.get(id)?.clashes ?? 0) + n });
+	};
 	for (const { id, title, ownerId } of found) {
 		if (!mayRead.has(id)) continue;
+		const breaks = ownerId === accountId || (mayCreate && creators.get(id) === member.label);
 		const clashes = await clashesOn(db, id, await waitingOn(db, id));
-		const yours = clashes.filter((c) => waitsFor(c, accountId, ownerId === accountId)).length;
-		if (yours > 0) out.push({ id, title, clashes: yours });
+		add(id, title, clashes.filter((c) => waitsFor(c, accountId, breaks)).length);
 	}
-	return out;
+	if (member) await addFound(db, accountId, member, ownerPresent, mayRead, add);
+	return [...byDocument.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Whether the team's owner still belongs to it: their account is not deleted and they were not removed. */
+async function ownerIsPresent(db: Db, organizationId: string): Promise<boolean> {
+	const [present] = await db
+		.select({ id: membership.id })
+		.from(organization)
+		.innerJoin(
+			membership,
+			and(
+				eq(membership.accountId, organization.ownerAccountId),
+				eq(membership.organizationId, organization.id),
+				isNull(membership.removedAt)
+			)
+		)
+		.innerJoin(account, eq(account.id, membership.accountId))
+		.where(and(eq(organization.id, organizationId), isNull(account.deletedAt)))
+		.limit(1);
+	return !!present;
+}
+
+/** Who made each of these documents, by label: the actor of its first 'document.created' entry. */
+async function createdBy(db: Db, documentIds: string[]): Promise<Map<string, string>> {
+	if (documentIds.length === 0) return new Map();
+	const rows = await db
+		.select({ id: event.documentId, label: event.actorLabel })
+		.from(event)
+		.where(and(eq(event.type, 'document.created'), inArray(event.documentId, documentIds)))
+		.orderBy(desc(event.id));
+	// Oldest last, so the first entry of a document wins.
+	return new Map(rows.flatMap((e) => (e.id ? [[e.id, e.label] as const] : [])));
+}
+
+/** Most documents with a clash the checker found that are looked at for one person. */
+const FOUND_CANDIDATES = 100;
+
+/**
+ * Clashes the checker found that wait for this person, by document: those where they have a side or may be
+ * the last editor of a line, and, for the one who breaks ties, those where everyone still in the team has
+ * answered. Candidates are chosen from the stored rows without looking at any document (a superset: each
+ * document is judged on read), and the cap applies to documents that have one for them.
+ */
+async function addFound(
+	db: Db,
+	accountId: string,
+	member: { organizationId: string; isOwner: boolean; label: string },
+	ownerPresent: boolean,
+	mayRead: Set<string>,
+	add: (id: string, title: string, n: number) => void
+): Promise<void> {
+	const orgId = member.organizationId;
+	// Waits for them: their own side, not yet answered. One they answered is not a candidate for them.
+	const mine = sql`exists (select 1 from ${foundClashSide} s where s.clash_id = ${foundClash.id} and s.account_id = ${accountId} and s.answer is null)`;
+	const done = sql`exists (select 1 from ${foundClashSide} s where s.clash_id = ${foundClash.id} and s.account_id = ${accountId} and s.answer is not null)`;
+	// A line's new last editor has no row until someone answers: anyone who wrote either step may be that.
+	const wrote = sql`exists (select 1 from ${event} e where e.document_id = ${foundClash.documentId} and e.section_id in (${foundClash.sectionId}, ${foundClash.otherSectionId}) and e.type in ('section.added', 'section.edited', 'section.removed', 'section.moved') and e.actor_label = ${member.label})`;
+	// Someone who left the team (or deleted their account) is not waited for, whatever their row says.
+	const answered = sql`not exists (select 1 from ${foundClashSide} s join ${membership} m on m.account_id = s.account_id and m.organization_id = ${orgId} and m.removed_at is null join ${account} a on a.id = s.account_id and a.deleted_at is null where s.clash_id = ${foundClash.id} and s.answer is null)`;
+	// The creator breaks ties only where the team has no owner: documents they made, as the first entry says.
+	const made = sql`exists (select 1 from ${event} e where e.document_id = ${document.id} and e.type = 'document.created' and e.actor_label = ${member.label})`;
+	const breaks = member.isOwner
+		? answered
+		: ownerPresent
+			? sql`false`
+			: sql`(${answered} and ${made})`;
+	const change = alias(submission, 'change_side');
+	const other = alias(submission, 'other_side');
+	const candidates = await db
+		.selectDistinct({ id: document.id, title: document.title })
+		.from(foundClash)
+		.innerJoin(document, eq(document.id, foundClash.documentId))
+		.leftJoin(change, eq(change.id, foundClash.submissionId))
+		.leftJoin(other, eq(other.id, foundClash.otherSubmissionId))
+		.where(
+			and(
+				eq(foundClash.status, 'open'),
+				eq(document.organizationId, orgId),
+				isNull(document.archivedAt),
+				// Over already, on the commonest grounds: a side that waits no more, or was revised.
+				or(
+					isNull(foundClash.submissionId),
+					eq(change.status, 'agreed'),
+					and(eq(change.status, 'waiting'), eq(change.revision, foundClash.revision))
+				),
+				or(
+					isNull(foundClash.otherSubmissionId),
+					eq(other.status, 'agreed'),
+					eq(other.status, 'waiting')
+				),
+				sql`(${mine} or (${wrote} and not ${done}) or ${breaks})`
+			)
+		)
+		.orderBy(asc(document.title))
+		.limit(FOUND_CANDIDATES);
+	const mayBreak = !member.isOwner && !ownerPresent;
+	const creators = mayBreak
+		? await createdBy(
+				db,
+				candidates.map((c) => c.id)
+			)
+		: new Map<string, string>();
+	let documents = 0;
+	for (const { id, title } of candidates) {
+		if (documents >= CLASH_DOCUMENTS) break;
+		if (!mayRead.has(id)) continue;
+		const tie = member.isOwner || (mayBreak && creators.get(id) === member.label);
+		const views = await foundViews(db, id, await waitingOn(db, id));
+		const n = views.filter((v) => standingOfFound(v, accountId, tie).forYou).length;
+		if (n > 0) documents++;
+		add(id, title, n);
+	}
 }

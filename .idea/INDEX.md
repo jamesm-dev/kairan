@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 153 tasks, 85 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores, and Phase 2 is being built.
+> 22 epics in 6 phases · 153 tasks, 98 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores, and Phase 2 is being built.
 
 ## Themes
 
@@ -67,6 +67,7 @@ status: active
 - [[Relayed Negotiation]] → [[Settling A Clash]], Phase 2
 - [[Clashes Stay Visible]] → [[Settling A Clash]], Phase 2
 - [[Final Wording Pass]] → [[Wording And Combined Versions]], Phase 2
+- [[Free Number And Day Check]] → [[Clash Check On Submit]], Phase 2
 - [[Append-Only Event Log]] → [[Decision Record Beside The Document]], Phase 1
 - [[Per-Line Decision Record]] → [[Decision Record Beside The Document]], Phase 1
 - [[Accounts And Invite Links]] → [[Accounts And Document Access]], Phase 1
@@ -129,6 +130,8 @@ themes, at `seed` or `exploring`.
 - [[ADR-0028 The Record Says Where Each Step Goes]]
 - [[ADR-0029 Archiving A Document]]
 - [[ADR-0030 The Reader's Time Zone Comes From Their Browser]]
+- [[ADR-0031 How The Clash Checker Is Picked]]
+- [[ADR-0032 Settling Clashes The Checker Finds]]
 
 ## Sessions
 

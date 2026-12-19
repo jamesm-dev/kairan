@@ -5,6 +5,7 @@ import {
 	check,
 	index,
 	integer,
+	jsonb,
 	pgSchema,
 	primaryKey,
 	text,
@@ -576,4 +577,184 @@ export const newDraft = kairan.table(
 		savedAt: instant('saved_at').notNull()
 	},
 	(t) => [index('new_draft_author').on(t.accountId, t.organizationId, t.savedAt)]
+);
+
+// The clash checker (ADR-0008, ADR-0023). A waiting line in the database, drained by a worker; what it
+// finds is stored here, and each change of state still goes through `record()` with its event.
+
+/**
+ * One job in the waiting line: check a change against the others, or combine two versions, or pass on
+ * a step. Added in the same transaction as the change that needs it. `changes` is a snapshot of the
+ * waiting steps (the mediator's `Change[]`), cleared once done so no document text stays here.
+ */
+export const checkEntry = kairan.table(
+	'check_entry',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		kind: text('kind', { enum: ['check', 'combine', 'pass'] }).notNull(),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		submissionId: uuid('submission_id').references(() => submission.id),
+		revision: integer('revision'),
+		changes: jsonb('changes'),
+		// A combine entry is for a found clash (this) or for a same-step clash (`sectionId`).
+		foundClashId: uuid('found_clash_id').references((): AnyPgColumn => foundClash.id),
+		// The step a combine is for (ADR-0020: a same-step clash is worked out from waiting changes and has
+		// no table; it is known by its step). Not a foreign key: a new step has a made-up id, no section row.
+		sectionId: uuid('section_id'),
+		status: text('status', { enum: ['waiting', 'taken', 'done', 'failed'] }).notNull(),
+		tries: integer('tries').notNull().default(0),
+		notBefore: instant('not_before').notNull(),
+		takenUntil: instant('taken_until'),
+		// Who the pace is counted against (ADR-0023 rule 4): the owning team, never the key or any part of
+		// it. Null: Kairan's own key.
+		paidBy: uuid('paid_by').references(() => organization.id),
+		checker: text('checker', { enum: ['practice', 'claude'] }),
+		model: text('model'),
+		tokensIn: integer('tokens_in').notNull().default(0),
+		tokensOut: integer('tokens_out').notNull().default(0),
+		ms: integer('ms').notNull().default(0),
+		misquoted: integer('misquoted'),
+		// Why it failed, in words that name no document text.
+		error: text('error'),
+		enqueuedAt: instant('enqueued_at').notNull(),
+		finishedAt: instant('finished_at')
+	},
+	(t) => [
+		index('check_entry_line').on(t.status, t.notBefore),
+		index('check_entry_document').on(t.documentId),
+		check('check_entry_kind', sql`${t.kind} in ('check', 'combine', 'pass')`),
+		check('check_entry_status', sql`${t.status} in ('waiting', 'taken', 'done', 'failed')`),
+		check('check_entry_checker', sql`${t.checker} in ('practice', 'claude')`),
+		check('check_entry_combine_step', sql`${t.kind} <> 'combine' or ${t.sectionId} is not null`),
+		// A finished or failed entry keeps no copy of the document text (failed is final, ADR-0023).
+		check(
+			'check_entry_changes_cleared',
+			sql`${t.status} not in ('done', 'failed') or ${t.changes} is null`
+		)
+	]
+);
+
+/** The checker's label for one step of a change: contradiction, wording or addition. */
+export const finding = kairan.table(
+	'finding',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		checkId: uuid('check_id')
+			.notNull()
+			.references(() => checkEntry.id),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		submissionId: uuid('submission_id').references(() => submission.id),
+		// Not a foreign key: a removed step is gone from `section`.
+		sectionId: uuid('section_id').notNull(),
+		label: text('label', { enum: ['contradiction', 'wording', 'addition'] }).notNull(),
+		practice: boolean('practice').notNull().default(false),
+		at: instant('at').notNull()
+	},
+	(t) => [
+		index('finding_document').on(t.documentId),
+		check('finding_label', sql`${t.label} in ('contradiction', 'wording', 'addition')`)
+	]
+);
+
+/** Two texts the checker found that cannot both be followed, each side quoted exactly. */
+export const foundClash = kairan.table(
+	'found_clash',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		checkId: uuid('check_id')
+			.notNull()
+			.references(() => checkEntry.id),
+		submissionId: uuid('submission_id').references(() => submission.id),
+		revision: integer('revision'),
+		sectionId: uuid('section_id').notNull(),
+		text: text('text').notNull(),
+		quote: text('quote').notNull(),
+		otherSubmissionId: uuid('other_submission_id').references(() => submission.id),
+		otherSectionId: uuid('other_section_id').notNull(),
+		otherText: text('other_text').notNull(),
+		otherQuote: text('other_quote').notNull(),
+		why: text('why').notNull(),
+		practice: boolean('practice').notNull().default(false),
+		status: text('status', { enum: ['open', 'settled', 'dismissed'] }).notNull(),
+		closedAt: instant('closed_at'),
+		// An actor label or an account id, never a person's name.
+		closedBy: text('closed_by'),
+		closeReason: text('close_reason')
+	},
+	(t) => [
+		index('found_clash_document').on(t.documentId),
+		check('found_clash_status', sql`${t.status} in ('open', 'settled', 'dismissed')`),
+		check(
+			'found_clash_change_revision',
+			sql`${t.submissionId} is null or ${t.revision} is not null`
+		)
+	]
+);
+
+/** One side of a found clash: whoever wrote it (or nobody), and what they answered. */
+export const foundClashSide = kairan.table(
+	'found_clash_side',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		clashId: uuid('clash_id')
+			.notNull()
+			.references(() => foundClash.id),
+		// Null: a step whose last editor has left belongs to nobody. That is why this table has an `id`
+		// key and a unique index, not a composite key on (clash, account): key columns cannot be null.
+		accountId: uuid('account_id').references(() => account.id),
+		role: text('role', { enum: ['change', 'other'] }).notNull(),
+		answer: text('answer', { enum: ['kept', 'accepted', 'combined', 'not_a_clash'] }),
+		reason: text('reason'),
+		// The text this side saw when it answered.
+		seen: text('seen'),
+		answeredAt: instant('answered_at')
+	},
+	(t) => [
+		uniqueIndex('found_clash_side_account').on(t.clashId, t.accountId),
+		index('found_clash_side_account_only').on(t.accountId),
+		check('found_clash_side_role', sql`${t.role} in ('change', 'other')`),
+		check(
+			'found_clash_side_answer',
+			sql`${t.answer} in ('kept', 'accepted', 'combined', 'not_a_clash')`
+		)
+	]
+);
+
+/** Words the checker offers: a better wording, a combined version, or a pass on a step. Only advice. */
+export const suggestion = kairan.table(
+	'suggestion',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		kind: text('kind', { enum: ['wording', 'combined', 'pass'] }).notNull(),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		submissionId: uuid('submission_id').references(() => submission.id),
+		sectionId: uuid('section_id'),
+		foundClashId: uuid('found_clash_id').references(() => foundClash.id),
+		seen: text('seen'),
+		baseVersion: integer('base_version'),
+		text: text('text').notNull(),
+		practice: boolean('practice').notNull().default(false),
+		state: text('state', { enum: ['offered', 'taken', 'ignored'] }).notNull(),
+		at: instant('at').notNull()
+	},
+	(t) => [
+		index('suggestion_document').on(t.documentId),
+		check('suggestion_kind', sql`${t.kind} in ('wording', 'combined', 'pass')`),
+		check('suggestion_state', sql`${t.state} in ('offered', 'taken', 'ignored')`)
+	]
 );

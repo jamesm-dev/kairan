@@ -121,12 +121,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.24 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 76.4 ms over 100 requests, database in the same process, 2026-12-19. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 143.8 ms over 100 requests, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
 | Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | not yet measured; planned in Phase 3 |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.6 KB, 2026-12-19. The 37.5 KB of 2026-12-15 was the sign-in page's |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 78.7 KB after Phase 2, 2026-12-19: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -287,3 +287,26 @@ action proven permission by permission. A browser test plays three people to an 
   Nothing is deployed.
 - **Added to the plan:** [[ADR-0028 The Record Says Where Each Step Goes]],
   [[ADR-0029 Archiving A Document]], [[ADR-0030 The Reader's Time Zone Comes From Their Browser]].
+
+### 2026-12-19 — Phase 2, built on its branch
+
+Built in `app/` in 707f221, 2597dbe, 4f60b64, 0726213, 4f49039, 4e189fd, b02b47a, 7f849f4, b147d35
+and the two performance commits after it: the clash checker's waiting line and its worker, a free
+practice checker on a computer and one place that picks the checker, clashes the checker finds stored
+and judged open on read, each side told the other's words and reason, answers to keep, accept,
+propose or say "not a clash", an official line's last editor asked, ties broken with a reason, wording
+suggestions and a wording pass offered as drafts, combined versions on request, and every relay and
+reply in the record. The local demo has a "Day one handover" to try it on.
+
+- **Ran green:** lint, types, 1,271 unit tests, the build and the Netlify check. In the full browser
+  run 389 tests passed and 1 failed: on an iPhone a visit away from a page still fetching a clash
+  part's code logged an error. The part now waits that visit out; that test passed 3 of 3 alone, and
+  the 36 browser tests of the pages with those parts passed.
+- **Performance budget:** see the table. The clash parts first took the document page's scripts to
+  85.6 KB of 80; they now load only on documents that have them.
+- **Not done:** the two exit criteria that need the real model, the spec's demo and the scores on the
+  labelled set, wait for the owner's yes: each is a paid run. So do three tasks: the 30 seconds of
+  TSK-F61FD0, the hostile cases of TSK-5B45B9 and the wording score of TSK-735E13. Migration 0014 is not on Supabase, which needs the owner's yes before any
+  release. Nothing is deployed.
+- **Added to the plan:** [[ADR-0031 How The Clash Checker Is Picked]],
+  [[ADR-0032 Settling Clashes The Checker Finds]].

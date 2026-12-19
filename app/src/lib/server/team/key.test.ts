@@ -18,6 +18,7 @@ import {
 	removeTeamKey,
 	seal,
 	setTeamKey,
+	teamKeyFor,
 	teamKeyStatus,
 	unseal
 } from './key.ts';
@@ -282,6 +283,42 @@ describe('TSK-78D964 the team owner’s key', () => {
 			expect(await setTeamKey(db(), t.owner, input, LOCK, T0)).toMatchObject({ ok: false });
 		expect(await teamKeyStatus(db(), t.owner)).toEqual({ status: null });
 		expect((await events(t.organizationId)).map((e) => e.type)).not.toContain('key.added');
+	});
+});
+
+describe('TSK-F61FD0 the key the clash checker opens', () => {
+	it('is the team’s own, opened with the secret, and nothing without it', async () => {
+		const opened = await openLocal('memory://');
+		try {
+			const made = await createAccount(
+				opened.db,
+				{
+					email: 'checker-key@example.com',
+					password: 'correct horse battery',
+					confirm: 'correct horse battery'
+				},
+				T0,
+				'c-checker'
+			);
+			if (!made.ok) throw new Error('account not made');
+			const team = await createTeam(opened.db, made.account.id, 'Checked', T0);
+			if (!team.ok) throw new Error(team.problem);
+			const { organizationId } = team.member;
+			expect(await teamKeyFor(opened.db, LOCK, organizationId)).toBeNull();
+			const key = fakeKey('Chk1');
+			await setTeamKey(opened.db, made.account.id, { provider: 'anthropic', key }, LOCK, T0);
+			expect(await teamKeyFor(opened.db, LOCK, organizationId)).toEqual({
+				provider: 'anthropic',
+				key
+			});
+			// No secret, another secret, or another team: nothing opens.
+			expect(await teamKeyFor(opened.db, null, organizationId)).toBeNull();
+			const other = lockFrom('another secret, just as long as the first one');
+			expect(await teamKeyFor(opened.db, other, organizationId)).toBeNull();
+			expect(await teamKeyFor(opened.db, LOCK, ORG)).toBeNull();
+		} finally {
+			await opened.close();
+		}
 	});
 });
 

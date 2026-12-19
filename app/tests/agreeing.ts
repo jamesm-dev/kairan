@@ -3,6 +3,7 @@ import {
 	test,
 	type APIResponse,
 	type Browser,
+	type Locator,
 	type Page,
 	type TestInfo
 } from '@playwright/test';
@@ -87,20 +88,20 @@ export async function makeDepartment(owner: Page, people: string[], role = 'Appr
 }
 
 /** A new document in that department. */
-export async function makeDocument(owner: Page, department: string) {
+export async function makeDocument(owner: Page, department: string, text = OFFICIAL) {
 	const title = unique(test.info());
-	const made = await send(owner, '/documents/new?/create', { title, text: OFFICIAL, department });
+	const made = await send(owner, '/documents/new?/create', { title, text, department });
 	const path = landsOn(made);
 	expect(path, await made.text()).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
 	return { title, path };
 }
 
 /** A document where changes wait for the writer, the lead and the approver. */
-export async function gatedDocument(owner: Page) {
+export async function gatedDocument(owner: Page, text = OFFICIAL) {
 	const department = await makeDepartment(owner, [WRITER, LEAD, APPROVER]);
 	const on = { department: department.id, to: 'on' };
 	expect((await send(owner, '/team/departments?/gate', on)).ok()).toBe(true);
-	return { department, ...(await makeDocument(owner, department.id)) };
+	return { department, ...(await makeDocument(owner, department.id, text)) };
 }
 
 /** Writes a draft over what is in the editor and sends it, as a person does. */
@@ -118,10 +119,16 @@ export async function submit(page: Page, from: string, to: string, reason: strin
 		await expect(box).toHaveValue(wanted, { timeout: 1_000 });
 	}).toPass();
 	await page.getByRole('button', { name: 'Review changes' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes');
+	// Both clicks wait on the server. With every browser's server busy at once (a full run before a push),
+	// one took longer than the usual 5 s on 2026-12-19, and passed alone: so they get longer.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes', {
+		timeout: 15_000
+	});
 	await page.waitForLoadState('networkidle');
 	await page.getByRole('textbox').fill(reason);
 	await page.getByRole('button', { name: button }).click();
+	// Sent: the page has left the review. A test that goes elsewhere next would otherwise cut the send short.
+	await expect(page).not.toHaveURL(/\/edit\/review(\?|$)/, { timeout: 15_000 });
 }
 
 export const waiting = (page: Page) => page.getByRole('list', { name: 'Waiting changes' });
@@ -130,3 +137,23 @@ export const history = (page: Page) =>
 	page.getByRole('list', { name: 'Changes, newest first' }).locator(':scope > li');
 export const noSideways = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/**
+ * Reloads until `what` shows. The clash checker works after a change is sent, so what it found comes a
+ * moment later: waiting for it is by reloading, never by a fixed sleep.
+ */
+export async function untilShown(page: Page, what: Locator, timeout = 30_000) {
+	await expect(async () => {
+		await page.reload();
+		await expect(what).toBeVisible({ timeout: 1_500 });
+	}).toPass({ timeout, intervals: [500, 1_000] });
+	// The page may still be fetching the code of what it shows. A visit started now cuts that off, and
+	// SvelteKit answers by loading this page again over the visit (seen on an iPhone, 2026-12-19).
+	await page.waitForLoadState('networkidle');
+}
+
+export const found = (page: Page) => page.locator('[data-found]');
+
+/** Two lines with no number in them, to give each a different one without clashing with the line it replaces. */
+export const TWO_DOORS =
+	'## Start\n\n1. Lock the front door when the shop closes\n2. Lock the back door when the shop closes\n';

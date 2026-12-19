@@ -2,7 +2,16 @@ import type { SubmitFunction } from '$app/forms';
 
 /** What the page's last form answered, for the one thing it was about (`where`). */
 export type FormAnswer =
-	| { where?: string; problem?: string; saved?: boolean; reason?: string; words?: string }
+	| {
+			where?: string;
+			problem?: string;
+			saved?: boolean;
+			reason?: string;
+			words?: string;
+			which?: string;
+			draft?: boolean;
+			proposed?: boolean;
+	  }
 	| null
 	| undefined;
 

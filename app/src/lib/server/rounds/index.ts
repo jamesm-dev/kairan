@@ -26,6 +26,10 @@ import {
 	type Answer
 } from '#lib/rounds.ts';
 import { holdersOf, permissionsOn } from '#lib/server/access/index.ts';
+import { pairAdded } from '#lib/server/checks/added.ts';
+import { asChanges } from '#lib/server/checks/changes.ts';
+import { kick } from '#lib/server/checks/kick.ts';
+import { enqueueCheck } from '#lib/server/checks/line.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
 	account,
@@ -33,11 +37,13 @@ import {
 	document,
 	documentDepartment,
 	draft,
+	foundClash,
 	membership,
 	organization,
 	submission,
 	submissionAnswer,
-	submissionStep
+	submissionStep,
+	suggestion
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { loggable } from '#lib/server/errors.ts';
@@ -55,8 +61,12 @@ import {
 } from '#lib/server/team/index.ts';
 import { clashesOn } from './clash.ts';
 import { CHANGE_AGREED, CHANGE_BACK } from './events.ts';
+import { heldByFound } from './held.ts';
 import { LEFT, letGoOfAll } from './leaving.ts';
 import { mergeSteps, stepsOf, type Step } from './merge.ts';
+import { offerPass } from './pass.ts';
+
+export { offerPass };
 
 /** Who the record names for what happens by itself: a round going out. */
 const KAIRAN = 'Kairan';
@@ -221,6 +231,7 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 		out.map((w) => w.id)
 	);
 	let clashing: Set<string> | null = null;
+	let sameStep: Awaited<ReturnType<typeof clashesOn>> | null = null;
 	for (const change of out) {
 		// Someone who can no longer approve here stops counting (ADR-0006 rule 5).
 		const counted = answers.filter(
@@ -240,9 +251,12 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 		);
 		if (result === 'agreed') {
 			// Silence agrees to a change, and never settles a clash (ADR-0006 rule 6).
-			clashing ??= new Set(
-				(await clashesOn(db, documentId, waiting)).flatMap((c) => c.sides.map((s) => s.change.id))
-			);
+			// Nor does a clash the checker found, while it is open (ADR-0020 rule 3).
+			sameStep ??= await clashesOn(db, documentId, waiting);
+			clashing ??= new Set([
+				...sameStep.flatMap((c) => c.sides.map((s) => s.change.id)),
+				...(await heldByFound(db, documentId, waiting, sameStep))
+			]);
 			if (clashing.has(change.id)) {
 				if (change.heldAt === null) return { what: 'hold', change };
 				continue;
@@ -275,6 +289,7 @@ export async function advanceDocument(db: Db, documentId: string, now: Date): Pr
 	for (let done = 0; ; done++) {
 		if (!(await nextDue(db, documentId, now))) return done;
 		const events: NewEvent[] = [];
+		let offered = false;
 		try {
 			await record(
 				db,
@@ -285,9 +300,13 @@ export async function advanceDocument(db: Db, documentId: string, now: Date): Pr
 					if (!doc || !due) throw NOTHING;
 					if (due.what === 'send') await send(tx, due, now, events);
 					else if (due.what === 'hold') await hold(tx, due.change, now, events);
-					else await settle(tx, { id: documentId, version: doc.version }, due, now, events);
+					else {
+						await settle(tx, { id: documentId, version: doc.version }, due, now, events);
+						offered = await offerPass(tx, due.change, now);
+					}
 				}
 			);
+			if (offered) void kick();
 		} catch (error) {
 			if (error === NOTHING) return done;
 			throw error;
@@ -513,12 +532,55 @@ async function settle(
 	if (made.edit) {
 		events.push(...made.edit.events.map((e) => ({ ...e, submissionId: change.id })));
 		await made.edit.write(tx);
+		await nameAddedSteps(tx, change.id, made.edit.events);
 	}
 	await tx
 		.update(submission)
 		.set({ status: 'agreed', settledAt: now })
 		.where(eq(submission.id, change.id));
 	await forget(tx, change.id);
+}
+
+/**
+ * A step a change adds has a made-up id until the change is official, when it becomes a section of its own.
+ * A clash the checker found, or a suggestion it made, names the step by the made-up id: it is rewritten to the real one, pairing the
+ * added steps with the 'section.added' entries as the checker's input does (`pairAdded`: same words first,
+ * order to break ties). Call it before the change's steps are forgotten.
+ */
+async function nameAddedSteps(tx: Db, submissionId: string, made: NewEvent[]): Promise<void> {
+	const steps = (await stepsKept(tx, submissionId)).filter((s) => s.kind === 'added');
+	const real = pairAdded(
+		steps.map((s) => ({ after: s.after })),
+		made
+			.filter((e) => e.type === 'section.added')
+			.map((e) => ({ sectionId: e.sectionId ?? null, after: e.after ?? null }))
+	);
+	for (const [i, step] of steps.entries()) {
+		const id = real[i];
+		if (!id) continue;
+		await tx
+			.update(foundClash)
+			.set({ sectionId: id })
+			.where(
+				and(eq(foundClash.submissionId, submissionId), eq(foundClash.sectionId, step.sectionId))
+			);
+		await tx
+			.update(foundClash)
+			.set({ otherSectionId: id })
+			.where(
+				and(
+					eq(foundClash.otherSubmissionId, submissionId),
+					eq(foundClash.otherSectionId, step.sectionId)
+				)
+			);
+		// A wording suggestion for the step follows it too, so its last editor is still offered it.
+		await tx
+			.update(suggestion)
+			.set({ sectionId: id })
+			.where(
+				and(eq(suggestion.submissionId, submissionId), eq(suggestion.sectionId, step.sectionId))
+			);
+	}
 }
 
 /** Whether a change's author is no longer in its team: removed, or their account deleted. */
@@ -620,6 +682,15 @@ export async function revise(
 		.where(eq(submission.id, change.id));
 	await keepSteps(tx, change.id, steps);
 	events.push(entry(change, 'change.revised', by.label, now, { reason: by.reason }));
+	// The new version is checked afresh. Whoever called this calls `kick()` once it has committed.
+	await enqueueCheck(tx, {
+		documentId: change.documentId,
+		organizationId: change.organizationId,
+		submissionId: change.id,
+		revision: change.revision + 1,
+		changes: asChanges(steps, by.reason),
+		now
+	});
 }
 
 /**
@@ -692,12 +763,22 @@ export async function submitForAgreement(
 					});
 				await keepSteps(tx, made!.id, steps);
 				events.push(entry(made!, 'change.submitted', member.label, now, { reason }));
+				await enqueueCheck(tx, {
+					documentId: made!.documentId,
+					organizationId: made!.organizationId,
+					submissionId: made!.id,
+					revision: 1,
+					changes: asChanges(steps, reason),
+					now
+				});
 			}
 			await tx
 				.delete(draft)
 				.where(and(eq(draft.documentId, doc.id), eq(draft.accountId, accountId)));
 		}
 	);
+	// Not waited for: the check is the worker's, and a submit is done without it.
+	void kick();
 	await advanceDocument(db, doc.id, now);
 }
 
@@ -803,6 +884,7 @@ export async function takeBack(
 	await advanceDocument(db, documentId, now);
 	const change = await changeOn(db, documentId, submissionId);
 	if (!change || change.accountId !== actorId) return problem(NOT_FOUND);
+	let offered = false;
 	const done = await stopped(
 		record(
 			db,
@@ -815,10 +897,13 @@ export async function takeBack(
 					.update(submission)
 					.set({ status: 'back', backWhy: 'taken', settledAt: now })
 					.where(eq(submission.id, change.id));
+				// It may have been the last of its send-out to be settled.
+				offered = await offerPass(tx, held, now);
 				return { ok: true as const };
 			}
 		)
 	);
+	if (offered) void kick();
 	// Another change may have waited only for a clash with this one.
 	if (done.ok) await advanceDocument(db, documentId, now);
 	return done;

@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DiffLine } from '#lib/documents/diff.ts';
 import { ACTIVITY_DOCUMENT, DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { record } from '#lib/server/db/record.ts';
-import { account, document } from '#lib/server/db/schema.ts';
-import type { Opened } from '#lib/server/db/types.ts';
+import { account, checkEntry, document, event } from '#lib/server/db/schema.ts';
+import type { Db, Opened } from '#lib/server/db/types.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { seedDemo } from './demo.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
+import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
+import { ownerEdit } from '#lib/server/editor/owner.ts';
+import { advanceDocument, labelsOf } from '#lib/server/rounds/index.ts';
+import { CLASH_NOT_A_CLASH } from '#lib/server/rounds/events.ts';
+import { at, shops, TEXT, type Shop } from '#lib/server/rounds/shop.fixture.ts';
 import { removeMember } from '#lib/server/team/index.ts';
 import { documentHistory, HISTORY_PAGE, STEP_CHARACTERS, STEPS_SHOWN } from './history.ts';
 
@@ -444,5 +449,204 @@ describe('TSK-BA34F3 what one page of History may cost', () => {
 		} finally {
 			await own.close();
 		}
+	});
+});
+
+describe('TSK-C47CB4 the checker in History', () => {
+	let opened: Opened;
+	const db = (): Db => opened.db;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+	});
+	afterAll(() => opened.close());
+	const { shop, submit } = shops(db);
+
+	/** A team with no gate, so an editor's change is official at once ("direct"). */
+	const direct = async () => {
+		const s = await shop(['Editor'], { gated: false });
+		const editor = s.people[0]!;
+		const when = at(2);
+		expect(
+			await submit(s, editor, TEXT.replace('Open', 'Open up'), 'Clearer.', when)
+		).toMatchObject({
+			ok: true
+		});
+		// Submitting queues its own check; these tests choose the entries they want.
+		await db().delete(checkEntry).where(eq(checkEntry.documentId, s.id));
+		return { s, editor, when };
+	};
+	const checked = (s: Shop, when: Date, over: Partial<typeof checkEntry.$inferInsert> = {}) =>
+		db()
+			.insert(checkEntry)
+			.values({
+				kind: 'check',
+				documentId: s.id,
+				organizationId: s.orgId,
+				status: 'waiting',
+				notBefore: when,
+				enqueuedAt: when,
+				...over
+			})
+			.returning();
+
+	it('says where a direct change stands with the checker, only when it is asked to', async () => {
+		const { s, when } = await direct();
+		const first = async (checker?: 'off' | 'practice' | 'claude') =>
+			(await documentHistory(db(), s.owner, s.id, { checker }))!.entries[0]!;
+		// No entry of the checker for it: nothing to say, whichever checker is in use.
+		expect((await first('claude')).check).toBeNull();
+		await checked(s, when);
+		expect(await first()).toMatchObject({ title: 'Changed 1 step', check: null });
+		expect((await first('claude')).check).toBe('Not checked for clashes yet');
+		expect((await first('off')).check).toBe('The clash checker is off');
+		await db().update(checkEntry).set({ status: 'taken' }).where(eq(checkEntry.documentId, s.id));
+		expect((await first('claude')).check).toBe('Checking');
+		await db()
+			.update(checkEntry)
+			.set({ status: 'done', checker: 'practice', finishedAt: when })
+			.where(eq(checkEntry.documentId, s.id));
+		expect((await first('practice')).check).toBe('Checked by the practice checker');
+		await db().update(checkEntry).set({ checker: 'claude' }).where(eq(checkEntry.documentId, s.id));
+		expect((await first('claude')).check).toBe('Checked for clashes');
+	});
+
+	it('says nothing about the creation, and a moved step is looked up like any direct change', async () => {
+		const { s, editor, when } = await direct();
+		await checked(s, when);
+		const moved = at(3);
+		const done = await submit(
+			s,
+			editor,
+			'1. Count the till\n2. Open up the shop\n3. Lock the door\n',
+			'Order.',
+			moved
+		);
+		expect(done.ok).toBe(true);
+		await db()
+			.delete(checkEntry)
+			.where(and(eq(checkEntry.documentId, s.id), eq(checkEntry.enqueuedAt, moved)));
+		await checked(s, moved);
+		const { entries } = (await documentHistory(db(), s.owner, s.id, { checker: 'claude' }))!;
+		expect(entries.map((e) => e.check)).toEqual([
+			'Not checked for clashes yet',
+			'Not checked for clashes yet',
+			null
+		]);
+		expect(entries.at(-1)!.title).toBe('Created it');
+	});
+
+	it('gives an agreed change no status of the owner edit made at the same instant', async () => {
+		const s = await shop(['Editor']);
+		const editor = s.people[0]!;
+		expect(
+			await submit(s, editor, TEXT.replace('Open', 'Open up'), 'Clearer.', at(0))
+		).toMatchObject({
+			waiting: true
+		});
+		await advanceDocument(db(), s.id, at(100));
+		// The moment the agreed change became official, and the moment the document was created.
+		const moment = async (type: string) =>
+			(
+				await db()
+					.select({ at: event.at })
+					.from(event)
+					.where(and(eq(event.documentId, s.id), eq(event.type, type)))
+			)[0]!.at;
+		const later = await moment('change.agreed');
+		const created = await moment('document.created');
+		const edited = await ownerEdit(
+			db(),
+			s.owner,
+			s.id,
+			{ text: TEXT.replace('Open', 'Open up').replace('Lock', 'Bolt'), baseVersion: 2 },
+			later
+		);
+		expect(edited.ok).toBe(true);
+		await db().delete(checkEntry).where(eq(checkEntry.documentId, s.id));
+		// Entries with no change behind them at both moments: the owner's edit (same instant as the agreed
+		// change) and the creation. Neither may be shown on the other entries.
+		await checked(s, later);
+		await checked(s, created);
+		const { entries } = (await documentHistory(db(), s.owner, s.id, { checker: 'claude' }))!;
+		// Newest first: the owner's edit, the agreed change, the creation. Only the direct one has a status.
+		expect(entries.map((e) => e.title)).toEqual(['Changed 1 step', 'Changed 1 step', 'Created it']);
+		expect(entries.map((e) => [e.asOwner, e.check])).toEqual([
+			[true, 'Not checked for clashes yet'],
+			[false, null],
+			[false, null]
+		]);
+	});
+
+	it('shows "not a clash" with its title and reason, and keeps the rest of the checker quiet', async () => {
+		const { s, editor, when } = await direct();
+		const label = (await labelsOf(db(), s.orgId, [editor])).get(editor)!;
+		const said = at(3);
+		const row = (type: string, reason: string | null = null) => ({
+			documentId: s.id,
+			organizationId: s.orgId,
+			type,
+			actorLabel: label,
+			viaAgent: false,
+			at: said,
+			reason
+		});
+		await record(
+			db(),
+			[
+				{ ...row('clash.asked'), actorLabel: 'Kairan clash checker' },
+				{ ...row('clash.found'), actorLabel: 'Kairan clash checker' },
+				{ ...row(CLASH_NOT_A_CLASH, 'These are two different tills.') }
+			],
+			async () => {}
+		);
+		await record(
+			db(),
+			[
+				{ ...row('suggestion.ignored'), at: at(4) },
+				{ ...row('change.checked'), at: at(4) }
+			],
+			async () => {}
+		);
+		const { entries } = (await documentHistory(db(), s.owner, s.id))!;
+		expect(entries.map((e) => e.title)).toEqual([
+			'Said a clash the checker found was not one',
+			'Changed 1 step',
+			'Created it'
+		]);
+		expect(entries[0]).toMatchObject({
+			reason: 'These are two different tills.',
+			steps: [],
+			you: false
+		});
+		expect(when.getTime()).toBeLessThan(said.getTime());
+	});
+
+	it('says "practice" in the title when the practice checker found the clash', async () => {
+		const { s, editor } = await direct();
+		const label = (await labelsOf(db(), s.orgId, [editor])).get(editor)!;
+		const said = (before: string, reason: string, when: Date) =>
+			record(
+				db(),
+				[
+					{
+						documentId: s.id,
+						organizationId: s.orgId,
+						type: CLASH_NOT_A_CLASH,
+						actorLabel: label,
+						viaAgent: false,
+						at: when,
+						before,
+						reason
+					}
+				],
+				async () => {}
+			);
+		await said(CLAUDE_CHECKER_LABEL, 'Two tills.', at(5));
+		await said(PRACTICE_CHECKER_LABEL, 'Two doors.', at(6));
+		const { entries } = (await documentHistory(db(), s.owner, s.id))!;
+		expect(entries.slice(0, 2).map((e) => [e.title, e.reason])).toEqual([
+			['Said a clash the practice checker found was not one', 'Two doors.'],
+			['Said a clash the checker found was not one', 'Two tills.']
+		]);
 	});
 });

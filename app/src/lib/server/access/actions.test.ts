@@ -8,7 +8,14 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Permission } from '#lib/permissions.ts';
-import { actionWorld, CHANGED, NOW, type Kind, type Scene } from '#lib/server/actions.fixture.ts';
+import {
+	actionWorld,
+	ALL,
+	CHANGED,
+	NOW,
+	type Kind,
+	type Scene
+} from '#lib/server/actions.fixture.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { event, role, rolePermission, submission } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -16,9 +23,22 @@ import { archiveDocument, restoreDocument } from '#lib/server/documents/archive.
 import { documentHistory } from '#lib/server/documents/history.ts';
 import { downloadDocument } from '#lib/server/documents/download/index.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import {
+	editSuggestion,
+	ignoreSuggestion,
+	takeSuggestion
+} from '#lib/server/findings/suggestions.ts';
+import {
+	acceptFound,
+	askForCombined,
+	breakFoundTie,
+	keepFound,
+	notAClash,
+	proposeFound
+} from '#lib/server/rounds/found.ts';
 import { answerChange } from '#lib/server/rounds/index.ts';
 import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
-import { createInvite, joinWithInvite, NOT_FOUND } from '#lib/server/team/index.ts';
+import { createInvite, createRole, joinWithInvite, NOT_FOUND } from '#lib/server/team/index.ts';
 import {
 	linkTargets,
 	listArchivedFor,
@@ -91,6 +111,13 @@ describe('TSK-D158DB every action, its permission and its entries', () => {
 			NOW
 		);
 
+	// What a person sends back to answer the clash they are on the side of (the others' answer is refused).
+	const mine = (s: Scene, who: string) => (who === s.lacking ? s.found!.lacking : s.found!.holder);
+	const input = (s: Scene, who: string) => ({
+		clashId: mine(s, who).clashId,
+		seen: mine(s, who).seen
+	});
+
 	const table: Row[] = [
 		// doc:read: nothing changes.
 		{
@@ -125,7 +152,81 @@ describe('TSK-D158DB every action, its permission and its entries', () => {
 			worked: found,
 			writes: () => []
 		},
+		{
+			action: 'keep your version in a clash the checker found',
+			permission: 'doc:read',
+			kind: 'clashing',
+			run: (_w, s, who, id) => keepFound(db(), who, id, input(s, who), NOW),
+			worked: ok,
+			writes: () => [{ type: 'clash.kept' }]
+		},
+		{
+			action: 'accept the other version in a clash the checker found',
+			permission: 'doc:read',
+			kind: 'clashing',
+			run: (_w, s, who, id) => acceptFound(db(), who, id, input(s, who), NOW),
+			worked: ok,
+			writes: () => [{ type: 'clash.accepted' }]
+		},
+		{
+			action: 'say a clash the checker found is not one',
+			permission: 'doc:read',
+			kind: 'clashing',
+			run: (_w, s, who, id) =>
+				notAClash(
+					db(),
+					who,
+					id,
+					{ ...input(s, who), reason: 'They are about different days.' },
+					NOW
+				),
+			worked: ok,
+			writes: () => [{ type: 'clash.not_a_clash', reason: 'They are about different days.' }]
+		},
+		{
+			action: 'ask for a combined version of a clash the checker found',
+			permission: 'doc:read',
+			kind: 'clashing',
+			run: (_w, s, who, id) =>
+				askForCombined(db(), who, id, { clashId: mine(s, who).clashId }, NOW),
+			worked: ok,
+			writes: () => [{ type: 'clash.combine_asked' }]
+		},
 		// doc:edit
+		{
+			action: 'write a version of your own in a clash the checker found',
+			permission: 'doc:edit',
+			kind: 'clashing',
+			run: (_w, s, who, id) =>
+				proposeFound(db(), who, id, { ...input(s, who), words: '3. Lock the door at night' }, NOW),
+			worked: ok,
+			writes: () => [{ type: 'clash.combined' }]
+		},
+		{
+			action: 'take a suggestion of wording',
+			permission: 'doc:edit',
+			kind: 'clashing',
+			run: (_w, s, who, id) => takeSuggestion(db(), who, id, s.found!.suggestionId, NOW),
+			worked: ok,
+			writes: () => [{ type: 'suggestion.taken' }]
+		},
+		{
+			action: 'edit a suggestion of wording',
+			permission: 'doc:edit',
+			kind: 'clashing',
+			run: (_w, s, who, id) => editSuggestion(db(), who, id, s.found!.suggestionId, NOW),
+			worked: ok,
+			// It becomes the person's own draft: no entry.
+			writes: () => []
+		},
+		{
+			action: 'ignore a suggestion of wording',
+			permission: 'doc:edit',
+			kind: 'clashing',
+			run: (_w, s, who, id) => ignoreSuggestion(db(), who, id, s.found!.suggestionId, NOW),
+			worked: ok,
+			writes: () => [{ type: 'suggestion.ignored' }]
+		},
 		{
 			action: 'open the editor',
 			permission: 'doc:edit',
@@ -281,6 +382,42 @@ describe('TSK-D158DB every action, its permission and its entries', () => {
 		});
 	}
 
+	it("breaking a tie in a clash the checker found is the team owner's alone: no permission is enough", async () => {
+		const s = await world.scene('doc:edit', 'clashing');
+		const tie = (who: string, id = s.id) =>
+			breakFoundTie(
+				db(),
+				who,
+				id,
+				{ clashId: s.found!.holder.clashId, seen: s.found!.seenBoth, take: 'other' },
+				NOW
+			);
+		// A member holding all four permissions is no one to settle it.
+		const made = await createRole(db(), s.owner, { name: 'Everything', permissions: ALL }, NOW);
+		if (!made.ok) throw new Error(made.problem);
+		const link = await createInvite(db(), s.owner, made.roleId, NOW);
+		if (!link.ok) throw new Error(link.problem);
+		const all = await world.person();
+		const joined = await joinWithInvite(db(), all, link.token, NOW);
+		if (!joined.ok) throw new Error(joined.problem);
+		const before = await world.state();
+		const refused = await tie(all);
+		expect(ok(refused)).toBe(false);
+		expect(await tie(s.holder)).toEqual(refused);
+		expect(await world.state()).toBe(before);
+		// Outsiders, and a document that is not there, get what a missing document gets.
+		const missing = await tie(s.holder, world.missing());
+		for (const outsider of [s.stranger, s.removed, await world.person()])
+			expect(await tie(outsider)).toEqual(missing);
+		expect((missing as { problem?: string }).problem).toBe(NOT_FOUND);
+		const last = await world.lastEventId();
+		expect(ok(await tie(s.owner))).toBe(true);
+		const written = await world.eventsAfter(last);
+		expect(written.length).toBeGreaterThan(0);
+		expect(written[0]!.actorLabel).toBe(await world.labelOf(s.owner));
+		for (const e of written) expect(e.at.getTime()).toBe(NOW.getTime());
+	});
+
 	it('outsiders find nothing of the document in any list', async () => {
 		for (const [permission, kind] of [
 			['doc:approve', 'asked'],
@@ -363,7 +500,11 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'editor/new-drafts': () => import('#lib/server/editor/new-drafts.ts'),
 		'editor/index': () => import('#lib/server/editor/index.ts'),
 		'documents/archive': () => import('#lib/server/documents/archive.ts'),
-		'documents/history': () => import('#lib/server/documents/history.ts')
+		'documents/history': () => import('#lib/server/documents/history.ts'),
+		'rounds/found': () => import('#lib/server/rounds/found.ts'),
+		'rounds/pass': () => import('#lib/server/rounds/pass.ts'),
+		'findings/suggestions': () => import('#lib/server/findings/suggestions.ts'),
+		'findings/shown': () => import('#lib/server/findings/shown.ts')
 	};
 
 	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
@@ -408,7 +549,15 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'editor/index.createDocument',
 		'editor/index.submitDraft',
 		'documents/archive.archiveDocument',
-		'documents/archive.restoreDocument'
+		'documents/archive.restoreDocument',
+		'rounds/found.keepFound',
+		'rounds/found.acceptFound',
+		'rounds/found.proposeFound',
+		'rounds/found.notAClash',
+		'rounds/found.breakFoundTie',
+		'rounds/found.askForCombined',
+		'findings/suggestions.takeSuggestion',
+		'findings/suggestions.ignoreSuggestion'
 	]);
 
 	/** Changes nothing: reads, checks and builders. A test below holds each to that. */
@@ -463,7 +612,16 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'documents/history.listed',
 		'documents/history.stepsInWords',
 		'documents/history.olderFrom',
-		'documents/history.documentHistory'
+		'documents/history.documentHistory',
+		'team/key.teamKeyFor',
+		'rounds/settling.writtenWith',
+		'rounds/conflicts.foundClashesShown',
+		'rounds/found.seenFor',
+		'rounds/found.foundViews',
+		'rounds/found.offeredCombine',
+		'rounds/found.standingOfFound',
+		'findings/suggestions.fittedWords',
+		'findings/shown.checksShown'
 	]);
 
 	/** Writes, but the record is not meant to hold it. The reason names the decision. */
@@ -493,7 +651,17 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'accounts/index.signOut': 'a session ends, ADR-0003',
 		'accounts/index.recoverWithCode':
 			'a recovery code is used up and a session starts, ADR-0003 and ADR-0021 rule 1',
-		'accounts/index.changePassword': 'a password change is kept out of the record, ADR-0021 rule 1'
+		'accounts/index.changePassword': 'a password change is kept out of the record, ADR-0021 rule 1',
+		'rounds/index.offerPass':
+			'queues a wording pass in the checker’s waiting line (check_entry), inside the record() of the answer that ended the round, ADR-0010 and ADR-0032',
+		'rounds/pass.offerPass':
+			'queues a wording pass in the checker’s waiting line (check_entry), inside the record() of the answer that ended the round, ADR-0010 and ADR-0032',
+		'rounds/pass.enqueueDirectCheck':
+			'queues the check of a change that is official at once, inside the record() that made it official, ADR-0010 and ADR-0032 rule 1',
+		'rounds/settling.takeStepOut':
+			'takes a step out of a waiting change inside the record() of the answer that settles it, which writes its clash.dropped entry, and queues its check again, ADR-0020 and ADR-0032',
+		'findings/suggestions.editSuggestion':
+			'opens a suggestion as the actor’s own draft, which writes no entry like every draft, ADR-0017 and ADR-0018'
 	};
 
 	it('puts each export in exactly one list, and every listed name still exists', async () => {
@@ -567,7 +735,15 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			"the project board (board.db) the dashboard writes, not Kairan's record; dev only",
 		'jobs/run': 'one row for each time a job ran (job_run), ADR-0010',
 		'rounds/merge': 'a hash is updated, no row',
-		'session-cookie': 'a cookie is deleted, no row'
+		'session-cookie': 'a cookie is deleted, no row',
+		'checks/kick':
+			'only starts the worker; the one delete is of a kick that has answered, from a set in memory, no row, ADR-0010',
+		'checks/line':
+			'the clash checker’s waiting line (check_entry): queue bookkeeping, written inside the record() of the change it checks, ADR-0010',
+		'checks/worker':
+			'the checker’s worker: takes and finishes entries of its waiting line, and writes what it found through checks/write; no person calls it, ADR-0010 and ADR-0032',
+		'checks/write':
+			'the worker’s one record() of a check, under the checker’s label, and its lease bookkeeping; no person calls it, ADR-0032'
 	};
 
 	it('finds every module that writes, so a new one cannot slip past the lists', () => {

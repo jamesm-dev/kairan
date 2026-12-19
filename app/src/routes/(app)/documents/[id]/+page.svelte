@@ -87,6 +87,9 @@
 			draft={drafts && data.page.hasDraft ? ownDraft : undefined}
 		/>
 	</div>
+	{#if data.Unresolved}
+		<data.Unresolved pending={data.pending} documentId={doc.id} />
+	{/if}
 	{#if data.lineId && data.line && data.LineRecord}
 		{#key data.lineId}
 			<data.LineRecord record={data.line} lineId={data.lineId} documentId={doc.id} />
@@ -97,6 +100,8 @@
 <Activity
 	history={data.history}
 	pending={data.pending}
+	checks={data.checks}
+	parts={data.parts}
 	saved={data.activity}
 	documentId={doc.id}
 	editing={data.editor !== null}

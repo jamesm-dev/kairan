@@ -7,8 +7,10 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Diff from '#lib/ui/Diff.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
-	import { problemBox, savedBox, softSm, solidSm } from '#lib/ui/styles.ts';
+	import { badge, ghostSm, label, problemBox, softInput, softSm, solidSm } from '#lib/ui/styles.ts';
 	import Combine from './Combine.svelte';
+	import type { Parts } from './parts.ts';
+	import Saved from './Saved.svelte';
 	import { actionOn, oneAtATime, type FormAnswer } from './forms.svelte.ts';
 
 	/**
@@ -16,7 +18,7 @@
 	 * with who wants it and why. Their authors answer here: they keep theirs, accept another, or write one
 	 * that combines them; the team owner can settle it. Everyone else only reads.
 	 */
-	let { pending, pad }: { pending: DocumentPending; pad: string } = $props();
+	let { pending, pad, parts }: { pending: DocumentPending; pad: string; parts: Parts } = $props();
 
 	const form = $derived(page.form as FormAnswer);
 	const gone = $derived(
@@ -43,7 +45,7 @@
 		{#if form.problem}
 			<p role="alert" class={problemBox}>{form.problem}</p>
 		{:else if form.saved}
-			<p role="status" class={savedBox}>{gone ? 'Settled.' : 'Saved.'}</p>
+			<Saved {form} {gone} />
 		{/if}
 	{/if}
 {/snippet}
@@ -57,13 +59,23 @@
 	<div class="{pad} pb-5">{@render note(form.where)}</div>
 {/if}
 
-{#if pending.clashes.length === 0}
-	<p class="{pad} text-sm leading-relaxed text-mute">No clashes.</p>
-{:else}
-	<ul role="list" aria-label="Clashes" class="space-y-9 {pad}">
-		{#each pending.clashes as clash (clash.id)}
-			{@const owner = pending.manages}
-			<li class="space-y-5">
+<ul role="list" aria-label="Clashes" class="space-y-9 {pad}">
+	{#each pending.clashes as clash (clash.id)}
+		{@const owner = pending.manages}
+		{@const settler = pending.tieBreaker !== null}
+		<li class="space-y-5">
+			{#if clash.found}
+				{#if parts.FoundClash}
+					<parts.FoundClash
+						{clash}
+						found={clash.found}
+						{pending}
+						action={to}
+						submit={forms.submit}
+						busy={forms.busy}
+					/>
+				{/if}
+			{:else}
 				<div class="space-y-1">
 					<p class="text-sm leading-snug break-words">
 						<span class="font-medium">{people(clash)}</span> want different things for the same step
@@ -71,7 +83,11 @@
 					<p class="text-sm leading-relaxed text-mute">
 						{#if clash.stuck}
 							{both(clash)} keep their own, so
-							{owner ? 'it is up to you' : 'the team owner settles it'}.
+							{settler
+								? 'it is up to you'
+								: pending.settledBy === 'creator'
+									? "the document's creator settles it"
+									: 'the team owner settles it'}.
 						{:else if clash.held}
 							Their time to answer is up, but {none(clash).toLowerCase()} counts until this is settled.
 						{:else}
@@ -92,7 +108,7 @@
 										{version.removes ? 'taken out' : 'to say'}
 									</p>
 									<p class="mt-0.5 text-xs text-mute">
-										<Moment at={version.at} />
+										{#if version.at}<Moment at={version.at} />{/if}
 										{#if version.kept}
 											· {version.you ? 'you keep yours' : 'keeps this version'}
 										{:else if !version.you}
@@ -111,12 +127,23 @@
 								</p>
 							{/if}
 							<p class="text-sm leading-relaxed break-words text-mute">{version.reason}</p>
-							{#if owner || (clash.yours && !version.you)}
+							{#if settler || (clash.yours && !version.you)}
 								<form method="POST" action={to('take')} use:enhance={forms.submit}>
 									{@render about(clash)}
 									<input type="hidden" name="take" value={version.change} />
+									{#if settler && pending.reasonRequired}
+										<label class={label} for="settle-{clash.id}-{version.change}">
+											Why do you settle it this way? Everyone sees it.
+										</label>
+										<textarea
+											id="settle-{clash.id}-{version.change}"
+											name="reason"
+											required
+											rows="2"
+											class="{softInput} mb-2 py-2.5"></textarea>
+									{/if}
 									<button type="submit" disabled={forms.busy} class={softSm}>
-										{owner ? 'Use this version' : 'Accept this version'}
+										{settler ? 'Use this version' : 'Accept this version'}
 									</button>
 								</form>
 							{/if}
@@ -127,6 +154,37 @@
 					<p class="text-xs text-mute">
 						and {clash.more} more {clash.more === 1 ? 'version' : 'versions'}
 					</p>
+				{/if}
+
+				{#if clash.proposal}
+					<div class="space-y-2.5">
+						<p class="flex flex-wrap items-center gap-2 text-xs font-medium text-mute">
+							A combined version the checker suggests
+							{#if clash.proposal.practice}<span class={badge}>practice</span>{/if}
+						</p>
+						<blockquote
+							class="border-l-2 border-line pl-3 text-sm leading-relaxed break-words whitespace-pre-line"
+						>
+							{clash.proposal.text}
+						</blockquote>
+						{#if clash.yours && pending.writes}
+							<form method="POST" action={to('combine')} use:enhance={forms.submit}>
+								{@render about(clash)}
+								<input type="hidden" name="change" value={clash.yours.change} />
+								<input type="hidden" name="words" value={clash.proposal.text} />
+								<button type="submit" disabled={forms.busy} class={solidSm}>
+									Use this combined version
+								</button>
+							</form>
+						{/if}
+					</div>
+				{:else if clash.yours || settler}
+					<form method="POST" action={to('askCombined')} use:enhance={forms.submit}>
+						<input type="hidden" name="clash" value={clash.id} />
+						<button type="submit" disabled={forms.busy} class={ghostSm}>
+							Ask for a combined version
+						</button>
+					</form>
 				{/if}
 
 				{#if clash.yours && (pending.writes || !owner)}
@@ -158,12 +216,12 @@
 					</div>
 				{/if}
 				{@render note(`clash:${clash.id}`)}
-			</li>
-		{/each}
-	</ul>
-	{#if pending.clashCount > pending.clashes.length}
-		<p class="{pad} pt-5 text-sm text-mute">
-			and {pending.clashCount - pending.clashes.length} more, shown as these are settled
-		</p>
-	{/if}
+			{/if}
+		</li>
+	{/each}
+</ul>
+{#if pending.clashCount > pending.clashes.length}
+	<p class="{pad} pt-5 text-sm text-mute">
+		and {pending.clashCount - pending.clashes.length} more, shown as these are settled
+	</p>
 {/if}
