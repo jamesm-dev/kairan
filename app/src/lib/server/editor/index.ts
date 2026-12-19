@@ -52,6 +52,7 @@ import {
 	section
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { ownerWait } from '#lib/server/documents/owner.ts';
 import {
 	advanceDocument,
 	draftRevises,
@@ -819,7 +820,12 @@ export async function submitText(
 	});
 	if (!change) return problem(NO_CHANGE);
 
-	const waits = await needsAgreement(db, actorId, doc.id);
+	// Asked for in a round, or revising a change that waits, or only the owner's sign-off asks for a wait.
+	const round = await needsRound(db, actorId, doc.id);
+	const owner = await ownerWait(db, doc.id, actorId);
+	// Only their own draft revises a change that waits: text given with a reopen never does (ADR-0038 rule 3).
+	const revises = input.fromDraft ? !!(await draftRevises(db, actorId, doc.id)) : false;
+	const waits = round || owner !== null || revises;
 	try {
 		if (waits) {
 			await submitForAgreement(
@@ -828,9 +834,11 @@ export async function submitText(
 					member,
 					accountId: actorId,
 					document: doc,
-					draft: { text, submissionId: input.draftSubmissionId ?? null },
+					draft: { text, submissionId: input.fromDraft ? (input.draftSubmissionId ?? null) : null },
 					reason,
-					fromDraft: input.fromDraft
+					fromDraft: input.fromDraft,
+					// No round to wait for, so the owner is the only one: the change waits for them at once.
+					signOffNow: !round && owner !== null
 				},
 				unmoved,
 				now,
@@ -840,6 +848,8 @@ export async function submitText(
 		}
 		await record(db, [...change.events, ...also], async (tx) => {
 			await unmoved(tx);
+			// Signed off since it was looked at: nothing reaches the sections without the owner's yes (ADR-0037).
+			if (await ownerWait(tx, doc.id, actorId)) throw new Stop(problem('Try again.'));
 			await change.write(tx);
 			if (input.fromDraft)
 				await tx
@@ -868,9 +878,9 @@ export async function submitText(
 }
 
 /**
- * Whether submitting the actor's draft asks others first. It does when it revises a change that waits,
- * even after the gate was switched off (ADR-0018 rule 10), and when the gate is on and anyone but the
- * author may approve here (ADR-0006 rule 3).
+ * Whether submitting the actor's draft waits for anyone before it is official: it does when it revises a change
+ * that waits, even after the gate was switched off (ADR-0018 rule 10), when a round asks (see `needsRound`), and
+ * when the document's owner has to sign it off (ADR-0037 rule 3).
  */
 export async function needsAgreement(
 	db: Db,
@@ -878,6 +888,12 @@ export async function needsAgreement(
 	documentId: string
 ): Promise<boolean> {
 	if (await draftRevises(db, actorId, documentId)) return true;
+	if (await needsRound(db, actorId, documentId)) return true;
+	return (await ownerWait(db, documentId, actorId)) !== null;
+}
+
+/** Whether the gate is on and anyone but the author may approve here: a round asks them first (ADR-0006 rule 3). */
+async function needsRound(db: Db, actorId: string, documentId: string): Promise<boolean> {
 	if (!(await gateOf(db, documentId)).gated) return false;
 	const approvers = await holdersOf(db, documentId, 'doc:approve');
 	approvers.delete(actorId);

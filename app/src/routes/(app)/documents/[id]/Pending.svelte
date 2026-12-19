@@ -64,7 +64,8 @@
 		taken: 'You took it back.',
 		long: 'With the other changes, it would have made the document too long.',
 		settled: 'The team owner settled a clash with another version of the step it changes.',
-		left: 'You left the team while it waited, so it was not used.'
+		left: 'You left the team while it waited, so it was not used.',
+		rejected: 'The document’s owner turned it down.'
 	};
 	/** How many objections there are, and how many it takes. */
 	function tally({ standing, answers }: PendingChange): string {

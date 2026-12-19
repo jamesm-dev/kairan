@@ -47,9 +47,9 @@ import {
 	suggestion
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { ownerWait } from '#lib/server/documents/owner.ts';
 import { loggable } from '#lib/server/errors.ts';
-import { arrange, lockDocument, rewrite, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
-import { checkText } from '#lib/server/editor/text.ts';
+import { arrange, lockDocument, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
 import {
 	isId,
 	memberOf,
@@ -61,19 +61,20 @@ import {
 	type Member
 } from '#lib/server/team/index.ts';
 import { clashesOn } from './clash.ts';
-import { CHANGE_AGREED, CHANGE_BACK } from './events.ts';
 import { heldByFound } from './held.ts';
 import { LEFT, letGoOfAll } from './leaving.ts';
 import { mergeSteps, stepsOf, type Step } from './merge.ts';
+import { holdForOwner, makeOfficial, sendBack } from './owner.ts';
 import { offerPass } from './pass.ts';
 
 export { offerPass };
 
 /** Who the record names for what happens by itself: a round going out. */
-const KAIRAN = 'Kairan';
-const MAX_REASON = 500;
+export const KAIRAN = 'Kairan';
+export const MAX_REASON = 500;
 export const NO_LONGER_WAITING = 'This change is not waiting any more. Look at what became of it.';
-const REVISED = 'This change was revised since you looked at it. Read it again, then answer.';
+export const REVISED =
+	'This change was revised since you looked at it. Read it again, then answer.';
 const HAS_DRAFT =
 	'You have a draft of this document already. Submit it or discard it first, then come back to this change.';
 /** How many changes of one person a document holds: waiting, or back with them and not picked up yet. */
@@ -227,7 +228,8 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 	const waiting = await waitingOn(db, documentId);
 	if (waiting.length === 0) return null;
 	const approvers = await holdersOf(db, documentId, 'doc:approve');
-	const out = waiting.filter((w) => w.deadline !== null);
+	// One that waits for the owner is agreed already: its round is over, and the owner answers it.
+	const out = waiting.filter((w) => w.deadline !== null && w.ownerDueAt === null);
 	const answers = await answersOf(
 		db,
 		out.map((w) => w.id)
@@ -266,7 +268,7 @@ async function nextDue(db: Db, documentId: string, now: Date): Promise<Due | nul
 		}
 		if (result !== 'open') return { what: 'settle', change, result, approvers };
 	}
-	const held = waiting.filter((w) => w.deadline === null);
+	const held = waiting.filter((w) => w.deadline === null && w.ownerDueAt === null);
 	if (held.length === 0) return null;
 	const gate = await gateOf(db, documentId);
 	const last = await lastRoundOf(db, documentId);
@@ -371,7 +373,8 @@ export async function advanceAll(db: Db, now: Date): Promise<number> {
 	const documents = await db
 		.select({ id: submission.documentId })
 		.from(submission)
-		.where(eq(submission.status, 'waiting'))
+		// One that waits for the owner keeps its old deadline and needs no round: it must not crowd out the rest.
+		.where(and(eq(submission.status, 'waiting'), isNull(submission.ownerDueAt)))
 		.groupBy(submission.documentId)
 		.orderBy(sql`min(${submission.deadline}) asc nulls last`)
 		.limit(MOST_DOCUMENTS);
@@ -493,14 +496,8 @@ async function settle(
 	}
 
 	const author = label(change.accountId);
-	const about = { reason: change.reason, before: now.toISOString() };
-	const back = async (why: NonNullable<Waiting['backWhy']>) => {
-		await tx
-			.update(submission)
-			.set({ status: 'back', backWhy: why, settledAt: now })
-			.where(eq(submission.id, change.id));
-		events.push(entry(change, CHANGE_BACK, author, at, { ...about, after: why }));
-	};
+	const back = (why: NonNullable<Waiting['backWhy']>) =>
+		sendBack(tx, change, why, author, at, now, events);
 	// Its author left the team as it was submitted: leaving sends a change back at once, and this one too
 	// goes back rather than become official without them (ADR-0026 rule 5).
 	const departed = await authorGone(tx, change);
@@ -511,41 +508,13 @@ async function settle(
 	}
 	if (result === 'back') return back('objected');
 
-	const sections = await sectionsOf(tx, doc.id);
-	const [written] = await tx
-		.select({ text: submission.text })
-		.from(submission)
-		.where(eq(submission.id, change.id));
-	// On the version it was written on it is the very text its author submitted; else its steps are made
-	// on the text there is now, or it goes back when they no longer fit it.
-	const text =
-		change.baseVersion === doc.version
-			? (written?.text ?? null)
-			: putTogether(sections, await stepsKept(tx, change.id));
-	if (text === null) return back('changed');
-	const checked = checkText(text);
-	if ('problem' in checked) return back('long');
+	// With owner sign-off on, an agreed change is not official until the owner says yes (ADR-0037 rule 3):
+	// it stays waiting, since `at`. Asked here, under the lock, so nothing slips past a switch made meanwhile.
+	const owner = await ownerWait(tx, doc.id, change.accountId);
+	if (owner) return holdForOwner(tx, change, owner, at, events);
 
-	const made = orNull(() => ({
-		edit: rewrite(doc, sections, checked.text, {
-			organizationId: change.organizationId,
-			actorLabel: author,
-			reason: change.reason,
-			at
-		})
-	}));
-	if (!made) return back('changed');
-	events.push(entry(change, CHANGE_AGREED, author, at, about));
-	if (made.edit) {
-		events.push(...made.edit.events.map((e) => ({ ...e, submissionId: change.id })));
-		await made.edit.write(tx);
-		await nameAddedSteps(tx, change.id, made.edit.events);
-	}
-	await tx
-		.update(submission)
-		.set({ status: 'agreed', settledAt: now })
-		.where(eq(submission.id, change.id));
-	await forget(tx, change.id);
+	const why = await makeOfficial(tx, doc, change, author, at, now, events);
+	if (why) return back(why);
 }
 
 /**
@@ -554,7 +523,11 @@ async function settle(
  * added steps with the 'section.added' entries as the checker's input does (`pairAdded`: same words first,
  * order to break ties). Call it before the change's steps are forgotten.
  */
-async function nameAddedSteps(tx: Db, submissionId: string, made: NewEvent[]): Promise<void> {
+export async function nameAddedSteps(
+	tx: Db,
+	submissionId: string,
+	made: NewEvent[]
+): Promise<void> {
 	const steps = (await stepsKept(tx, submissionId)).filter((s) => s.kind === 'added');
 	const real = pairAdded(
 		steps.map((s) => ({ after: s.after })),
@@ -621,7 +594,7 @@ export async function forget(tx: Db, submissionId: string): Promise<void> {
  * Work on texts alone, no database, or null when it fails. A change that cannot be put together then goes
  * back to its author, instead of keeping its document from moving on for everyone.
  */
-function orNull<T>(work: () => T): T | null {
+export function orNull<T>(work: () => T): T | null {
 	try {
 		return work();
 	} catch (error) {
@@ -682,6 +655,8 @@ export async function revise(
 			...written,
 			...asked,
 			heldAt: null,
+			// A change revised while it waits for the owner goes back through the document's rules (ADR-0037).
+			ownerDueAt: null,
 			revision: change.revision + 1,
 			revisedAt: now,
 			revisionReason: by.reason
@@ -689,6 +664,16 @@ export async function revise(
 		.where(eq(submission.id, change.id));
 	await keepSteps(tx, change.id, steps);
 	events.push(entry(change, 'change.revised', by.label, now, { reason: by.reason }));
+	// One that never went out, and needs no round, waits for the owner afresh: every way of revising it ends
+	// here, so none sends it into a round nobody asked for (ADR-0037 rule 3).
+	if (!change.outAt) {
+		const approvers = await holdersOf(tx, change.documentId, 'doc:approve');
+		const round =
+			(await gateOf(tx, change.documentId)).gated &&
+			[...approvers].some((id) => id !== change.accountId);
+		const owner = round ? null : await ownerWait(tx, change.documentId, change.accountId);
+		if (owner) await holdForOwner(tx, change, owner, now, events);
+	}
 	// The new version is checked afresh. Whoever called this calls `kick()` once it has committed.
 	await enqueueCheck(tx, {
 		documentId: change.documentId,
@@ -718,6 +703,11 @@ export async function submitForAgreement(
 		reason: string;
 		/** The text is the actor's own draft, which goes with the submission. False (the default): their draft stays. */
 		fromDraft?: boolean;
+		/**
+		 * No round is needed, but the owner's sign-off is (ADR-0037 rule 3): the change waits for the owner at once.
+		 * Asked again under the document's lock: a document that no longer asks for it stops the call with 'Try again.'
+		 */
+		signOffNow?: boolean;
 	},
 	check: (tx: Db) => Promise<void>,
 	now: Date,
@@ -746,6 +736,8 @@ export async function submitForAgreement(
 			};
 			// The change the entries of `also` name when they leave it out: the one revised, else the one made.
 			let ofThis: string | undefined = revised?.id;
+			const owner = input.signOffNow ? await ownerWait(tx, doc.id, accountId) : null;
+			if (input.signOffNow && !owner) throw new Stop(problem('Try again.'));
 			if (revised)
 				await revise(
 					tx,
@@ -755,7 +747,7 @@ export async function submitForAgreement(
 					now,
 					events
 				);
-			else {
+			if (!revised) {
 				if ((await openOf(tx, doc.id, accountId)) >= MAX_OPEN_CHANGES)
 					throw new Stop(problem(TOO_MANY_OPEN));
 				const [made] = await tx
@@ -777,6 +769,7 @@ export async function submitForAgreement(
 				ofThis = made!.id;
 				await keepSteps(tx, made!.id, steps);
 				events.push(entry(made!, 'change.submitted', member.label, now, { reason }));
+				if (owner) await holdForOwner(tx, made!, owner, now, events);
 				await enqueueCheck(tx, {
 					documentId: made!.documentId,
 					organizationId: made!.organizationId,
@@ -809,7 +802,7 @@ export async function reader(db: Db, actorId: string, documentId: unknown) {
 	return permissions.has('doc:read') ? { member, permissions } : null;
 }
 
-async function changeOn(db: Db, documentId: string, submissionId: unknown) {
+export async function changeOn(db: Db, documentId: string, submissionId: unknown) {
 	if (!isId(submissionId)) return null;
 	const [found] = await db
 		.select()
@@ -861,7 +854,14 @@ export async function answerChange(
 			async (tx) => {
 				await lockDocument(tx, documentId);
 				const held = await changeOn(tx, documentId, change.id);
-				if (!held || held.status !== 'waiting' || !held.deadline || held.deadline <= now)
+				// One that waits for the owner is agreed already: its round is over, whatever its deadline says.
+				if (
+					!held ||
+					held.status !== 'waiting' ||
+					!held.deadline ||
+					held.deadline <= now ||
+					held.ownerDueAt !== null
+				)
 					throw new Stop(problem(NO_LONGER_WAITING));
 				if (held.revision !== input.revision) throw new Stop(problem(REVISED));
 				const mine = (await answersOf(tx, [held.id])).find((a) => a.accountId === actorId);

@@ -13,6 +13,7 @@
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { mayDecideForOwner } from '#lib/owners.ts';
 import type { Permission } from '#lib/permissions.ts';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
 import { compareText, diffBudget, type DiffBudget } from '#lib/documents/diff.ts';
@@ -39,6 +40,7 @@ import {
 	words,
 	type HistoryStep
 } from '#lib/server/documents/history.ts';
+import { ownerStanding } from '#lib/server/documents/owner.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { isId, memberOf } from '#lib/server/team/index.ts';
@@ -52,6 +54,18 @@ import { fingerprints, stillFits } from './merge.ts';
 /** Who changed a step after this change to it was written: it will go back when its round closes. */
 type Since = 'owner' | 'other';
 export type PendingStep = HistoryStep & { since?: Since };
+
+/** Who a change waits for after it was agreed, and since when: shown to every reader (ADR-0037 rule 3). */
+export type OwnerWait = {
+	who: string;
+	/** The reader is the one it waits for. */
+	you: boolean;
+	since: Date;
+	/** The document's owner is gone, so the team owner decides (ADR-0037 rule 6). */
+	standingIn: boolean;
+	/** The reader may approve or reject it: only the one it waits for. */
+	mayDecide: boolean;
+};
 
 export type PendingChange = {
 	id: string;
@@ -74,6 +88,8 @@ export type PendingChange = {
 	since: Since | null;
 	/** Another waiting change says something else about a step of it: neither counts until that is settled. */
 	clashes: boolean;
+	/** Agreed to (or needing no round) and waiting for the owner's yes. Null when it waits for nobody. */
+	ownerWait: OwnerWait | null;
 	/** Agreed to already, and only its clash keeps it from being official. `late`: its time to answer is up. */
 	held: 'answered' | 'late' | null;
 	/** When it goes out, while it waits for its round; then until when people answer. One of the two. */
@@ -90,7 +106,7 @@ export type PendingChange = {
 export type BackChange = {
 	id: string;
 	at: Date;
-	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled' | 'left';
+	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled' | 'left' | 'rejected';
 	wants: string;
 	reason: string;
 	steps: PendingStep[];
@@ -103,6 +119,8 @@ export type DocumentPending = {
 	/** The document's. */
 	title: string;
 	gate: Gate;
+	/** Its owner, or the team owner standing in for one who is gone, and whether sign-off is on. Null: no owner is named. */
+	owner: { who: string; you: boolean; signOff: boolean; standingIn: boolean } | null;
 	/** Whether anyone may approve here at all: without one, the gate asks nobody. */
 	approvers: number;
 	/** The team owner, who sets how rounds run. */
@@ -342,6 +360,8 @@ export async function documentPending(
 		return {
 			title: doc.title,
 			gate,
+			// Nothing waits, so nothing to say about who decides: the owner's own page loads its own data.
+			owner: null,
 			approvers: approvers.size,
 			manages,
 			waiting: [],
@@ -358,6 +378,8 @@ export async function documentPending(
 			archived: doc.archivedAt !== null
 		};
 
+	// Worked out only now: a document with nothing pending pays nothing for it.
+	const stand = await ownerStanding(db, documentId);
 	const answers = await answersOf(
 		db,
 		waiting.map((w) => w.id)
@@ -370,7 +392,9 @@ export async function documentPending(
 	// One that a clash holds past its time takes no answers any more.
 	const late = (w: { heldAt: Date | null; deadline: Date | null }) =>
 		w.heldAt !== null && w.deadline !== null && w.deadline <= now;
-	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !late(w);
+	// One that waits for the owner is agreed already: it takes no answers either.
+	const closed = (w: (typeof waiting)[number]) => w.ownerDueAt !== null || late(w);
+	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !closed(w);
 	const shown = waiting
 		.filter((w) => only === undefined || w.id === only)
 		.sort((a, b) => Number(unanswered(b)) - Number(unanswered(a)))
@@ -401,6 +425,7 @@ export async function documentPending(
 	const labels = await labelsOf(db, doc.organizationId, [
 		viewerId,
 		...shown.map((s) => s.accountId),
+		...(stand?.effective ? [stand.effective.accountId] : []),
 		...clashes.flatMap((c) => c.sides.map((s) => s.change.accountId)),
 		...found.flatMap((v) => v.sides.flatMap((s) => (s.accountId ? [s.accountId] : [])))
 	]);
@@ -466,9 +491,21 @@ export async function documentPending(
 					.slice(0, CLASHES_SHOWN)
 			: [];
 
+	const ownerOf = stand?.effective ? nameOf(stand.effective.accountId) : null;
+	const mayDecide = mayDecideForOwner(stand?.effective ?? null, viewerId);
+
 	return {
 		title: doc.title,
 		gate,
+		owner:
+			stand?.effective && ownerOf
+				? {
+						who: ownerOf.who,
+						you: ownerOf.you,
+						signOff: stand.signOff,
+						standingIn: stand.effective.standingIn
+					}
+				: null,
 		approvers: approvers.size,
 		manages,
 		count: waiting.length,
@@ -499,8 +536,18 @@ export async function documentPending(
 				renumbered: s.renumbered,
 				since: read.since,
 				clashes: clashing.has(s.id),
+				ownerWait:
+					s.ownerDueAt !== null && stand?.effective && ownerOf
+						? {
+								who: ownerOf.who,
+								you: ownerOf.you,
+								since: s.ownerDueAt,
+								standingIn: stand.effective.standingIn,
+								mayDecide
+							}
+						: null,
 				held: late(s) ? 'late' : s.heldAt ? 'answered' : null,
-				goesOut: s.outAt ? null : goesOutAt(last, gate.everyHours, s.submittedAt),
+				goesOut: s.outAt || s.ownerDueAt ? null : goesOutAt(last, gate.everyHours, s.submittedAt),
 				deadline: s.deadline,
 				answers: given.get(s.id) ?? [],
 				standing: standing(
@@ -509,7 +556,7 @@ export async function documentPending(
 						.map((a) => a.answer),
 					approvers.has(s.accountId)
 				),
-				yours: late(s) ? undefined : yours && { answer: yours.answer, reason: yours.reason }
+				yours: closed(s) ? undefined : yours && { answer: yours.answer, reason: yours.reason }
 			};
 		}),
 		back: back.map((b): BackChange => {
