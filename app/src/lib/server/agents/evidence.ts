@@ -17,6 +17,7 @@ import type { Db } from '#lib/server/db/types.ts';
 import { LINE_TYPES } from '#lib/server/documents/line.ts';
 import { noticesFor } from '#lib/server/notices/read.ts';
 import { CHANGE_AGREED, CHANGE_BACK, QUIET_EVENTS } from '#lib/server/rounds/events.ts';
+import { ownerDecisions } from '#lib/server/rounds/owner-decisions.ts';
 import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
 import { NOT_FOUND } from '#lib/server/team/index.ts';
@@ -93,6 +94,8 @@ export async function wordsShownTo(
 		if (open.size > MOST_WAITING) break;
 		open.add(d.id);
 	}
+	// Changes that wait for this person as the owner: get_pending shows them, so they are compared too.
+	for (const d of await ownerDecisions(db, accountId)) open.add(d.id);
 	for (const id of [...open].sort()) {
 		const pending = await documentPending(db, accountId, id, { now });
 		wordsIn(pending, into);

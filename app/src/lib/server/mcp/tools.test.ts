@@ -5,16 +5,18 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
-import { document, event, section } from '#lib/server/db/schema.ts';
+import { document, event, notice, section } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { discardIfUnchanged } from '#lib/server/agents/drafts.ts';
 import { documentHistory } from '#lib/server/documents/history.ts';
 import { lineRecord } from '#lib/server/documents/line.ts';
+import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
 import { openEditor, saveDraft } from '#lib/server/editor/index.ts';
+import { askDue } from '#lib/server/freshness/index.ts';
 import { answerChange } from '#lib/server/rounds/index.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
-import { at, shops } from '#lib/server/rounds/shop.fixture.ts';
-import { NOT_FOUND } from '#lib/server/team/index.ts';
+import { at, shops, T0 } from '#lib/server/rounds/shop.fixture.ts';
+import { NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
 import { call, keyFor } from './call.fixture.ts';
 
 const CHANGED = '1. Open the shop\n2. Count the till twice\n3. Lock the door\n';
@@ -620,5 +622,389 @@ describe('the tools an assistant has', () => {
 		expect(read.hasDraft).toBe(true);
 		const [doc] = await db().select().from(document).where(eq(document.id, s.id));
 		expect(doc!.version).toBe(1);
+	});
+});
+
+describe('TSK-EA9E44 TSK-B935CD TSK-828FA5 reopening, confirming and the owner’s answer, through the tools', () => {
+	let opened: Opened;
+	const db = (): Db => opened.db;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+	});
+	afterAll(() => opened.close());
+	const world = shops(db);
+	const SAID = 'Yes, please do exactly that for me now.';
+
+	/** An open team: Ben edits, Vic only reads, and a stranger is in another team. Sign-off on, the owner the team owner. */
+	async function signed() {
+		const s = await world.shop(['Editor', 'Viewer'], { gated: false });
+		const [ben, vic] = s.people as [string, string];
+		const stranger = (await world.shop([], { gated: false })).owner;
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: s.owner }, T0)).toEqual({ ok: true });
+		expect(await setSignOff(db(), s.owner, s.id, { on: true }, T0)).toEqual({ ok: true });
+		const keys = {
+			ben: (await keyFor(db(), ben, 'Ben’s helper')).token,
+			vic: (await keyFor(db(), vic, 'Vic’s helper')).token,
+			owner: (await keyFor(db(), s.owner, 'Owner’s helper')).token,
+			stranger: (await keyFor(db(), stranger, 'Stranger’s helper')).token
+		};
+		return { s, ben, vic, stranger, keys };
+	}
+	const lines = (id: string) =>
+		db().select().from(section).where(eq(section.documentId, id)).orderBy(asc(section.position));
+	const types = async (id: string) =>
+		(await db().select().from(event).where(eq(event.documentId, id)).orderBy(asc(event.id))).map(
+			(e) => e.type
+		);
+	const TWICE = '1. Open the shop\n2. Count the till twice\n3. Lock the door\n';
+
+	it('request_reopen: read first, then ask with the same entries as the page, marked as an assistant’s', async () => {
+		const { s, keys } = await signed();
+		const line = (await lines(s.id))[1]!.id;
+		const read = await call(db(), keys.ben, 'request_reopen', { documentId: s.id, line }, at(1));
+		expect(read).toMatchObject({
+			ok: true,
+			currentWords: '2. Count the till',
+			timesReopened: 0,
+			seen: expect.stringMatching(/^[1-9]\d*$/) as unknown
+		});
+		expect(read.record).toMatchObject({
+			pageSize: 20,
+			entriesInAll: expect.any(Number) as unknown
+		});
+		const words = '2. Count the till twice';
+		const reason = 'The till was miscounted again on Sunday.';
+		const evidence = 'Yes, please ask for that line to be looked at again.';
+		const ask = (args: Record<string, unknown>, when = at(2)) =>
+			call(db(), keys.ben, 'request_reopen', { documentId: s.id, line, ...args }, when);
+		// Without all four together it is refused, and nothing is written.
+		const before = (await types(s.id)).length;
+		for (const part of [
+			{ reason },
+			{ words, seen: read.seen },
+			{ reason, words, evidence },
+			{ reason, words, seen: read.seen }
+		])
+			expect((await ask(part)).ok).toBe(false);
+		// A seen that is not a plain number is refused by the schema.
+		for (const seen of ['0', '-1', '1e3', '12345678901234567', 'abc'])
+			expect((await ask({ reason, words, seen, evidence })).isError).toBe(true);
+		// The evidence is checked, the reason is not: a reason may repeat what is in the record.
+		const copied = await ask({ reason, words, seen: read.seen, evidence: 'Count the till' });
+		expect(copied.ok).toBe(false);
+		expect(copied.problem).toMatch(/not the person.s own words|Say what the person told you/);
+		expect((await types(s.id)).length).toBe(before);
+
+		const done = await ask({ reason, words, seen: read.seen, evidence });
+		expect(done, done.problem).toMatchObject({ ok: true, reopened: true });
+		const reopened = (
+			await db().select().from(event).where(eq(event.documentId, s.id)).orderBy(asc(event.id))
+		).find((e) => e.type === 'line.reopened')!;
+		expect(reopened).toMatchObject({
+			viaAgent: true,
+			agentName: 'Ben’s helper',
+			reason,
+			evidence
+		});
+		// The same reason sent again with the record it was shown is refused as moved, not as copied words.
+		const again = await ask(
+			{
+				reason,
+				words: '2. Count the till thrice',
+				seen: read.seen,
+				evidence: 'Go on, ask once more for me.'
+			},
+			at(3)
+		);
+		expect(again.ok).toBe(false);
+		expect(again.problem).toMatch(/changed while you were looking/);
+	});
+
+	it('request_reopen: a refused ask leaves the same reason usable once the line is read again', async () => {
+		const { s, keys } = await signed();
+		const line = (await lines(s.id))[1]!.id;
+		const read = await call(db(), keys.ben, 'request_reopen', { documentId: s.id, line }, at(1));
+		const reason = 'The till was miscounted again on Sunday.';
+		const args = {
+			documentId: s.id,
+			line,
+			reason,
+			words: '2. Count the till twice',
+			evidence: 'Yes, ask for that line to be looked at again.'
+		};
+		// Refused for a stale seen: the reason did not reach the record, so it may be sent again.
+		const stale = await call(db(), keys.ben, 'request_reopen', { ...args, seen: '1' }, at(2));
+		expect(stale.problem).toMatch(/changed while you were looking/);
+		const again = await call(db(), keys.ben, 'request_reopen', { ...args, seen: read.seen }, at(3));
+		expect(again, again.problem).toMatchObject({ ok: true, reopened: true });
+	});
+
+	it('request_reopen: the evidence must be the person’s own words, and who may reopen is who may edit', async () => {
+		const { s, keys } = await signed();
+		const line = (await lines(s.id))[1]!.id;
+		const read = await call(db(), keys.ben, 'request_reopen', { documentId: s.id, line }, at(1));
+		const ask = (token: string, evidence: string, id = s.id) =>
+			call(
+				db(),
+				token,
+				'request_reopen',
+				{
+					documentId: id,
+					line,
+					reason: 'The till was out on Sunday.',
+					words: '2. Count the till twice',
+					seen: read.seen,
+					evidence
+				},
+				at(2)
+			);
+		// Copied from the line's own words: not the person's.
+		expect((await ask(keys.ben, 'Count the till')).problem).toMatch(
+			/not the person.s own words|Say what the person told you/
+		);
+		const before = (await types(s.id)).length;
+		const said = 'Yes, ask for that line to be looked at again.';
+		// Only reading: the same answer as a missing line. A stranger: what a missing document gets.
+		const viewer = await call(db(), keys.vic, 'request_reopen', { documentId: s.id, line }, at(1));
+		expect(viewer).toMatchObject({ ok: false, problem: NOT_FOUND });
+		expect((await ask(keys.vic, said)).ok).toBe(false);
+		expect((await ask(keys.stranger, said)).problem).toBe(NOT_FOUND);
+		expect(
+			(await call(db(), keys.stranger, 'request_reopen', { documentId: s.id, line }, at(1))).problem
+		).toBe(NOT_FOUND);
+		expect((await types(s.id)).length).toBe(before);
+	});
+
+	it('confirm_section: lists what is asked, confirms with the person’s words, and has its own message for none', async () => {
+		const { s, ben, keys } = await signed();
+		expect(ben).toBeTruthy();
+		// Past the window of 90 days: the sections are asked about.
+		const later = at(24 * 100);
+		expect(await askDue(db(), later)).toBeGreaterThan(0);
+		const list = await call(db(), keys.owner, 'confirm_section', { documentId: s.id }, later);
+		const shown = list.sections as { section: string; words: string; youMayConfirm: boolean }[];
+		expect(shown.length).toBe(3);
+		expect(shown.every((x) => x.youMayConfirm)).toBe(true);
+		const ids = shown.slice(0, 2).map((x) => x.section);
+		const none = await call(
+			db(),
+			keys.owner,
+			'confirm_section',
+			{ documentId: s.id, sectionIds: [], evidence: SAID },
+			later
+		);
+		expect(none).toMatchObject({ ok: false });
+		expect(none.problem).toMatch(/Say which steps/);
+		expect(none.problem).not.toMatch(/Tick/);
+		// Words copied from the document are not the person's own; no words, no confirming.
+		const copied = await call(
+			db(),
+			keys.owner,
+			'confirm_section',
+			{ documentId: s.id, sectionIds: ids, evidence: 'Count the till' },
+			later
+		);
+		expect(copied.ok).toBe(false);
+		expect(
+			(
+				await call(
+					db(),
+					keys.owner,
+					'confirm_section',
+					{ documentId: s.id, sectionIds: ids },
+					later
+				)
+			).ok
+		).toBe(false);
+		const done = await call(
+			db(),
+			keys.owner,
+			'confirm_section',
+			{ documentId: s.id, sectionIds: ids, evidence: SAID, note: 'Checked on the shop floor.' },
+			later
+		);
+		expect(done, done.problem).toMatchObject({ ok: true, confirmed: 2 });
+		const confirmed = (await db().select().from(event).where(eq(event.documentId, s.id))).filter(
+			(e) => e.type === 'section.confirmed'
+		);
+		expect(confirmed).toHaveLength(2);
+		for (const e of confirmed)
+			expect(e).toMatchObject({
+				viaAgent: true,
+				evidence: SAID,
+				reason: 'Checked on the shop floor.',
+				at: later
+			});
+		// A reader who may neither edit nor was asked is refused; a stranger is told what a missing document is told.
+		const refused = await call(
+			db(),
+			keys.vic,
+			'confirm_section',
+			{ documentId: s.id, sectionIds: [shown[2]!.section], evidence: SAID },
+			later
+		);
+		expect(refused).toMatchObject({ ok: false, problem: NOT_FOUND });
+		expect(
+			(await call(db(), keys.stranger, 'confirm_section', { documentId: s.id }, later)).problem
+		).toBe(NOT_FOUND);
+		const after = await call(db(), keys.owner, 'confirm_section', { documentId: s.id }, later);
+		expect((after.sections as unknown[]).length).toBe(1);
+	});
+
+	it('respond: the owner approves or rejects what waits for them, with evidence; override is not offered', async () => {
+		const { s, ben, keys } = await signed();
+		expect((await world.submit(s, ben, TWICE, 'The till was out on Friday.', at(1))).ok).toBe(true);
+		const wait = async (token: string) => {
+			const out = await call(db(), token, 'get_pending', {}, at(2));
+			return (
+				out.documents as {
+					documentId: string;
+					owner: unknown;
+					waitingForTheOwner: {
+						change: string;
+						revision: number;
+						waitingForTheOwner: {
+							mayDecide: boolean;
+							you: boolean;
+							owner: string;
+							standingIn: boolean;
+						};
+					}[];
+				}[]
+			).find((d) => d.documentId === s.id);
+		};
+		const seen = await wait(keys.owner);
+		expect(seen!.owner).toMatchObject({ you: true, signOff: true, standingIn: false });
+		expect(seen!.waitingForTheOwner).toHaveLength(1);
+		const change = seen!.waitingForTheOwner[0]!;
+		expect(change.waitingForTheOwner).toMatchObject({
+			mayDecide: true,
+			you: true,
+			standingIn: false
+		});
+		const args = {
+			documentId: s.id,
+			change: change.change,
+			revision: change.revision,
+			evidence: SAID
+		};
+		// Not the owner: refused, nothing written. Overriding is refused by the schema, for anyone.
+		const before = (await types(s.id)).length;
+		const notOwner = await call(
+			db(),
+			keys.vic,
+			'respond',
+			{ ...args, action: 'owner_approve' },
+			at(3)
+		);
+		expect(notOwner.ok).toBe(false);
+		for (const token of [keys.owner, keys.ben]) {
+			const over = await call(
+				db(),
+				token,
+				'respond',
+				{ ...args, action: 'override', reason: 'It must go out today.' },
+				at(3)
+			);
+			expect(over.isError).toBe(true);
+		}
+		// The owner's own words are required, and a rejection needs its reason.
+		expect(
+			(
+				await call(
+					db(),
+					keys.owner,
+					'respond',
+					{ ...args, evidence: undefined, action: 'owner_approve' },
+					at(3)
+				)
+			).ok
+		).toBe(false);
+		const noReason = await call(
+			db(),
+			keys.owner,
+			'respond',
+			{ ...args, action: 'owner_reject' },
+			at(3)
+		);
+		expect(noReason.ok).toBe(false);
+		expect((await types(s.id)).length).toBe(before);
+		// The document is not changed until the owner answers.
+		expect((await lines(s.id))[1]!.text).toContain('Count the till\n');
+
+		const rejected = await call(
+			db(),
+			keys.owner,
+			'respond',
+			{ ...args, action: 'owner_reject', reason: 'Not before the audit.' },
+			at(3)
+		);
+		expect(rejected, rejected.problem).toMatchObject({ ok: true, answered: 'owner_reject' });
+		const e = (await db().select().from(event).where(eq(event.documentId, s.id))).find(
+			(x) => x.type === 'change.owner_rejected'
+		)!;
+		expect(e).toMatchObject({ viaAgent: true, reason: 'Not before the audit.', evidence: SAID });
+		// What was answered no longer waits.
+		expect((await wait(keys.owner))?.waitingForTheOwner ?? []).toEqual([]);
+
+		expect((await world.submit(s, ben, TWICE, 'The till was out again on Friday.', at(4))).ok).toBe(
+			true
+		);
+		const next = (await wait(keys.owner))!.waitingForTheOwner[0]!;
+		const approved = await call(
+			db(),
+			keys.owner,
+			'respond',
+			{
+				documentId: s.id,
+				action: 'owner_approve',
+				change: next.change,
+				revision: next.revision,
+				evidence: SAID
+			},
+			at(5)
+		);
+		expect(approved, approved.problem).toMatchObject({ ok: true, answered: 'owner_approve' });
+		expect((await lines(s.id))[1]!.text).toContain('twice');
+		expect(await types(s.id)).toContain('change.owner_approved');
+	});
+
+	it('get_pending shows the owner what waits for them, to a team owner standing in too, and not to a team owner while the owner is present', async () => {
+		const s = await world.shop(['Editor', 'Approver'], { gated: false });
+		const [ben, owner] = s.people as [string, string];
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: owner }, T0)).toEqual({ ok: true });
+		expect(await setSignOff(db(), s.owner, s.id, { on: true }, T0)).toEqual({ ok: true });
+		expect((await world.submit(s, ben, TWICE, 'The till was out on Friday.', at(1))).ok).toBe(true);
+		const ownersKey = (await keyFor(db(), owner, 'Owner’s helper')).token;
+		const teamKey = (await keyFor(db(), s.owner, 'Team owner’s helper')).token;
+		type Docs = { documentId: string; waitingForTheOwner: { waitingForTheOwner: unknown }[] }[];
+		const docs = async (token: string) =>
+			((await call(db(), token, 'get_pending', {}, at(2))).documents as Docs).filter(
+				(d) => d.documentId === s.id
+			);
+		// More than a hundred newer notices of the owner hide nothing: the lookup does not read notices.
+		const [first] = await db().select({ id: event.id }).from(event).limit(1);
+		await db()
+			.insert(notice)
+			.values(
+				Array.from({ length: 120 }, (_, i) => ({
+					accountId: owner,
+					documentId: s.id,
+					organizationId: s.orgId,
+					eventId: first!.id,
+					kind: 'submitted',
+					needsYou: false,
+					at: at(10 + i)
+				}))
+			);
+		expect(await docs(ownersKey)).toHaveLength(1);
+		expect(await docs(teamKey)).toEqual([]);
+		expect(await removeMember(db(), s.owner, owner, at(3))).toMatchObject({ ok: true });
+		const standing = await docs(teamKey);
+		expect(standing[0]!.waitingForTheOwner[0]!.waitingForTheOwner).toMatchObject({
+			standingIn: true,
+			mayDecide: true,
+			you: true
+		});
 	});
 });
