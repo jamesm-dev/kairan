@@ -4,7 +4,8 @@
 	import DocumentList from '#lib/ui/DocumentList.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
-	import { ghostSm, panelTitle, solid } from '#lib/ui/styles.ts';
+	import NoticeList from '#lib/ui/NoticeList.svelte';
+	import { ghostSm, panelTitle, problemBox, solid } from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import type { PageProps } from './$types';
 
@@ -12,8 +13,10 @@
 	 * Home: what waits for this person, when anything does, then the documents to open, then the account.
 	 * Open space and soft tiles, like a document's page.
 	 */
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	const { answer, settle, back } = $derived(data.waiting);
+	const news = $derived(data.notices);
+	const open = $derived(resolve('/(app)/dashboard') + '?/open');
 </script>
 
 <svelte:head>
@@ -26,6 +29,10 @@
 		<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Dashboard</h1>
 		<p class="mt-3 text-mute">Welcome back, {data.account?.email}.</p>
 	</div>
+
+	{#if form?.problem}
+		<p role="alert" class={problemBox}>{form.problem}</p>
+	{/if}
 
 	{#if !data.member}
 		<section class="space-y-4 rounded-2xl bg-soft p-6 sm:p-8" aria-labelledby="start-heading">
@@ -79,6 +86,47 @@
 					</li>
 				{/each}
 			</ul>
+		</section>
+	{/if}
+
+	{#if news.needs.length > 0 || news.updates.length > 0 || news.otherCount > 0}
+		<section id="notices" class="space-y-6" aria-labelledby="notices-heading">
+			<h2 id="notices-heading" class={panelTitle}>
+				Notices{#if news.unread > 0}
+					<span class="sr-only">, </span><span class="ml-2 text-sm font-normal text-mute">
+						{news.unread} new
+					</span>{/if}
+			</h2>
+			{#if news.needs.length > 0}
+				<div class="space-y-2">
+					<h3 class="text-sm font-semibold text-mute">Needs you</h3>
+					<NoticeList items={news.needs} label="Needs you" action={open} />
+				</div>
+			{/if}
+			{#if news.updates.length > 0}
+				<div class="space-y-2">
+					<h3 class="text-sm font-semibold text-mute">On documents you work on</h3>
+					<NoticeList items={news.updates} label="Updates" action={open} />
+				</div>
+			{/if}
+			{#if news.showOthers}
+				<div class="space-y-2">
+					<h3 class="text-sm font-semibold text-mute">On other documents you can read</h3>
+					<NoticeList items={news.others} label="On other documents" action={open} />
+				</div>
+			{:else if news.otherCount > 0}
+				<!-- A plain link, so it works without script. -->
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<a
+					class="-ml-4 inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-[0.9375rem] font-semibold text-mute transition-colors duration-150 hover:bg-soft hover:text-ink"
+					href="?others=1#notices"
+					data-sveltekit-noscroll
+				>
+					{news.otherCount === 1 ? 'Show 1 more notice' : `Show ${news.otherCount} more notices`} (older
+					ones, and ones on other documents)
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
 		</section>
 	{/if}
 

@@ -773,6 +773,8 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'the checker’s worker: takes and finishes entries of its waiting line, and writes what it found through checks/write; no person calls it, ADR-0010 and ADR-0032',
 		'agents/drafts':
 			'takes back an assistant’s own just-saved draft, only while unchanged: a draft is its author’s workspace, ADR-0018',
+		'notices/read':
+			'lists a person’s notices and marks them read or picked up (read_at, picked_up_at): bookkeeping, ADR-0024',
 		'notices/settings':
 			'how a person wants each kind of notice, their own setting: bookkeeping, ADR-0024',
 		'notices/daily':
