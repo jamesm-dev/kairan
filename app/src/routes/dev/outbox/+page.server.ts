@@ -14,8 +14,9 @@ const MOST_MINUTES = 7 * 24 * 60;
 
 /**
  * Development only (TSK-2A0386, ADR-0024): the emails a computer would have sent. On the published site every
- * request here answers 404, and nothing of the outbox is in the bundle: its code is imported only inside a
- * check that `__KAIRAN_HOSTED__` is false, which the build removes (as for /management).
+ * request here answers 404: this page's own code runs only inside a check that `__KAIRAN_HOSTED__` is false,
+ * which the build removes (as for /management). The outbox's code is still in the published bundle, through
+ * the email job's mailer.ts, but there the mailer is never the outbox.
  */
 export const load: PageServerLoad = async ({ setHeaders }) => {
 	if (!__KAIRAN_HOSTED__) {

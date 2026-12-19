@@ -13,7 +13,9 @@ import { setRounds } from '#lib/server/rounds/index.ts';
 import { at, shops, T0, TEXT } from '#lib/server/rounds/shop.fixture.ts';
 import { actingThrough, withEvidence } from '#lib/server/agents/acting.ts';
 import { memberOf, removeMember } from '#lib/server/team/index.ts';
-import { markPickedUp, markRead, noticesFor, type NoticeItem } from './read.ts';
+import { record } from '#lib/server/db/record.ts';
+import { sectionsOf } from '#lib/server/editor/sections.ts';
+import { markPickedUp, markRead, noticesFor, OTHER_SIDE, type NoticeItem } from './read.ts';
 
 // The pages ask for the database by name; here it is the one this test opened.
 const current: { db?: Db } = {};
@@ -42,7 +44,7 @@ describe('the list of notices (TSK-4D2A02)', () => {
 		stream = await import('../../../routes/notices/stream/+server.ts');
 	});
 	afterAll(() => opened.close());
-	const { shop, submit } = shops(db);
+	const { shop, submit, changes } = shops(db);
 
 	/** A team with a writer, an approver and a viewer; the writer's change is out for an answer. */
 	const world = async () => {
@@ -94,6 +96,36 @@ describe('the list of notices (TSK-4D2A02)', () => {
 		expect(
 			(await noticesFor(db(), ben, { limit: 20 })).items.filter((i) => i.kind !== 'document')
 		).toEqual([]);
+	});
+
+	it('gives the reason in a clash the checker asks about to the other side, never to the checker', async () => {
+		const { s, ben } = await world();
+		const mine = (await changes(s)).find((c) => c.accountId === ben)!;
+		const [line] = await sectionsOf(db(), s.id);
+		// What the checker writes when it asks Ben (checks/write.ts): the other side's words and reason.
+		await record(
+			db(),
+			[
+				{
+					documentId: s.id,
+					organizationId: s.orgId,
+					submissionId: mine.id,
+					sectionId: line!.id,
+					type: 'clash.asked',
+					actorLabel: 'Kairan checker',
+					at: at(1),
+					before: 'Lock the door at 5',
+					reason: 'Locking is at 5.',
+					after: 'They disagree.'
+				}
+			],
+			() => Promise.resolve()
+		);
+		const asked = (await noticesFor(db(), ben, { limit: 20, now: at(1) })).items.find(
+			(i) => i.kind === 'clash_with_yours'
+		)!;
+		expect(asked.who).toBe('Kairan checker');
+		expect(asked.why).toEqual({ words: 'Locking is at 5.', from: OTHER_SIDE });
 	});
 
 	it('stops saying it waits once the person has answered, and counts only what is unread', async () => {

@@ -22,6 +22,10 @@ import {
 	submissionAnswer
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { CLASH_ASKED } from '#lib/server/rounds/events.ts';
+
+/** Who the words of a clash the checker asks about came from: the other side of it, not the checker. */
+export const OTHER_SIDE = 'The other side';
 
 export type NoticeItem = {
 	id: number;
@@ -112,7 +116,8 @@ export async function noticesFor(
 			documentTitle: document.title,
 			who: event.actorLabel,
 			agentName: event.agentName,
-			reason: event.reason
+			reason: event.reason,
+			type: event.type
 		})
 		.from(notice)
 		.innerJoin(document, eq(document.id, notice.documentId))
@@ -151,7 +156,9 @@ export async function noticesFor(
 			line: noticeLine(kind, who, agentName),
 			who,
 			agentName,
-			why: words === '' ? null : { words, from: who },
+			// A clash the checker asks about carries the other side's own reason, not the checker's words.
+			why:
+				words === '' ? null : { words, from: !from && r.type === CLASH_ASKED ? OTHER_SIDE : who },
 			deadline: r.deadline,
 			documentId: r.documentId,
 			documentTitle: r.documentTitle,
