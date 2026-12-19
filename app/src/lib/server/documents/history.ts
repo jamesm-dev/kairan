@@ -47,7 +47,15 @@ import {
 	CLASH_ACCEPTED,
 	CLASH_NOT_A_CLASH,
 	CLASH_SETTLED,
-	QUIET_EVENTS
+	CHANGE_OVERRIDDEN,
+	CHANGE_OWNER_APPROVED,
+	CHANGE_OWNER_REJECTED,
+	DOCUMENT_FRESHNESS,
+	DOCUMENT_OWNER_SET,
+	DOCUMENT_SIGN_OFF,
+	LINE_REOPENED,
+	QUIET_EVENTS,
+	SECTION_CONFIRMED
 } from '#lib/server/rounds/events.ts';
 
 export type HistoryStep = {
@@ -148,8 +156,12 @@ const NOTE_TYPES = [
 	'document.rounds',
 	'invite.created'
 ];
+/** The entries that say how the document is run: shown as a before and after, in a note each. */
+const SETTING_TYPES = [DOCUMENT_OWNER_SET, DOCUMENT_SIGN_OFF, DOCUMENT_FRESHNESS];
+// Keyed by a plain string, so it holds a reason `submission.back_why`'s type does not name yet ('rejected', ADR-0037).
 const WHY_BACK: Record<string, string> = {
 	objected: 'More than half of the people asked objected.',
+	rejected: 'Rejected by the owner.',
 	changed: 'A step it changes was changed by someone else before it was agreed to.',
 	long: 'With the other changes, it would have made the document too long.',
 	left: 'Its author left the team.'
@@ -208,19 +220,31 @@ export const stepsInWords = (counts: Kinds, verbs: Record<keyof Kinds, string>):
 const outcomeOf = (inOrder: readonly Row[]): string | null =>
 	inOrder.find((r) => r.type === CHANGE_AGREED || r.type === CHANGE_BACK)?.submissionId ?? null;
 
+/** What an owner answered, which sends the change back or makes it official under its author's label. */
+const OWNER_ANSWERS = [CHANGE_OWNER_APPROVED, CHANGE_OWNER_REJECTED];
+
 /** The rows one action wrote: same moment, person, agent, reason and change, next to each other in the log. */
 function groups(rows: Row[]): Row[][] {
 	const out: Row[][] = [];
 	for (const row of rows) {
 		const last = out.at(-1)?.[0];
+		// The owner's answer and the change going back (under its author's label) are one action: the owner's.
+		const answered =
+			!!last &&
+			last.type === CHANGE_BACK &&
+			OWNER_ANSWERS.includes(row.type) &&
+			last.submissionId !== null &&
+			last.submissionId === row.submissionId &&
+			last.at.getTime() === row.at.getTime();
 		if (
-			last &&
-			last.at.getTime() === row.at.getTime() &&
-			last.actorLabel === row.actorLabel &&
-			last.viaAgent === row.viaAgent &&
-			last.agentName === row.agentName &&
-			last.reason === row.reason &&
-			last.submissionId === row.submissionId
+			answered ||
+			(last &&
+				last.at.getTime() === row.at.getTime() &&
+				last.actorLabel === row.actorLabel &&
+				last.viaAgent === row.viaAgent &&
+				last.agentName === row.agentName &&
+				last.reason === row.reason &&
+				last.submissionId === row.submissionId)
 		)
 			out.at(-1)!.push(row);
 		else out.push([row]);
@@ -233,6 +257,11 @@ function titleOf(rows: Row[]): string {
 	if (count('document.created') > 0) return 'Created it';
 	if (count('document.archived') > 0) return 'Archived it';
 	if (count('document.restored') > 0) return 'Brought it back';
+	// What an owner or an overrider decided comes before how it ended (sent back, or agreed).
+	if (count(CHANGE_OWNER_REJECTED) > 0) return 'Rejected a change as the owner';
+	if (count(CHANGE_OWNER_APPROVED) > 0) return 'Approved a change as the owner';
+	if (count(CHANGE_OVERRIDDEN) > 0) return 'Made a change official over objections';
+	if (count(SECTION_CONFIRMED) > 0) return 'Confirmed a step is still right';
 	if (count(CHANGE_BACK) > 0) return 'Asked for a change that was sent back';
 	if (count(CLASH_NOT_A_CLASH) > 0)
 		return rows.some((r) => r.type === CLASH_NOT_A_CLASH && r.checker === PRACTICE_CHECKER_LABEL)
@@ -252,6 +281,10 @@ function titleOf(rows: Row[]): string {
 		{ edited: 'changed', added: 'added', removed: 'removed', moved: 'moved' }
 	);
 	if (count('document.renamed')) parts.unshift('renamed it');
+	if (count(LINE_REOPENED)) parts.unshift('reopened a step');
+	if (count(DOCUMENT_OWNER_SET)) parts.push('changed the owner');
+	if (count(DOCUMENT_SIGN_OFF)) parts.push('changed the owner sign-off');
+	if (count(DOCUMENT_FRESHNESS)) parts.push('changed how often steps are checked');
 	if (count('document.rounds')) parts.push('changed how changes are agreed to');
 	if (onlyNumbers) parts.push('renumbered the steps');
 	if (parts.length === 0)
@@ -332,6 +365,32 @@ async function authorsOf(
 		.where(inArray(submission.id, submissionIds))
 		.orderBy(asc(membership.joinedAt));
 	return new Map(rows.map((r) => [r.id, r.label]));
+}
+
+/** For each of these reopen entries: the entry it questions (its `after` is that entry's id), as who wrote it and when. */
+async function questionedEntries(
+	db: Db,
+	documentId: string,
+	reopenIds: number[]
+): Promise<Map<number, { label: string; at: Date }>> {
+	const out = new Map<number, { label: string; at: Date }>();
+	if (reopenIds.length === 0) return out;
+	const reopens = await db
+		.select({ after: event.after })
+		.from(event)
+		.where(and(eq(event.documentId, documentId), inArray(event.id, reopenIds)));
+	const ids = [
+		...new Set(
+			reopens.flatMap((r) => (/^[0-9]{1,15}$/.test(r.after ?? '') ? [Number(r.after)] : []))
+		)
+	];
+	if (ids.length === 0) return out;
+	const rows = await db
+		.select({ id: event.id, label: event.actorLabel, at: event.at })
+		.from(event)
+		.where(and(eq(event.documentId, documentId), inArray(event.id, ids)));
+	for (const r of rows) out.set(r.id, { label: r.label, at: r.at });
+	return out;
 }
 
 /** The older page an "Older changes" link asks for: a place in the document's own log. Null for the newest. */
@@ -619,6 +678,8 @@ export async function documentHistory(
 			renumbered: inOrder.filter((r) => r.quiet && r.numbers).length,
 			notes: inOrder.filter((r) => NOTE_TYPES.includes(r.type)).slice(0, NOTES_SHOWN),
 			renamed: inOrder.filter((r) => r.type === 'document.renamed').slice(0, 1),
+			settings: inOrder.filter((r) => SETTING_TYPES.includes(r.type)).slice(0, NOTES_SHOWN),
+			reopened: inOrder.filter((r) => r.type === LINE_REOPENED).slice(0, NOTES_SHOWN),
 			back: inOrder.filter((r) => r.type === CHANGE_BACK).slice(0, 1),
 			versions: inOrder
 				.filter((r) => r.type === CLASH_ACCEPTED || r.type === CLASH_SETTLED)
@@ -646,9 +707,23 @@ export async function documentHistory(
 			.map((row) => ({ row, upTo: p.upTo }))
 	);
 	const sources = await sourcesOfMoves(db, documentId, moves);
+	// The entries a reopen questions: who wrote each and when, named in its note.
+	const questioned = await questionedEntries(
+		db,
+		documentId,
+		plan.flatMap((p) => p.reopened.map((r) => r.id))
+	);
 	const text = await textOf(db, documentId, [
 		...plan.flatMap((p) =>
-			[...p.shownSteps, ...p.notes, ...p.renamed, ...p.back, ...p.versions].map((r) => r.id)
+			[
+				...p.shownSteps,
+				...p.notes,
+				...p.settings,
+				...p.reopened,
+				...p.renamed,
+				...p.back,
+				...p.versions
+			].map((r) => r.id)
 		),
 		...sources.values()
 	]);
@@ -718,6 +793,24 @@ export async function documentHistory(
 					return `Invited someone new as ${t.after ?? ''}`;
 			}
 		});
+		for (const r of p.settings) {
+			const t = text.get(r.id) ?? none;
+			const was = t.before ?? '';
+			const now = t.after ?? '';
+			// An owner is a label, as a person is named everywhere else; the others are words.
+			const named = (v: string) => (v === '' ? 'nobody' : v === myLabel ? 'you' : nameOf(v));
+			if (r.type === DOCUMENT_OWNER_SET) notes.push(`Owner: ${named(was)} → ${named(now)}`);
+			else if (r.type === DOCUMENT_SIGN_OFF) notes.push(`Owner sign-off: ${was} → ${now}`);
+			else notes.push(`Steps are checked every: ${was} → ${now}`);
+		}
+		for (const r of p.reopened) {
+			const q = questioned.get(Number((text.get(r.id) ?? none).after));
+			notes.push(
+				q
+					? `It questions what ${q.label === myLabel ? 'you' : nameOf(q.label)} wrote.`
+					: 'It questions an earlier entry of this line.'
+			);
+		}
 		for (const r of p.back) {
 			const why = WHY_BACK[text.get(r.id)?.after ?? ''];
 			if (why) notes.push(why);

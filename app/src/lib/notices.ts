@@ -61,6 +61,18 @@ export const canBeDaily = (kind: NoticeKind): boolean => !ALWAYS_LIVE.includes(k
 export const canSkipEmail = (kind: NoticeKind): boolean =>
 	kind !== 'needs_answer' && kind !== 'owner_decision';
 
+/**
+ * What a person is told when several things fit: the strongest kind, except that a warning about their own
+ * draft is the more particular word and wins over the plain "the document changed" kinds (ADR-0038 rule 12).
+ */
+export function winner(kinds: Iterable<NoticeKind>): NoticeKind | null {
+	const all = [...kinds];
+	const best = strongest(all);
+	return all.includes('draft_overtaken') && (best === 'official' || best === 'owner_edit')
+		? 'draft_overtaken'
+		: best;
+}
+
 /** The strongest of these kinds, or null for none. */
 export function strongest(kinds: Iterable<NoticeKind>): NoticeKind | null {
 	let best: NoticeKind | null = null;
@@ -78,7 +90,15 @@ export type Audience =
 	/** The people a round or a clash asked: worked out from what was written with the entry. */
 	| 'asked'
 	/** The authors of other waiting changes that touch the same steps. */
-	| 'overlap';
+	| 'overlap'
+	/** Who decides for the document's owner now: the named owner while they can read it, else the team owner (ADR-0037). */
+	| 'effective_owner'
+	/** An overridden objection: the change's author, everyone asked in its round, and the document's owner. */
+	| 'override_told'
+	/** The person a freshness check was asked of, from the ask written with the entry. */
+	| 'fresh_asked'
+	/** People whose private draft changes one of the steps the entry is about, by `draft.touched` only (ADR-0038). */
+	| 'drafters';
 
 export type Rule = {
 	to: Audience;
@@ -103,14 +123,16 @@ export function rulesFor(entry: EntryFacts): Rule[] {
 		case 'change.submitted':
 			return [
 				{ to: 'readers', kind: 'submitted' },
-				{ to: 'overlap', kind: 'clash_with_yours' }
+				{ to: 'overlap', kind: 'clash_with_yours' },
+				{ to: 'drafters', kind: 'draft_overtaken' }
 			];
 		// Revised after its round went out, it asks everyone again, with a new time to answer.
 		case 'change.revised':
 			return [
 				{ to: 'readers', kind: 'submitted' },
 				{ to: 'asked', kind: 'needs_answer' },
-				{ to: 'overlap', kind: 'clash_with_yours' }
+				{ to: 'overlap', kind: 'clash_with_yours' },
+				{ to: 'drafters', kind: 'draft_overtaken' }
 			];
 		case 'change.out':
 			// The others were told when it was sent in.
@@ -143,7 +165,33 @@ export function rulesFor(entry: EntryFacts): Rule[] {
 		case 'section.moved':
 		case 'section.removed':
 			// The steps of an agreed change are told with it, its author too.
-			return [{ to: 'readers', kind: 'official', includeActor: entry.submissionId !== null }];
+			return [
+				{ to: 'readers', kind: 'official', includeActor: entry.submissionId !== null },
+				{ to: 'drafters', kind: 'draft_overtaken' }
+			];
+		// Kairan's own note that an agreed change waits for the owner: the one who decides is asked.
+		case 'change.owner_asked':
+			return [{ to: 'effective_owner', kind: 'owner_decision' }];
+		// The change's author hears the owner agreed; what that made of the document is told by the entries
+		// it writes (official, or back), which are stronger.
+		case 'change.owner_approved':
+			return [{ to: 'author', kind: 'update' }];
+		case 'change.owner_rejected':
+			return [{ to: 'author', kind: 'returned_to_you' }];
+		case 'change.overridden':
+			return [{ to: 'override_told', kind: 'overridden' }];
+		// Written with its change (told as it is sent in) or with the official step: that tells everyone.
+		case 'line.reopened':
+			return [];
+		case 'section.freshness_asked':
+			return [{ to: 'fresh_asked', kind: 'fresh_check' }];
+		// No words changed, and the asked person's notice stops waiting by itself: nobody is told.
+		case 'section.confirmed':
+			return [];
+		case 'document.owner_set':
+		case 'document.sign_off':
+		case 'document.freshness':
+			return [{ to: 'readers', kind: 'document' }];
 		case 'document.owner_edited':
 			return [{ to: 'readers', kind: 'owner_edit' }];
 		// The checker's results go to the author only.

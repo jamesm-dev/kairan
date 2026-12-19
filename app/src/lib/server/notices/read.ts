@@ -7,9 +7,10 @@
  * Marking a notice read or picked up is bookkeeping, written here outside `record()` as sessions and
  * drafts are (ADR-0005): it changes nothing anyone else sees.
  */
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { noticeLine, noticeTitle, isKind, type NoticeKind } from '#lib/notices.ts';
-import { documentIdsWith } from '#lib/server/access/index.ts';
+import { documentIdsWith, permissionsOn } from '#lib/server/access/index.ts';
+import { effectiveOwner } from '#lib/owners.ts';
 import {
 	agentToken,
 	document,
@@ -17,8 +18,11 @@ import {
 	event,
 	foundClash,
 	foundClashSide,
+	freshnessAsk,
 	membership,
 	notice,
+	organization,
+	section,
 	submission,
 	submissionAnswer
 } from '#lib/server/db/schema.ts';
@@ -224,7 +228,10 @@ export async function stillWaiting(
 	const out = new Set<number>();
 	if (needing.length === 0) return out;
 	const ids = [...new Set(needing.flatMap((n) => (n.submissionId ? [n.submissionId] : [])))];
-	const changes = new Map<string, { status: string; deadline: Date | null; handled: boolean }>();
+	const changes = new Map<
+		string,
+		{ status: string; deadline: Date | null; handled: boolean; ownerDue: boolean }
+	>();
 	const unanswered = new Set<string>();
 	if (ids.length > 0) {
 		for (const c of await db
@@ -232,11 +239,17 @@ export async function stillWaiting(
 				id: submission.id,
 				status: submission.status,
 				deadline: submission.deadline,
-				handledAt: submission.handledAt
+				handledAt: submission.handledAt,
+				ownerDueAt: submission.ownerDueAt
 			})
 			.from(submission)
 			.where(inArray(submission.id, ids)))
-			changes.set(c.id, { status: c.status, deadline: c.deadline, handled: c.handledAt !== null });
+			changes.set(c.id, {
+				status: c.status,
+				deadline: c.deadline,
+				handled: c.handledAt !== null,
+				ownerDue: c.ownerDueAt !== null
+			});
 		for (const a of await db
 			.select({ submissionId: submissionAnswer.submissionId })
 			.from(submissionAnswer)
@@ -267,6 +280,21 @@ export async function stillWaiting(
 				)
 		).map((r) => r.documentId)
 	);
+	// The sign-off notices still waiting need the document's owner as it stands now.
+	const decidedBy = await ownersDeciding(
+		db,
+		accountId,
+		needing.filter((n) => n.kind === 'owner_decision').map((n) => n.documentId)
+	);
+	const waitingOnOwner = await documentsWaitingOnOwner(
+		db,
+		needing.filter((n) => n.kind === 'owner_decision').map((n) => n.documentId)
+	);
+	const askedAbout = await openFreshAsks(
+		db,
+		accountId,
+		needing.filter((n) => n.kind === 'fresh_check').map((n) => n.documentId)
+	);
 	for (const n of needing) {
 		const change = n.submissionId ? changes.get(n.submissionId) : undefined;
 		const back = !!change && change.status === 'back' && !change.handled;
@@ -285,12 +313,101 @@ export async function stillWaiting(
 			case 'objected_to_yours':
 				waits = waiting || back;
 				break;
+			// Some change on the document still waits for the owner (one notice stands for all of them), and this
+			// person is still the one who decides for them.
+			case 'owner_decision':
+				waits = waitingOnOwner.has(n.documentId) && decidedBy.has(n.documentId);
+				break;
+			// The ask is open while the section has not been reviewed since.
+			case 'fresh_check':
+				waits = askedAbout.has(n.documentId);
+				break;
 			default:
 				waits = back;
 		}
 		if (waits) out.add(n.id);
 	}
 	return out;
+}
+
+/**
+ * Of these documents, those where this person is the one who decides for the owner now: the named owner while
+ * they can still read it, else the team owner (ADR-0037 rule 6). Asked of what is stored now.
+ */
+async function ownersDeciding(
+	db: Db,
+	accountId: string,
+	documentIds: string[]
+): Promise<Set<string>> {
+	const out = new Set<string>();
+	const ids = [...new Set(documentIds)];
+	if (ids.length === 0) return out;
+	const rows = await db
+		.select({
+			id: document.id,
+			ownerAccountId: document.ownerAccountId,
+			signOff: document.signOff,
+			teamOwnerId: organization.ownerAccountId
+		})
+		.from(document)
+		.innerJoin(organization, eq(organization.id, document.organizationId))
+		.where(inArray(document.id, ids));
+	for (const r of rows) {
+		// Only the named owner's own reach is asked (one person, one document), not everyone's.
+		const ownerCanRead =
+			r.ownerAccountId !== null &&
+			(await permissionsOn(db, r.ownerAccountId, r.id)).has('doc:read');
+		const effective = effectiveOwner(
+			{ ownerAccountId: r.ownerAccountId, signOff: r.signOff },
+			ownerCanRead,
+			r.teamOwnerId
+		);
+		if (effective?.accountId === accountId) out.add(r.id);
+	}
+	return out;
+}
+
+/** Of these documents, those with a change that is agreed and still waits for the owner's decision. */
+async function documentsWaitingOnOwner(db: Db, documentIds: string[]): Promise<Set<string>> {
+	const ids = [...new Set(documentIds)];
+	if (ids.length === 0) return new Set();
+	const rows = await db
+		.selectDistinct({ documentId: submission.documentId })
+		.from(submission)
+		.where(
+			and(
+				inArray(submission.documentId, ids),
+				eq(submission.status, 'waiting'),
+				isNotNull(submission.ownerDueAt)
+			)
+		);
+	return new Set(rows.map((r) => r.documentId));
+}
+
+/**
+ * Of these documents, those with a freshness check of this person that is still open: some section they were
+ * asked about has not been reviewed since (its `reviewed_at` is not after `asked_at`). A section that is gone
+ * closes its ask.
+ */
+async function openFreshAsks(
+	db: Db,
+	accountId: string,
+	documentIds: string[]
+): Promise<Set<string>> {
+	const ids = [...new Set(documentIds)];
+	if (ids.length === 0) return new Set();
+	const rows = await db
+		.selectDistinct({ documentId: freshnessAsk.documentId })
+		.from(freshnessAsk)
+		.innerJoin(section, eq(section.id, freshnessAsk.sectionId))
+		.where(
+			and(
+				eq(freshnessAsk.accountId, accountId),
+				inArray(freshnessAsk.documentId, ids),
+				lte(section.reviewedAt, freshnessAsk.askedAt)
+			)
+		);
+	return new Set(rows.map((r) => r.documentId));
 }
 
 /** Marks the person's own notice read. False when it is not theirs (or does not exist): nothing changes. */

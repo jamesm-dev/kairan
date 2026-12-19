@@ -11,6 +11,16 @@ const item = (more: Partial<EmailItem> = {}): EmailItem => ({
 });
 
 describe('TSK-56963D what an email says', () => {
+	it('links a freshness check to its own page and a sign-off to the document', () => {
+		const id = '11111111-1111-4111-8111-111111111111';
+		const fresh = renderEmail([item({ about: 'fresh_check' })], 'https://k.example');
+		expect(fresh.link).toBe(`https://k.example/documents/${id}/fresh`);
+		expect(fresh.text).toContain(`Open it: https://k.example/documents/${id}/fresh`);
+		const owner = renderEmail([item({ about: 'owner_decision' })], 'https://k.example');
+		expect(owner.link).toBe(`https://k.example/documents/${id}`);
+		expect(renderEmail([item({ about: 'reminder' })], '').link).toBe(`/documents/${id}`);
+	});
+
 	it('names who, which document, what kind and the deadline, and links to both places', () => {
 		const e = renderEmail(
 			[item({ deadline: new Date('2027-01-08T14:00:00Z') })],

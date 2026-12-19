@@ -9,7 +9,8 @@ import {
 	noticePath,
 	noticeTitle,
 	rulesFor,
-	strongest
+	strongest,
+	winner
 } from './notices.ts';
 
 describe('notice rules (TSK-C0DD7B)', () => {
@@ -95,5 +96,61 @@ describe('notice rules (TSK-C0DD7B)', () => {
 			'Ben, through the key "Ben’s helper": needs your answer'
 		);
 		expect(noticeLine('official', 'Ana')).toBe('Ana: the document changed');
+	});
+});
+
+describe('notice rules of Phase 4 (ADR-0037, ADR-0038)', () => {
+	const facts = (type: string, after: string | null = null) => ({
+		type,
+		after,
+		submissionId: null
+	});
+
+	it('asks the effective owner, and tells those an override concerns', () => {
+		expect(rulesFor(facts('change.owner_asked'))).toEqual([
+			{ to: 'effective_owner', kind: 'owner_decision' }
+		]);
+		expect(rulesFor(facts('change.overridden'))).toEqual([
+			{ to: 'override_told', kind: 'overridden' }
+		]);
+		expect(rulesFor(facts('section.freshness_asked'))).toEqual([
+			{ to: 'fresh_asked', kind: 'fresh_check' }
+		]);
+	});
+
+	it('warns drafters when a change is sent in or text becomes official, and of nothing else', () => {
+		for (const type of [
+			'change.submitted',
+			'change.revised',
+			'section.added',
+			'section.edited',
+			'section.moved',
+			'section.removed'
+		])
+			expect(rulesFor(facts(type))).toContainEqual({ to: 'drafters', kind: 'draft_overtaken' });
+		for (const type of ['change.agreed', 'section.confirmed', 'line.reopened'])
+			expect(rulesFor(facts(type)).some((r) => r.to === 'drafters')).toBe(false);
+	});
+
+	it('gives each of the other entries its own rule: an owner answer to the author, a reopen to nobody on its own', () => {
+		expect(rulesFor(facts('change.owner_approved'))).toEqual([{ to: 'author', kind: 'update' }]);
+		expect(rulesFor(facts('change.owner_rejected'))).toEqual([
+			{ to: 'author', kind: 'returned_to_you' }
+		]);
+		// Told by the change it is written with, not on its own.
+		expect(rulesFor(facts('line.reopened', '12'))).toEqual([]);
+		expect(rulesFor(facts('section.confirmed'))).toEqual([]);
+		for (const type of ['document.owner_set', 'document.sign_off', 'document.freshness'])
+			expect(rulesFor(facts(type))).toEqual([{ to: 'readers', kind: 'document' }]);
+	});
+
+	it('lets a warning about a draft win over the plain news of the same change, and nothing stronger', () => {
+		expect(winner(['official', 'draft_overtaken'])).toBe('draft_overtaken');
+		expect(winner(['owner_edit', 'official', 'draft_overtaken'])).toBe('draft_overtaken');
+		expect(winner(['submitted', 'draft_overtaken'])).toBe('draft_overtaken');
+		expect(winner(['returned_to_you', 'draft_overtaken'])).toBe('returned_to_you');
+		expect(winner(['overridden', 'draft_overtaken', 'official'])).toBe('overridden');
+		expect(winner(['official', 'update'])).toBe('official');
+		expect(winner([])).toBeNull();
 	});
 });

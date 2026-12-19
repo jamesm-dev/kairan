@@ -8,7 +8,7 @@
  *
  * What one page costs is bounded: LINE_PAGE entries at a time, however long the line's history is.
  */
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import {
 	account,
@@ -23,12 +23,17 @@ import type { Db } from '#lib/server/db/types.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { answersGiven, type AnswerShown } from '#lib/server/rounds/answers.ts';
 import {
+	CHANGE_OVERRIDDEN,
+	CHANGE_OWNER_APPROVED,
+	CHANGE_OWNER_REJECTED,
 	CLASH_ACCEPTED,
 	CLASH_ASKED,
 	CLASH_COMBINE_ASKED,
 	CLASH_FOUND,
 	CLASH_NOT_A_CLASH,
 	CLASH_SETTLED,
+	LINE_REOPENED,
+	SECTION_CONFIRMED,
 	SUGGESTION_IGNORED,
 	SUGGESTION_OFFERED,
 	SUGGESTION_TAKEN
@@ -52,6 +57,10 @@ export type LineRecord = {
 	/** Oldest first; the page starting at `from`. */
 	entries: LineEntry[];
 	total: number;
+	/** How many times the line was reopened (ADR-0038 rule 1): the whole line's, not the page's. */
+	reopened: number;
+	/** The id of the line's newest record entry, or null for none: what a reopen carries to show what it was shown. */
+	newest: number | null;
 	from: number;
 	/** Where the page before and the page after start, or null. */
 	earlier: number | null;
@@ -63,6 +72,7 @@ export const LINE_PAGE = 20;
 /** Characters of the line's words that the record shows. */
 const WORDS_SHOWN = 300;
 
+const STEP_ENTRIES = ['section.added', 'section.edited', 'section.moved', 'section.removed'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** The entries a line's record shows, whoever reads it: the page and `get_decision_record` alike. */
 export const LINE_TYPES = [
@@ -82,8 +92,17 @@ export const LINE_TYPES = [
 	CLASH_COMBINE_ASKED,
 	SUGGESTION_OFFERED,
 	SUGGESTION_TAKEN,
-	SUGGESTION_IGNORED
+	SUGGESTION_IGNORED,
+	// Someone asked to change the line, and someone said it is still right.
+	LINE_REOPENED,
+	SECTION_CONFIRMED
 ];
+
+/**
+ * What the owner and an override decided about a change that reached the line: about the change, not one
+ * section, so they show on the lines of the changes they decided (a step entry, or a reopen, names the change).
+ */
+export const LINE_CHANGE_TYPES = [CHANGE_OWNER_APPROVED, CHANGE_OWNER_REJECTED, CHANGE_OVERRIDDEN];
 
 /** The line a page asks for: its id, or null for none or something that cannot be one. */
 export function lineFrom(url: URL): string | null {
@@ -153,13 +172,42 @@ export async function lineRecord(
 	const text = now?.text.trim() ?? null;
 
 	// An edit that only moved the list number or trailing blank space is not a change to the line.
-	const ofLine = and(
-		eq(event.documentId, documentId),
+	const ofLineOnly = and(
 		eq(event.sectionId, lineId),
 		inArray(event.type, LINE_TYPES),
 		sql`not (${event.type} = 'section.edited' and coalesce(${words(event.before)} = ${words(event.after)}, false))`
 	);
-	const total = await db.$count(event, ofLine);
+	// The changes that reached the line, or were opened to reopen it: the owner's and an override's words about
+	// them belong to its record too.
+	const changesOfLine = db
+		.select({ id: event.submissionId })
+		.from(event)
+		.where(
+			and(
+				eq(event.documentId, documentId),
+				eq(event.sectionId, lineId),
+				inArray(event.type, [...STEP_ENTRIES, LINE_REOPENED]),
+				isNotNull(event.submissionId)
+			)
+		);
+	const ofLine = and(
+		eq(event.documentId, documentId),
+		or(
+			ofLineOnly,
+			and(inArray(event.type, LINE_CHANGE_TYPES), inArray(event.submissionId, changesOfLine))
+		)
+	);
+	// One pass over the line's entries for all three: how many, how often reopened, and the newest.
+	const [counted] = await db
+		.select({
+			total: sql<number>`count(*)::int`,
+			reopened: sql<number>`(count(*) filter (where ${event.type} = ${LINE_REOPENED}))::int`,
+			// A bigint comes back as text from Postgres, so it is made a number here.
+			newest: sql<number | null>`max(${event.id})`.mapWith(Number)
+		})
+		.from(event)
+		.where(ofLine);
+	const { total, reopened, newest } = counted ?? { total: 0, reopened: 0, newest: null };
 	const start = Math.min(from, Math.max(0, total - 1));
 	const read = await db
 		.select({
@@ -169,7 +217,7 @@ export async function lineRecord(
 			at: event.at,
 			reason: event.reason,
 			submissionId: event.submissionId,
-			// A step's words are only needed for a move's places.
+			// A step's words are only needed for a move's places; a reopen's `after` is the id of what it questions.
 			before: sql<string | null>`left(${event.before}, 12)`,
 			after: sql<string | null>`left(${event.after}, 12)`
 		})
@@ -222,11 +270,21 @@ export async function lineRecord(
 		for (const a of authors) if (!authorOf.has(a.id)) authorOf.set(a.id, a.label);
 	}
 
+	const isStep = (type: string) => STEP_ENTRIES.includes(type);
 	const asked = [
-		...new Set(
-			read.flatMap((r) => (r.type.startsWith('section.') && r.submissionId ? [r.submissionId] : []))
-		)
+		...new Set(read.flatMap((r) => (isStep(r.type) && r.submissionId ? [r.submissionId] : [])))
 	];
+	// The entries a reopen questions: who wrote each and when, as its sentence names them.
+	const questioned = new Map<number, { label: string; at: Date }>();
+	const questions = read.flatMap((r) =>
+		r.type === LINE_REOPENED && /^[0-9]{1,12}$/.test(r.after ?? '') ? [Number(r.after)] : []
+	);
+	if (questions.length > 0)
+		for (const q of await db
+			.select({ id: event.id, label: event.actorLabel, at: event.at })
+			.from(event)
+			.where(and(eq(event.documentId, documentId), inArray(event.id, questions))))
+			questioned.set(q.id, q);
 	const said = await answersGiven(db, doc.organizationId, asked, (label) => ({
 		who: nameOf(label),
 		you: label === myLabel
@@ -292,6 +350,25 @@ export async function lineRecord(
 			case SUGGESTION_IGNORED:
 				sentence = `${who} set a suggestion for it aside${how}.`;
 				break;
+			case LINE_REOPENED: {
+				const q = questioned.get(Number(r.after));
+				sentence = `${who} reopened it${how}${
+					q ? `, questioning what ${person(q.label)} wrote` : ''
+				}.`;
+				break;
+			}
+			case SECTION_CONFIRMED:
+				sentence = `${who} confirmed it is still right${how}.`;
+				break;
+			case CHANGE_OWNER_APPROVED:
+				sentence = `${who} approved, as the owner, the change that reached it${how}.`;
+				break;
+			case CHANGE_OWNER_REJECTED:
+				sentence = `${who} rejected, as the owner, the change that would have reached it${how}.`;
+				break;
+			case CHANGE_OVERRIDDEN:
+				sentence = `${who} made the change that reached it official over objections${how}.`;
+				break;
 			default: {
 				const author = authorOf.get(r.submissionId ?? '');
 				const version = !author
@@ -306,7 +383,7 @@ export async function lineRecord(
 			}
 		}
 		const answers =
-			r.type.startsWith('section.') && r.submissionId
+			isStep(r.type) && r.submissionId
 				? (said.get(r.submissionId) ?? []).map((a) => ({
 						sentence: sentenceOf(a),
 						answer: a.answer
@@ -324,6 +401,8 @@ export async function lineRecord(
 			text === null ? null : text.length > WORDS_SHOWN ? `${text.slice(0, WORDS_SHOWN)}...` : text,
 		entries,
 		total,
+		reopened,
+		newest,
 		from: start,
 		earlier: start > 0 ? Math.max(0, start - LINE_PAGE) : null,
 		later: start + LINE_PAGE < total ? start + LINE_PAGE : null
