@@ -6,13 +6,18 @@
  * (`submitText`): a round where the document asks for agreement, official at once where it does not.
  * The entry "line.reopened" is written in the same `record()` call, pointing at the entry it questions.
  */
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { diffBlocks, splitBlocks } from '#lib/documents/markdown/index.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
-import { document, event, section } from '#lib/server/db/schema.ts';
+import { document, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { words as wordsOf } from '#lib/server/documents/history.ts';
-import { lineRecord, LINE_PAGE, LINE_TYPES, type LineRecord } from '#lib/server/documents/line.ts';
+import {
+	lineRecord,
+	newestOfLine,
+	LINE_PAGE,
+	QUESTIONABLE,
+	type LineRecord
+} from '#lib/server/documents/line.ts';
 import { submitText } from '#lib/server/editor/index.ts';
 import { lockDocument, Stop } from '#lib/server/editor/rewrite.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
@@ -26,7 +31,7 @@ import {
 	type Done,
 	type Problem
 } from '#lib/server/team/index.ts';
-import { LINE_REOPENED, SECTION_CONFIRMED } from './events.ts';
+import { LINE_REOPENED } from './events.ts';
 
 export const REOPEN_NO_REASON = 'Say why this line should be reopened.';
 export const REOPEN_NO_WORDS = 'Give the new words for this line.';
@@ -52,39 +57,13 @@ export type ReopenView = {
 	seen: string;
 };
 
-/** The entries the line's record shows: what `after` names, so a person is never pointed at one they did not see. */
-const SHOWN = LINE_TYPES;
-/**
- * What moves the guard: the entries shown, and the reopenings and confirmations that follow them, so the same
- * request sent twice, or after a confirmation, is refused. (S4 may add the last two to LINE_TYPES.)
+/*
+ * The guard is the line record's newest entry (`newestOfLine`, the record's own `newest`): every entry the
+ * record shows moves it, reopenings and confirmations included, so the same request sent twice, or one sent
+ * after a confirmation, is refused. What a reopen questions is the newest of the line's own entries that are
+ * not themselves a reopening or a confirmation (`QUESTIONABLE`): a person is never pointed at one they did
+ * not see, nor at another person's question.
  */
-const OF_LINE = [...new Set([...LINE_TYPES, LINE_REOPENED, SECTION_CONFIRMED])];
-
-/**
- * The newest entry of the line among `types`. Edits that only moved the list number or blank space at the end
- * are left out, as `lineRecord` leaves them out (documents/line.ts `ofLine`; to be joined to S4's export).
- */
-async function newestEntry(
-	db: Db,
-	documentId: string,
-	sectionId: string,
-	types: string[] = OF_LINE
-): Promise<number | null> {
-	const [row] = await db
-		.select({ id: event.id })
-		.from(event)
-		.where(
-			and(
-				eq(event.documentId, documentId),
-				eq(event.sectionId, sectionId),
-				inArray(event.type, types),
-				sql`not (${event.type} = 'section.edited' and coalesce(${wordsOf(event.before)} = ${wordsOf(event.after)}, false))`
-			)
-		)
-		.orderBy(desc(event.id))
-		.limit(1);
-	return row?.id ?? null;
-}
 
 /** The actor's team and the document, when it is open, in their team, and they hold doc:edit on it. */
 async function editableLine(db: Db, actorId: string, documentId: unknown, sectionId: unknown) {
@@ -128,21 +107,11 @@ export async function reopenView(
 		record = await lineRecord(db, actorId, found.doc.id, sectionId, record.total - LINE_PAGE);
 		if (!record) return null;
 	}
-	// Counted here until the line record carries the count itself (S4).
-	const reopened = await db.$count(
-		event,
-		and(
-			eq(event.documentId, found.doc.id),
-			eq(event.sectionId, sectionId),
-			eq(event.type, LINE_REOPENED)
-		)
-	);
-	const newest = await newestEntry(db, found.doc.id, sectionId);
 	return {
 		record,
 		words: found.line.text.trim(),
-		reopened,
-		seen: String(newest ?? 0)
+		reopened: record.reopened,
+		seen: String(record.newest ?? 0)
 	};
 }
 
@@ -166,7 +135,7 @@ export async function requestReopen(
 	const sectionId = line.id;
 	const seen =
 		typeof input.seen === 'string' && /^[1-9]\d{0,15}$/.test(input.seen) ? input.seen : null;
-	const newest = await newestEntry(db, doc.id, sectionId);
+	const newest = await newestOfLine(db, doc.id, sectionId);
 	if (seen === null || newest === null || Number(seen) !== newest) return problem(REOPEN_MOVED);
 	const reason = (typeof input.reason === 'string' ? input.reason : '').trim();
 	if (reason === '' || reason.length > 500) return problem(REOPEN_NO_REASON);
@@ -203,7 +172,7 @@ export async function requestReopen(
 				? REOPEN_TOO_DIFFERENT
 				: REOPEN_ONE_LINE
 		);
-	const questioned = await newestEntry(db, doc.id, sectionId, SHOWN);
+	const questioned = await newestOfLine(db, doc.id, sectionId, QUESTIONABLE);
 
 	// Under the document's row lock: what was read is read again, so a change that got in first stops this.
 	const unmoved = async (tx: Db) => {
@@ -214,7 +183,7 @@ export async function requestReopen(
 			.where(eq(document.id, doc.id));
 		if (!state || state.archivedAt) throw new Stop(problem(NOT_FOUND));
 		if (!now1 || now1.version !== doc.version) throw new Stop(problem(REOPEN_MOVED));
-		if ((await newestEntry(tx, doc.id, sectionId)) !== newest)
+		if ((await newestOfLine(tx, doc.id, sectionId)) !== newest)
 			throw new Stop(problem(REOPEN_MOVED));
 	};
 	return submitText(

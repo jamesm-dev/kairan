@@ -3,7 +3,10 @@
  * which entry tells whom, and the plain words for each. `server/notices/write.ts` applies the rules.
  */
 
-/** From the strongest to the weakest: when one call tells a person several things, the first that fits wins. */
+/**
+ * From the strongest to the weakest: when one call tells a person several things, the strongest that fits wins,
+ * except where `winner` lets a warning about their own draft speak instead.
+ */
 export const KINDS = [
 	'needs_answer',
 	// The document's owner is asked to sign a change off (ADR-0037).

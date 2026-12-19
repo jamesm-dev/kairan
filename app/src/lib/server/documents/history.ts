@@ -158,14 +158,19 @@ const NOTE_TYPES = [
 ];
 /** The entries that say how the document is run: shown as a before and after, in a note each. */
 const SETTING_TYPES = [DOCUMENT_OWNER_SET, DOCUMENT_SIGN_OFF, DOCUMENT_FRESHNESS];
-// Keyed by a plain string, so it holds a reason `submission.back_why`'s type does not name yet ('rejected', ADR-0037).
-const WHY_BACK: Record<string, string> = {
+/** Why a change went back, as `submission.back_why` and its entry's `after` say. */
+type BackWhy = NonNullable<typeof submission.$inferSelect.backWhy>;
+/** The reasons History gives a sentence for; 'taken' and 'settled' get none here, as before. */
+const WHY_BACK: Partial<Record<BackWhy, string>> = {
 	objected: 'More than half of the people asked objected.',
 	rejected: 'Rejected by the owner.',
 	changed: 'A step it changes was changed by someone else before it was agreed to.',
 	long: 'With the other changes, it would have made the document too long.',
 	left: 'Its author left the team.'
 };
+/** The words for why a change went back, from its entry's `after`; undefined for none. */
+const whyBack = (after: string | null | undefined): string | undefined =>
+	after != null && Object.hasOwn(WHY_BACK, after) ? WHY_BACK[after as BackWhy] : undefined;
 
 const trimmed = (column: typeof event.before | typeof event.after) =>
 	sql`rtrim(${column}, E' \\t\\r\\n\\f')`;
@@ -812,7 +817,7 @@ export async function documentHistory(
 			);
 		}
 		for (const r of p.back) {
-			const why = WHY_BACK[text.get(r.id)?.after ?? ''];
+			const why = whyBack(text.get(r.id)?.after);
 			if (why) notes.push(why);
 		}
 		for (const r of p.versions) {

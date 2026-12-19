@@ -104,6 +104,61 @@ export const LINE_TYPES = [
  */
 export const LINE_CHANGE_TYPES = [CHANGE_OWNER_APPROVED, CHANGE_OWNER_REJECTED, CHANGE_OVERRIDDEN];
 
+/** The entries a reopen may question: the line's own, not a reopening or a confirmation (ADR-0038 rule 3). */
+export const QUESTIONABLE = LINE_TYPES.filter(
+	(t) => t !== LINE_REOPENED && t !== SECTION_CONFIRMED
+);
+
+/**
+ * Which entries are the line's record. With `types` left out: every entry the record shows, the owner's and
+ * an override's words about a change that reached the line included. With `types`: only the line's own
+ * entries of those types. Either way, an edit that only moved the list number or blank space at the end is
+ * not a change to the line.
+ */
+function entriesOfLine(db: Db, documentId: string, lineId: string, types?: readonly string[]) {
+	const own = and(
+		eq(event.sectionId, lineId),
+		inArray(event.type, [...(types ?? LINE_TYPES)]),
+		sql`not (${event.type} = 'section.edited' and coalesce(${words(event.before)} = ${words(event.after)}, false))`
+	);
+	if (types) return and(eq(event.documentId, documentId), own);
+	// The changes that reached the line, or were opened to reopen it: the owner's and an override's words about
+	// them belong to its record too.
+	const changesOfLine = db
+		.select({ id: event.submissionId })
+		.from(event)
+		.where(
+			and(
+				eq(event.documentId, documentId),
+				eq(event.sectionId, lineId),
+				inArray(event.type, [...STEP_ENTRIES, LINE_REOPENED]),
+				isNotNull(event.submissionId)
+			)
+		);
+	return and(
+		eq(event.documentId, documentId),
+		or(own, and(inArray(event.type, LINE_CHANGE_TYPES), inArray(event.submissionId, changesOfLine)))
+	);
+}
+
+/**
+ * The id of the line's newest record entry, or null for none: what `lineRecord` gives as `newest`, without
+ * reading the record. With `types`, the newest of the line's own entries of those types. No access check:
+ * the caller has made one.
+ */
+export async function newestOfLine(
+	db: Db,
+	documentId: string,
+	lineId: string,
+	types?: readonly string[]
+): Promise<number | null> {
+	const [row] = await db
+		.select({ newest: sql<number | null>`max(${event.id})`.mapWith(Number) })
+		.from(event)
+		.where(entriesOfLine(db, documentId, lineId, types));
+	return row?.newest ?? null;
+}
+
 /** The line a page asks for: its id, or null for none or something that cannot be one. */
 export function lineFrom(url: URL): string | null {
 	const asked = url.searchParams.get('line');
@@ -171,32 +226,7 @@ export async function lineRecord(
 		.where(and(eq(section.documentId, documentId), eq(section.id, lineId)));
 	const text = now?.text.trim() ?? null;
 
-	// An edit that only moved the list number or trailing blank space is not a change to the line.
-	const ofLineOnly = and(
-		eq(event.sectionId, lineId),
-		inArray(event.type, LINE_TYPES),
-		sql`not (${event.type} = 'section.edited' and coalesce(${words(event.before)} = ${words(event.after)}, false))`
-	);
-	// The changes that reached the line, or were opened to reopen it: the owner's and an override's words about
-	// them belong to its record too.
-	const changesOfLine = db
-		.select({ id: event.submissionId })
-		.from(event)
-		.where(
-			and(
-				eq(event.documentId, documentId),
-				eq(event.sectionId, lineId),
-				inArray(event.type, [...STEP_ENTRIES, LINE_REOPENED]),
-				isNotNull(event.submissionId)
-			)
-		);
-	const ofLine = and(
-		eq(event.documentId, documentId),
-		or(
-			ofLineOnly,
-			and(inArray(event.type, LINE_CHANGE_TYPES), inArray(event.submissionId, changesOfLine))
-		)
-	);
+	const ofLine = entriesOfLine(db, documentId, lineId);
 	// One pass over the line's entries for all three: how many, how often reopened, and the newest.
 	const [counted] = await db
 		.select({

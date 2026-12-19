@@ -204,6 +204,32 @@ describe('reopening a line', () => {
 		}
 	});
 
+	it('moves what was seen on a reopening, but points a later one at the line’s own entry, never at another question', async () => {
+		const s = await shop(['Editor', 'Editor'], { gated: true });
+		const [first, second] = [s.people[0]!, s.people[1]!];
+		const line = await lineOf(s.id, 1);
+		const before = (await reopenView(db(), first, s.id, line))!;
+		expect((await ask(s, first, { seen: before.seen })).ok).toBe(true);
+		const reopenings = () =>
+			db()
+				.select()
+				.from(event)
+				.where(and(eq(event.documentId, s.id), eq(event.type, 'line.reopened')))
+				.orderBy(asc(event.id));
+		const [one] = await reopenings();
+		// The reopening is in the record, so it is what a person now sees last, and it is counted.
+		const now = (await reopenView(db(), second, s.id, line))!;
+		expect(now.seen).toBe(String(one!.id));
+		expect(now.reopened).toBe(1);
+		expect(
+			(await ask(s, second, { seen: now.seen, words: '2. Count the till and the float' })).ok
+		).toBe(true);
+		const [, two] = await reopenings();
+		// Both question what the line said, not each other.
+		expect(one!.after).toBe(before.seen);
+		expect(two!.after).toBe(before.seen);
+	});
+
 	it('writes its entry with the team and the person’s label, and is nothing to an archived document, another team or a removed member', async () => {
 		const s = await shop(['Editor', 'Editor'], { gated: false });
 		const [who, leaver] = s.people as [string, string];

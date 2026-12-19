@@ -165,7 +165,9 @@ async function tellDocument(
 	for (const e of list) {
 		if (!DECIDING.has(e.type) || !e.submissionId || !actors.has(e.actorLabel)) continue;
 		const key = `${e.submissionId}@${e.at.getTime()}`;
-		deciders.set(key, new Set([...(deciders.get(key) ?? []), actors.get(e.actorLabel)!]));
+		const set = deciders.get(key);
+		if (set) set.add(actors.get(e.actorLabel)!);
+		else deciders.set(key, new Set([actors.get(e.actorLabel)!]));
 	}
 
 	// For each person: what each entry says to them.
@@ -428,8 +430,12 @@ async function draftersOf(
 		for (const r of await tx
 			.select({ submissionId: submissionStep.submissionId, sectionId: submissionStep.sectionId })
 			.from(submissionStep)
-			.where(inArray(submissionStep.submissionId, changeIds)))
-			steps.set(r.submissionId, [...(steps.get(r.submissionId) ?? []), r.sectionId]);
+			.where(inArray(submissionStep.submissionId, changeIds))) {
+			// Added in place: copying the list on each step would take time that grows with its square.
+			const list = steps.get(r.submissionId);
+			if (list) list.push(r.sectionId);
+			else steps.set(r.submissionId, [r.sectionId]);
+		}
 	for (const e of mine) {
 		const changed = e.type.startsWith('change.')
 			? (steps.get(e.submissionId ?? '') ?? [])
