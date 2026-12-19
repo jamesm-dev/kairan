@@ -724,7 +724,13 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 	const NOT_ACTION_MODULES: Record<string, string> = {
 		'accounts/demo':
 			'seeds a local database when it is first opened (db/index.ts), never in the hosted build',
+		'agents/acting':
+			'remembers which agent key a request runs under, for record() to mark; writes nothing',
 		'accounts/slowdown': 'attempt counters: bookkeeping, ADR-0003 and ADR-0021 rule 1',
+		'live/signals':
+			'tells people in this process that something is new; carries no text, writes nothing',
+		'notices/write':
+			'the notices record() writes in the same transaction as the entries they are about, ADR-0005',
 		'db/record': 'record() itself: the one writer every action goes through, ADR-0005',
 		'db/schema': 'table definitions; the words are in comments',
 		'db/postgres': 'a connection address is edited, not a row',
@@ -734,6 +740,8 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'management/ops':
 			"the project board (board.db) the dashboard writes, not Kairan's record; dev only",
 		'jobs/run': 'one row for each time a job ran (job_run), ADR-0010',
+		'rounds/clash-core':
+			'works out the clashes among waiting changes from what is stored; only reads',
 		'rounds/merge': 'a hash is updated, no row',
 		'session-cookie': 'a cookie is deleted, no row',
 		'checks/kick':

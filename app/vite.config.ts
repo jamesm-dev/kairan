@@ -62,7 +62,12 @@ export default defineConfig(({ command, mode }) => {
 			// Vitest swaps every stylesheet for nothing. These two are read as text (`?raw`) by the
 			// downloads, which inline them into the files they make.
 			css: { include: [/[\\/](app|markdown)\.css\?raw$/] },
-			include: ['src/**/*.test.ts', 'netlify/**/*.test.ts', 'evals/**/*.test.ts']
+			include: [
+				'src/**/*.test.ts',
+				'netlify/**/*.test.ts',
+				'evals/**/*.test.ts',
+				'tools/**/*.test.ts'
+			]
 		}
 	};
 });

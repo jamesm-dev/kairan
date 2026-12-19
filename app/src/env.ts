@@ -48,6 +48,27 @@ export const variables = defineEnvVars({
 			"The site's own address, which Netlify sets: where the background function is reached. Never taken from a request.",
 		schema: (value) => value || undefined
 	},
+	// Email and live notices (Phase 3). Each is optional: without them the site sends no email and the live
+	// service is not used, and nothing fails. The scheduled functions read process.env themselves.
+	EMAIL_API_KEY: {
+		description:
+			"The email service's key, set in Netlify, never in a file. Unset, the published site sends no email; on a computer the emails are written to the outbox page instead.",
+		schema: (value) => value?.trim() || undefined
+	},
+	EMAIL_FROM: {
+		description: 'The address emails come from. Unset, none are sent.',
+		schema: (value) => value?.trim() || undefined
+	},
+	LIVE_SIGNING_KEY: {
+		description:
+			"The secret that signs each person's private live channel (ADR-0024). Unset, the live service is not used and open pages catch up on their own.",
+		schema: (value) => value?.trim() || undefined
+	},
+	LIVE_WSS_URL: {
+		description:
+			"The live service's one secure-websocket address (wss://…). Unset, the live service is not used.",
+		schema: (value) => value?.trim() || undefined
+	},
 	// The /management dashboard exists only outside the published site, and these are for tests.
 	MANAGEMENT_STATE: {
 		description:
