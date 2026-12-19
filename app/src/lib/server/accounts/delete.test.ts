@@ -2,18 +2,24 @@ import { createHash } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
+import { actingThrough } from '#lib/server/agents/acting.ts';
+import { authenticate, createToken, listTokens } from '#lib/server/agents/tokens.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	account,
 	document,
 	documentShare,
 	draft,
+	emailOutbox,
 	event,
 	invite,
 	membership,
 	newDraft,
+	notice,
+	noticeSetting,
 	organization,
 	recoveryCode,
+	reminderSent,
 	session,
 	submission,
 	submissionStep,
@@ -444,5 +450,61 @@ describe('TSK-0055CE deleting one’s own account', () => {
 		expect(await db().$count(event)).toBe(before);
 		const [row] = await db().select().from(account).where(eq(account.id, t.member.id));
 		expect(row!.deletedAt).toEqual(later(1000));
+	});
+
+	it('TSK-8E969D deleting the account withdraws its keys and removes its notices, settings, reminders and kept emails', async () => {
+		const t = await team();
+		const me = t.member;
+		const key = await createToken(db(), me.id, { name: 'Helper' }, T0);
+		if (!key.ok) throw new Error(key.problem);
+		expect((await authenticate(db(), `Bearer ${key.token}`, 'c-k', T0)).ok).toBe(true);
+		const [anEvent] = await db().select().from(event).limit(1);
+		await db().insert(notice).values({
+			accountId: me.id,
+			documentId: t.documentId,
+			organizationId: t.organizationId,
+			eventId: anEvent!.id,
+			kind: 'update',
+			needsYou: false,
+			at: T0
+		});
+		await db().insert(noticeSetting).values({ accountId: me.id, kind: 'update' });
+		await db()
+			.insert(reminderSent)
+			.values({ accountId: me.id, documentId: t.documentId, deadline: T0, sentAt: T0 });
+		await db()
+			.insert(emailOutbox)
+			.values({ toAddress: me.email, subject: 's', body: 'b', link: 'l', createdAt: T0 });
+		expect(await deleteAccount(db(), me.id, { password: PASSWORD }, later(1000), 'c-d')).toEqual({
+			ok: true
+		});
+		expect(await listTokens(db(), me.id)).toEqual([]);
+		expect(await authenticate(db(), `Bearer ${key.token}`, 'c-k', later(2000))).toMatchObject({
+			ok: false,
+			status: 401
+		});
+		expect(await db().$count(notice, eq(notice.accountId, me.id))).toBe(0);
+		expect(await db().$count(noticeSetting, eq(noticeSetting.accountId, me.id))).toBe(0);
+		expect(await db().$count(reminderSent, eq(reminderSent.accountId, me.id))).toBe(0);
+		expect(await db().$count(emailOutbox, eq(emailOutbox.toAddress, me.email))).toBe(0);
+	});
+
+	it('TSK-6A5C61 no key reaches it: deleting an account is refused inside an agent\u2019s request, and nothing changes', async () => {
+		const t = await team();
+		const acting = {
+			accountId: t.member.id,
+			organizationId: t.organizationId,
+			label: 'Member 2',
+			tokenId: 't',
+			tokenName: 'Helper'
+		};
+		const before = await db().$count(event);
+		const refused = await actingThrough(acting, () =>
+			deleteAccount(db(), t.member.id, { password: PASSWORD }, later(1000), 'c-a')
+		);
+		expect(refused).toMatchObject({ ok: false });
+		expect(await db().$count(event)).toBe(before);
+		const [row] = await db().select().from(account).where(eq(account.id, t.member.id));
+		expect(row!.deletedAt).toBeNull();
 	});
 });

@@ -85,3 +85,44 @@ import { pgTable } from 'drizzle-orm/pg-core';`;
 		]);
 	});
 });
+
+/**
+ * TSK-9D2A4C The agent endpoint is a way into documents like a page is, and holds to the same rule: what it
+ * serves comes through the access check and the service functions the pages call, never from the tables or
+ * from a query of its own. Its tests are outside the check: they set up and read the tables on purpose.
+ */
+describe('TSK-9D2A4C the agent endpoint never reaches around the access check', () => {
+	const files = filesUnder(join(ROOT, 'src/lib/server/mcp')).filter(
+		(f) => !/\.(test|fixture)\.ts$/.test(f)
+	);
+
+	it('looks at real files', () => {
+		expect(files.length).toBeGreaterThan(5);
+		expect(files.some((f) => f.endsWith('respond.ts'))).toBe(true);
+	});
+
+	it('imports no value from documents/read.ts and nothing from db/schema.ts or drizzle-orm', () => {
+		const offences: string[] = [];
+		for (const file of files) {
+			for (const found of importsOf(readFileSync(file, 'utf8'))) {
+				const reader =
+					/(^|\/)documents\/read(\.ts)?$/.test(found.from) || found.from === './read.ts';
+				const tables = /(^|\/)db\/schema(\.ts)?$/.test(found.from);
+				const queries = found.from === 'drizzle-orm' || found.from.startsWith('drizzle-orm/');
+				if ((reader && !found.typeOnly) || tables || queries)
+					offences.push(`${file.slice(ROOT.length)}: ${found.what} from ${found.from}`);
+			}
+		}
+		expect(offences).toEqual([]);
+	});
+
+	it('logs no key, no argument and no document text', () => {
+		// Every console call there is names a fixed sentence and the database's own answer (loggable), nothing more.
+		const calls: string[] = [];
+		for (const file of files) {
+			for (const m of readFileSync(file, 'utf8').matchAll(/console\.\w+\(([^;]*)\);/g))
+				calls.push(`${file.slice(ROOT.length)}: ${m[1]}`);
+		}
+		for (const line of calls) expect(line).toMatch(/'mcp: [^']+', loggable\(error\)/);
+	});
+});

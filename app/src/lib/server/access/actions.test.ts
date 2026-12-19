@@ -504,7 +504,9 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/found': () => import('#lib/server/rounds/found.ts'),
 		'rounds/pass': () => import('#lib/server/rounds/pass.ts'),
 		'findings/suggestions': () => import('#lib/server/findings/suggestions.ts'),
-		'findings/shown': () => import('#lib/server/findings/shown.ts')
+		'findings/shown': () => import('#lib/server/findings/shown.ts'),
+		'agents/tokens': () => import('#lib/server/agents/tokens.ts'),
+		'agents/evidence': () => import('#lib/server/agents/evidence.ts')
 	};
 
 	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
@@ -621,7 +623,14 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/found.offeredCombine',
 		'rounds/found.standingOfFound',
 		'findings/suggestions.fittedWords',
-		'findings/shown.checksShown'
+		'findings/shown.checksShown',
+		'agents/tokens.listTokens',
+		'agents/tokens.bearerOf',
+		'agents/tokens.checkName',
+		'agents/tokens.fingerprintOf',
+		'agents/evidence.plain',
+		'agents/evidence.wordsShownTo',
+		'agents/evidence.checkEvidence'
 	]);
 
 	/** Writes, but the record is not meant to hold it. The reason names the decision. */
@@ -661,7 +670,19 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'rounds/settling.takeStepOut':
 			'takes a step out of a waiting change inside the record() of the answer that settles it, which writes its clash.dropped entry, and queues its check again, ADR-0020 and ADR-0032',
 		'findings/suggestions.editSuggestion':
-			'opens a suggestion as the actor’s own draft, which writes no entry like every draft, ADR-0017 and ADR-0018'
+			'opens a suggestion as the actor’s own draft, which writes no entry like every draft, ADR-0017 and ADR-0018',
+		'agents/tokens.createToken':
+			'a personal key: only its SHA-256 is stored, and making one is bookkeeping like a session, ADR-0009 and ADR-0033',
+		'agents/tokens.withdrawToken':
+			'a key is switched off by its person: bookkeeping like a session ending, ADR-0009 and ADR-0033',
+		'agents/tokens.withdrawAll':
+			'every key of a deleted account is switched off, inside the deletion that is recorded, ADR-0009 and ADR-0021',
+		'agents/tokens.releaseRequest':
+			'gives a counted request back when the other count refused it, as a sign-in’s try is given back, ADR-0009 and ADR-0033',
+		'agents/tokens.claimRequest':
+			'counts a key’s requests in the attempt counters, like a sign-in is counted, ADR-0009 and ADR-0033',
+		'agents/tokens.authenticate':
+			'looks the key up afresh and writes its last use and the counters: bookkeeping, ADR-0009 and ADR-0033'
 	};
 
 	it('puts each export in exactly one list, and every listed name still exists', async () => {
@@ -750,6 +771,8 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'the clash checker’s waiting line (check_entry): queue bookkeeping, written inside the record() of the change it checks, ADR-0010',
 		'checks/worker':
 			'the checker’s worker: takes and finishes entries of its waiting line, and writes what it found through checks/write; no person calls it, ADR-0010 and ADR-0032',
+		'agents/drafts':
+			'takes back an assistant’s own just-saved draft, only while unchanged: a draft is its author’s workspace, ADR-0018',
 		'notices/settings':
 			'how a person wants each kind of notice, their own setting: bookkeeping, ADR-0024',
 		'notices/daily':

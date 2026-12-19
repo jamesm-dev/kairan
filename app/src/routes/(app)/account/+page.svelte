@@ -18,6 +18,7 @@
 	} from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import { oneAtATime } from '../team/submit.svelte.ts';
+	import Tokens from './Tokens.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -154,6 +155,8 @@
 			{/if}
 		</section>
 	{/if}
+
+	<Tokens keys={data.assistantKeys} answer={form} />
 
 	<section class="space-y-3" aria-labelledby="codes-heading">
 		<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
