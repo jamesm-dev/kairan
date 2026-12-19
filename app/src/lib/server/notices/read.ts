@@ -7,10 +7,11 @@
  * Marking a notice read or picked up is bookkeeping, written here outside `record()` as sessions and
  * drafts are (ADR-0005): it changes nothing anyone else sees.
  */
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { noticeLine, noticeTitle, isKind, type NoticeKind } from '#lib/notices.ts';
 import { documentIdsWith } from '#lib/server/access/index.ts';
 import {
+	agentToken,
 	document,
 	draft,
 	event,
@@ -344,6 +345,57 @@ export async function markPickedUp(
 		.where(
 			and(eq(notice.accountId, accountId), inArray(notice.id, noticeIds), isNull(notice.pickedUpAt))
 		);
+}
+
+/** A key's marker (get_updates): the last notice its assistant said it dealt with. Null for a key not this person's. */
+export async function markerOf(db: Db, tokenId: string, accountId: string): Promise<number | null> {
+	const [row] = await db
+		.select({ marker: agentToken.marker })
+		.from(agentToken)
+		.where(and(eq(agentToken.id, tokenId), eq(agentToken.accountId, accountId)));
+	return row ? row.marker : null;
+}
+
+/**
+ * Moves a key's marker past `after`, the last notice its assistant says it has dealt with, and returns where it
+ * now stands (null for a key not this person's). It only goes forward, only for that key, and never past the
+ * newest notice there is: a number from nowhere must not hide the next ones. What the assistant says it has
+ * dealt with is what it has told the person, so only then is it noted as picked up (and the 15-minute email
+ * skipped): listing a notice is not delivering it. What an assistant may not see yet (the daily summary) is left
+ * alone. Bookkeeping, outside `record()`.
+ */
+export async function moveMarker(
+	db: Db,
+	{
+		tokenId,
+		accountId,
+		after,
+		now
+	}: { tokenId: string; accountId: string; after: number; now: Date }
+): Promise<number | null> {
+	const [{ newest } = { newest: 0 }] = await db
+		.select({ newest: sql<number>`coalesce(max(${notice.id}), 0)::int` })
+		.from(notice)
+		.where(eq(notice.accountId, accountId));
+	const upTo = Math.min(after, newest);
+	const [row] = await db
+		.update(agentToken)
+		.set({ marker: sql`greatest(${agentToken.marker}, ${upTo})` })
+		.where(and(eq(agentToken.id, tokenId), eq(agentToken.accountId, accountId)))
+		.returning({ marker: agentToken.marker });
+	if (!row) return null;
+	await db
+		.update(notice)
+		.set({ pickedUpAt: now })
+		.where(
+			and(
+				eq(notice.accountId, accountId),
+				lte(notice.id, upTo),
+				isNull(notice.pickedUpAt),
+				or(eq(notice.live, true), sql`${notice.summarisedAt} is not null`)
+			)
+		);
+	return row.marker;
 }
 
 /**

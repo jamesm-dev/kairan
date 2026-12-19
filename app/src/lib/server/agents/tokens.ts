@@ -146,6 +146,22 @@ export async function withdrawAll(tx: Db, accountId: string, now: Date): Promise
 		.where(and(eq(agentToken.accountId, accountId), isNull(agentToken.withdrawnAt)));
 }
 
+/**
+ * Whether a key still works and its person is still in a team, asked afresh with nothing remembered from before:
+ * what a held-open stream asks before each push and with each quiet line (TSK-3EE1CA). A person who has left
+ * the team has nothing to be told.
+ */
+export async function keyStillWorks(db: Db, tokenId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ accountId: agentToken.accountId })
+		.from(agentToken)
+		.innerJoin(account, eq(account.id, agentToken.accountId))
+		.where(
+			and(eq(agentToken.id, tokenId), isNull(agentToken.withdrawnAt), isNull(account.deletedAt))
+		);
+	return !!row && !!(await memberOf(db, row.accountId));
+}
+
 /** The key out of an `Authorization: Bearer …` header, or null for anything else. */
 export function bearerOf(header: string | null | undefined): string | null {
 	if (typeof header !== 'string') return null;
