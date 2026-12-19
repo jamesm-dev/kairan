@@ -143,6 +143,8 @@ function openStream(request: Request, deps: McpDeps, acting: Acting): Response {
 			}, beat);
 			const ending = setTimeout(end, lasts);
 			request.signal.addEventListener('abort', end);
+			// Gone before it started: the listener above never fires, so end now.
+			if (request.signal.aborted) end();
 			send('retry: 3000\n: connected\n\n');
 		},
 		cancel() {

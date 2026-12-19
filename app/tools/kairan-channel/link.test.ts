@@ -41,5 +41,7 @@ describe('the link to Kairan', () => {
 		expect(String((error as LinkError).message)).not.toContain('the key words');
 		expect(seen!.url).not.toContain('the key words');
 		expect(seen!.headers.get('authorization')).toBe('Bearer the key words');
+		// A redirect is refused, never followed with the key.
+		expect(seen!.redirect).toBe('error');
 	});
 });

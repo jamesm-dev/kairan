@@ -15,7 +15,6 @@ so there the helper falls back to reading the list every 30 seconds.
 
    ```
    read -rs KAIRAN_LIVE_TOKEN
-   export KAIRAN_LIVE_TOKEN
    ```
 
 3. Add the helper, with the full path to `main.ts` (Node 24 or later). Leave the scope at its default
@@ -23,7 +22,11 @@ so there the helper falls back to reading the list every 30 seconds.
 
    ```
    claude mcp add --env KAIRAN_TOKEN="$KAIRAN_LIVE_TOKEN" --env KAIRAN_URL=http://localhost:5173 --transport stdio kairan-live -- node <full path>/app/tools/kairan-channel/main.ts
+   unset KAIRAN_LIVE_TOKEN
    ```
+
+   The key is not exported, and is cleared straight after: nothing started from this shell later, Claude Code
+   included, can read it from the environment.
 
 4. Start Claude Code with channels on (interactive sessions only, a research preview):
 

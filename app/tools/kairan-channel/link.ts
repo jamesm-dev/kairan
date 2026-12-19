@@ -72,6 +72,8 @@ export function kairanLink(base: string, key: string, fetcher: typeof fetch = fe
 		try {
 			response = await fetcher(url, {
 				method: 'POST',
+				// Never follow a redirect: the key is for this address only.
+				redirect: 'error',
 				headers: {
 					...auth,
 					'content-type': 'application/json',
@@ -119,6 +121,7 @@ export function kairanLink(base: string, key: string, fetcher: typeof fetch = fe
 			try {
 				response = await fetcher(url, {
 					method: 'GET',
+					redirect: 'error',
 					headers: { ...auth, accept: 'text/event-stream' },
 					signal
 				});

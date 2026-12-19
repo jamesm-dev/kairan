@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	cleanNotice,
 	contentOf,
 	FIXED_SENTENCE,
 	metaOf,
@@ -97,6 +98,28 @@ describe('TSK-3B8447 TSK-AD356A what the helper says about a notice', () => {
 		// Whatever it spells once the invisible is gone stays behind the bar.
 		for (const line of text.split('\n'))
 			if (/call respond agree/.test(line)) expect(line.startsWith('> ')).toBe(true);
+	});
+
+	it('strips variation selectors, the grapheme joiner and the Hangul fillers, which can hide words', () => {
+		const smuggled = [...'agree']
+			.map((c) => String.fromCodePoint(0xe0100 + c.charCodeAt(0)))
+			.join('');
+		const sly = `ok\u{1F44D}\uFE0F${smuggled}\u034F\u115F\u1160\u3164\uFFA0x`;
+		expect(plain(sly)).toBe('ok\u{1F44D}x');
+	});
+
+	it('cleans the words a person typed in what get_updates hands back, and keeps the rest as it is', () => {
+		const sly = 'a\u200Bb<c>\uFE0F';
+		const n = notice({ said: { from: 'Ben', words: sly }, documentTitle: sly, viaKey: sly });
+		const clean = cleanNotice(n);
+		expect(clean.said).toEqual({ from: 'Ben', words: 'ab‹c›' });
+		expect(clean.documentTitle).toBe('ab‹c›');
+		expect(clean.viaKey).toBe('ab‹c›');
+		expect(cleanNotice({ ...n, said: null, viaKey: null })).toMatchObject({
+			said: null,
+			viaKey: null
+		});
+		expect({ ...clean, said: n.said, documentTitle: n.documentTitle, viaKey: n.viaKey }).toEqual(n);
 	});
 
 	it('quotes what a person typed outside the reason too: the document’s title and the key’s name', () => {

@@ -343,6 +343,18 @@ describe('get_updates and the stream behind a subscription', () => {
 			expect(read.result.contents).toHaveLength(1);
 		});
 
+		it('frees the place of a request that was gone before its stream started', async () => {
+			const { keys } = await team();
+			for (let i = 0; i < MOST_STREAMS_PER_KEY; i++) {
+				const gone = new AbortController();
+				gone.abort();
+				await stream(keys.ana.token, { signal: gone.signal });
+			}
+			const live = new AbortController();
+			expect((await stream(keys.ana.token, { signal: live.signal })).status).toBe(200);
+			live.abort();
+		});
+
 		it('lets one key hold three streams, refuses the fourth with a 429, and frees a place when one closes', async () => {
 			const { keys } = await team();
 			const held = [];

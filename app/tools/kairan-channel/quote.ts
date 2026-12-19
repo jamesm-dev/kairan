@@ -32,6 +32,10 @@ export function plain(text: string): string {
 			// Mongolian vowel separator, tag characters that spell words nobody sees), and the line and
 			// paragraph separators.
 			.replace(/[\p{Cf}\u2028\u2029]/gu, '')
+			// Characters that show nothing but can carry text a model reads and a person does not: variation
+			// selectors (which can smuggle words after an emoji), the combining grapheme joiner and the Hangul
+			// fillers.
+			.replace(/[\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u034F\u115F\u1160\u3164\uFFA0]/gu, '')
 			.replace(/</g, '‹')
 			.replace(/>/g, '›')
 	);
@@ -51,6 +55,19 @@ export function quote(words: string): string {
 }
 
 /** What the event says of one notice, as Kairan's `get_updates` gave it. */
+/**
+ * A notice with the words people typed made plain (the reason, the document's title, the key's name), for the
+ * get_updates pass-through: the same cleaning the channel events get. They stay another person's words: data.
+ */
+export function cleanNotice(n: Notice): Notice {
+	return {
+		...n,
+		said: n.said ? { from: n.said.from, words: plain(n.said.words) } : null,
+		documentTitle: plain(n.documentTitle),
+		viaKey: n.viaKey === null ? null : plain(n.viaKey)
+	};
+}
+
 export type Notice = {
 	id: number;
 	kind: string;
