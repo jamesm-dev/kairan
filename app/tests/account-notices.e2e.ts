@@ -134,21 +134,20 @@ test('TSK-49C36D the help page for Claude Code is linked from the keys and says 
 
 	const text = await page.locator('main').innerText();
 	const origin = new URL(page.url()).origin;
-	const here = ['localhost', '127.0.0.1'].includes(new URL(page.url()).hostname)
-		? origin
-		: 'http://localhost:5173';
 	expect(text).toContain(
 		`claude mcp add --transport http kairan ${origin}/mcp --header "Authorization: Bearer $KAIRAN_TOKEN"`
 	);
 	expect(text).toContain(
-		`claude mcp add --env KAIRAN_TOKEN="$KAIRAN_LIVE_TOKEN" --env KAIRAN_URL=${here} --transport stdio kairan-live -- node`
+		`claude mcp add --env KAIRAN_TOKEN="$KAIRAN_LIVE_TOKEN" --env KAIRAN_URL=${origin} --transport stdio kairan-live -- node`
 	);
 	expect(text).toContain('read -rs KAIRAN_LIVE_TOKEN');
 	expect(text).toContain('PowerShell');
 	expect(text).toContain('--dangerously-load-development-channels server:kairan-live');
 	expect(text).toContain('read -rs KAIRAN_TOKEN');
 	expect(text).toContain('.mcp.json');
-	expect(text).toContain('It never answers for you on its own');
+	expect(text).toContain('Kairan tells it to answer a round or a clash only when you say so');
+	expect(text).toContain('unset KAIRAN_TOKEN KAIRAN_LIVE_TOKEN');
+	expect(text).not.toMatch(/export KAIRAN/);
 	// No key words on the page: it has none to show.
 	expect(text).not.toMatch(/kairan_[\w-]{43}/);
 

@@ -3,8 +3,9 @@
 A shared team document where an AI mediator catches contradictions, the people involved settle them,
 and every line keeps the reason it says what it says.
 
-This is Phase 0: one example procedure, read from a real database, with the checks, the background
-jobs and the clash checker's test set around it. Accounts, editing and approval come in Phase 1.
+Phases 0 to 3 are built: accounts and teams, editing with approval rounds, the clash checker and settling
+what it finds, History, and assistants that work through a personal key with live notices. Phase 4 (owners and
+upkeep) and Phase 5 come next. Everything runs on your own computer, as below.
 
 Every command below runs in this folder, `app/`.
 
@@ -88,6 +89,53 @@ The demo is only in a local copy. Sign-in shows the demo account; the others use
    reason quoted. Keep your line, accept theirs, or say it is not a clash.
 5. Start again by deleting `.pglite/`. `demo@kairan.test` is the team owner and sees everything.
 
+## Try Phase 3 on your computer
+
+Phase 3 lets a person's AI assistant work in Kairan with a key of their own, and tells people about what
+needs them as it happens. Everything below runs on this computer, with nothing to pay for in Kairan (Claude Code itself needs an
+Anthropic sign-in or plan).
+
+1. Run `pnpm dev` in `app/` and sign in as `editor@kairan.test` with `demo-password`.
+2. **Make a key.** Open Account, then "Keys for your AI assistant", give the key a name such as "Claude Code
+   on my laptop" and press "Make a key". It is shown once: copy it. Everyone on the team sees the key's name in
+   History next to each change or answer it sent, and only you see the words you gave it.
+3. **Connect Claude Code.** The page `/account/claude-code` (linked under the keys) has the commands, with this
+   computer's own address filled in. In short, in the folder you want it in (the default setting registers Kairan for that folder only), in Git Bash or a Mac or Linux terminal:
+
+   ```sh
+   read -rs KAIRAN_TOKEN        # paste the key, press Enter
+   claude mcp add --transport http kairan http://localhost:5173/mcp --header "Authorization: Bearer $KAIRAN_TOKEN"
+   unset KAIRAN_TOKEN KAIRAN_LIVE_TOKEN
+   ```
+
+   Ask Claude Code to list your Kairan documents, read one, draft a change and send it in. Kairan tells it to
+   answer a change or a clash only when you say so, and to pass on your own words, which are kept with the
+   answer for you to check. That is an instruction to the assistant, not something Kairan can enforce.
+
+4. **See live notices.** Sign in as `writer@kairan.test` in a private window, open **Day one handover**
+   and send in a change; with the first window open on the Dashboard, the notice shows within a couple of
+   seconds without reloading, at the top if it needs your answer. To have Claude Code say it as well, make a
+   second key and follow step 3 of the help page (the live helper, `tools/kairan-channel/README.md`). Which
+   notices come straight away, which wait for a daily summary and which are emailed is set under Account,
+   "Notices".
+5. **See the email.** Nothing is sent from a computer. Open `/dev/outbox`: it lists the emails Kairan would
+   have sent, and "Run it as if later" moves the clock 16 minutes, which is when a notice nobody picked up
+   becomes an email. The page does not exist on the published site.
+
+**Not live yet**
+
+- **Live notices on the published site.** The code is there but off: it waits for the one-day test of
+  Supabase's live service and for the owner's choice of signing key. Until then a published page shows new
+  notices only when the person opens another page or reloads, and the live helper is offered only on your own
+  computer for now.
+- **Real email.** Published, Kairan sends no email until an email service is chosen and its address list is
+  confirmed (`EMAIL_API_KEY` and `EMAIL_FROM` stay empty).
+- **The Claude app** (phone and desktop). It needs the site published, or a tunnel to this computer, and
+  the owner's yes. It cannot give each person a key of their own: that needs sign-in through OAuth, a later epic.
+
+The scripted proof that an assistant gets the same result as the pages is
+`src/lib/server/mcp/parity.test.ts`; the scripted run through a real server is `tests/agent-tools.e2e.ts`.
+
 ## Where things are
 
 | Folder                                        | Holds                                                                      |
@@ -100,6 +148,9 @@ The demo is only in a local copy. Sign-in shows the demo account; the others use
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
 | `src/lib/server/checks/`, `findings/`         | The waiting line and its worker, and what the checker found                |
+| `src/lib/server/agents/`, `mcp/`              | Keys, and the tools an assistant calls at `/mcp`                           |
+| `src/lib/server/notices/`, `live/`, `email/`  | Notices, live signals, the outbox and the emails                           |
+| `tools/kairan-channel/`                       | The live helper for Claude Code                                            |
 | `src/lib/clashes.ts`                          | Rules for clashes the checker finds: pure functions                        |
 | `drizzle/`                                    | Migrations. Change `schema.ts`, run `pnpm db:generate`, read what it wrote |
 
