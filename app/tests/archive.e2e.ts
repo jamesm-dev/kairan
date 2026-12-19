@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
 	makeDepartment,
 	makeDocument,
@@ -41,6 +41,8 @@ test.describe('TSK-20EB87 archive and restore', () => {
 		expect(made.ok(), await made.text()).toBe(true);
 		const department = await makeDepartment(page, [WRITER], role);
 		const doc = await makeDocument(page, department.id);
+		// The document's own entry in a list, by its address: the notices bar above a list can name it too.
+		const listed = (p: Page) => p.locator(`main a[href="${doc.path}"]`);
 
 		// The owner holds no doc:delete here: no control, and the server refuses it.
 		await page.goto(doc.path);
@@ -53,7 +55,7 @@ test.describe('TSK-20EB87 archive and restore', () => {
 		});
 		expect(refused.status()).toBe(400);
 		await page.goto('/documents');
-		await expect(page.getByRole('link', { name: doc.title })).toBeVisible();
+		await expect(listed(page)).toBeVisible();
 
 		// The writer archives it, with a reason.
 		const writer = await windowFor(browser, WRITER, info);
@@ -69,7 +71,7 @@ test.describe('TSK-20EB87 archive and restore', () => {
 
 		// It is in no list, and the owner (who may not restore) sees it read-only, marked Archived.
 		await page.goto('/documents');
-		await expect(page.getByRole('link', { name: doc.title })).toHaveCount(0);
+		await expect(listed(page)).toHaveCount(0);
 		await page.goto(doc.path);
 		await expect(page.getByRole('heading', { name: 'Archived', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Restore', exact: true })).toHaveCount(0);
@@ -78,14 +80,14 @@ test.describe('TSK-20EB87 archive and restore', () => {
 
 		// The writer finds it under Archived and brings it back.
 		await writer.goto('/documents');
-		await expect(writer.getByRole('link', { name: doc.title })).toHaveCount(0);
+		await expect(listed(writer)).toHaveCount(0);
 		await writer.getByRole('link', { name: 'Archived', exact: true }).click();
 		await expect(writer.getByRole('heading', { level: 1, name: 'Archived' })).toBeVisible();
 		await writer.waitForLoadState('networkidle');
 		await writer.getByRole('button', { name: `Restore ${doc.title}` }).click();
-		await expect(writer.getByRole('link', { name: new RegExp(doc.title) })).toHaveCount(0);
+		await expect(listed(writer)).toHaveCount(0);
 		await writer.goto('/documents');
-		await expect(writer.getByRole('link', { name: new RegExp(doc.title) })).toBeVisible();
+		await expect(listed(writer)).toBeVisible();
 		await writer.goto(doc.path);
 		await expect(writer.getByText('Archive this document')).toBeVisible();
 		await expect(writer.getByText('Brought it back').first()).toBeAttached();

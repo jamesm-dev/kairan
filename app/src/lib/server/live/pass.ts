@@ -65,7 +65,8 @@ export type PassDeps = {
 /**
  * POST /notices/pass. The person is the session or, when an `Authorization` header is present, that key and
  * nothing else (the cookie is then ignored): never anything the request says about who. The answer is for
- * that person only, `{ url, topic, pass, expiresAt }`, and is never kept.
+ * that person only, `{ url, topic, pass, expiresAt, lastsMs }`, and is never kept. `lastsMs` is how long the
+ * pass lasts, so a browser times its renewal from when the answer arrived, not by its own clock against ours.
  */
 export async function handlePass(request: Request, deps: PassDeps): Promise<Response> {
 	const { settings } = deps;
