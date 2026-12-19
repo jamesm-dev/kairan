@@ -9,11 +9,14 @@
  * words the person may not see: a hidden text is simply not compared, and the answer is the same whether or
  * not it matches. Never a whole `event` row, whose `evidence` is for its own person.
  */
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { KINDS, noticeLine, noticeTitle } from '#lib/notices.ts';
 import { documentIdsWith, listDocumentsFor } from '#lib/server/access/index.ts';
-import { event, notice, section } from '#lib/server/db/schema.ts';
+import { event, section, submission, submissionAnswer } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { LINE_TYPES } from '#lib/server/documents/line.ts';
+import { noticesFor } from '#lib/server/notices/read.ts';
+import { CHANGE_AGREED, CHANGE_BACK, QUIET_EVENTS } from '#lib/server/rounds/events.ts';
 import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
 import { NOT_FOUND } from '#lib/server/team/index.ts';
@@ -72,8 +75,8 @@ function wordsIn(value: unknown, into: string[], depth = 0): void {
 /**
  * The words an assistant of this person may have read, and no others: what get_pending and read_document
  * show (the same `documentPending` the pages use, bounded as they are), the lines and titles of the
- * documents they can read, the newest reasons on the document asked about, and the reasons behind their own
- * notices. A suggestion only its author sees, a wording pass, and the entries that carry them are NOT here.
+ * documents they can read, the newest reasons and settled objections on the document asked about, as History and
+ * its lines' records show them, and what their own notices say. A suggestion only its author sees, a wording pass, and the entries that carry them are NOT here.
  */
 export async function wordsShownTo(
 	db: Db,
@@ -117,23 +120,51 @@ export async function wordsShownTo(
 	if (waitingIds.length > 0) await lines(inArray(section.documentId, waitingIds));
 	const others = ids.filter((id) => id !== documentId && !open.has(id));
 	if (others.length > 0) await lines(inArray(section.documentId, others));
-	// Reasons, as History shows them: the words people gave, on this document, newest first.
+	// Reasons, as History and a line's record (`get_decision_record` too) show them to every reader: the words
+	// people gave on this document, newest first. History leaves out QUIET_EVENTS, and a line's record shows some
+	// of them again, those on a line, such as the checker's explanation of a clash it found. Any other quiet
+	// entry nobody is shown: what of it a person sees, Pending shows, and that is read above.
 	for (const e of await db
 		.select({ reason: event.reason })
 		.from(event)
-		.where(eq(event.documentId, documentId))
+		.where(
+			and(
+				eq(event.documentId, documentId),
+				or(
+					notInArray(event.type, QUIET_EVENTS),
+					and(inArray(event.type, LINE_TYPES), isNotNull(event.sectionId))
+				)
+			)
+		)
 		.orderBy(desc(event.id))
 		.limit(MOST_REASONS))
 		wordsIn(e.reason, into);
-	// And what the notices the person got say, as their list shows them.
-	for (const n of await db
-		.select({ reason: event.reason })
-		.from(notice)
-		.innerJoin(event, eq(event.id, notice.eventId))
-		.where(and(eq(notice.accountId, accountId), inArray(notice.documentId, ids)))
-		.orderBy(desc(notice.id))
+	// Objections, as History and a line's record show them once the change is settled: everyone sees why.
+	// The newest settled changes only, so the check never grows with the record.
+	const settled = db
+		.select({ id: event.submissionId })
+		.from(event)
+		.where(and(eq(event.documentId, documentId), inArray(event.type, [CHANGE_AGREED, CHANGE_BACK])))
+		.orderBy(desc(event.id))
+		.limit(MOST_REASONS);
+	for (const a of await db
+		.select({ reason: submissionAnswer.reason })
+		.from(submissionAnswer)
+		.innerJoin(submission, eq(submission.id, submissionAnswer.submissionId))
+		.where(
+			and(
+				eq(submission.documentId, documentId),
+				eq(submissionAnswer.answer, 'object'),
+				inArray(submissionAnswer.submissionId, settled)
+			)
+		)
+		.orderBy(sql`${submissionAnswer.answeredAt} desc nulls last`)
 		.limit(MOST_REASONS))
-		wordsIn(n.reason, into);
+		wordsIn(a.reason, into);
+	// And what the person's notices say, as their list builds them: a round's notice shows the change's own
+	// reason. Only the words someone wrote: the notices' own wording is compared apart (noticeWords).
+	const listed = await noticesFor(db, accountId, { limit: MOST_REASONS, withWaiting: false, now });
+	for (const n of listed.items) wordsIn(n.why?.words ?? null, into);
 	return into;
 }
 

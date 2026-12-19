@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actionWorld } from '#lib/server/actions.fixture.ts';
 import { createDocument } from '#lib/server/editor/index.ts';
 import { eq } from 'drizzle-orm';
-import { document, event, submission, suggestion } from '#lib/server/db/schema.ts';
+import { document, event, notice, submission, suggestion } from '#lib/server/db/schema.ts';
+import { lineRecord } from '#lib/server/documents/line.ts';
+import { sectionsOf } from '#lib/server/editor/sections.ts';
+import { CLASH_FOUND } from '#lib/server/rounds/events.ts';
+import { advanceDocument } from '#lib/server/rounds/index.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -147,6 +151,7 @@ describe('TSK-7162F8 TSK-AD356A the person’s own words as evidence', () => {
 			'Please tidy this step into: Count every till twice, then sign the sheet.';
 		const hiddenPass = 'Tidied wording for the whole document: Open, count, lock, in that order.';
 		const hiddenEntry = 'Something the checker offered that History never shows to anyone at all.';
+		const hiddenReason = 'Why the checker offered it, which no page shows to anybody either.';
 		await db()
 			.insert(suggestion)
 			.values([
@@ -168,7 +173,8 @@ describe('TSK-7162F8 TSK-AD356A the person’s own words as evidence', () => {
 				type: 'suggestion.offered',
 				actorLabel: 'Checker',
 				at: at(1),
-				after: hiddenEntry
+				after: hiddenEntry,
+				reason: hiddenReason
 			});
 		const alike = (text: string) => text.replace(/[a-z]/g, 'q');
 		// Cat (not its author) must not see the wording; Viewer cannot edit, so not the pass; nobody sees the entry.
@@ -176,7 +182,9 @@ describe('TSK-7162F8 TSK-AD356A the person’s own words as evidence', () => {
 			[cat, hiddenWording],
 			[view, hiddenPass],
 			[cat, hiddenEntry],
-			[view, hiddenEntry]
+			[view, hiddenEntry],
+			[cat, hiddenReason],
+			[view, hiddenReason]
 		] as const) {
 			const matching = await check(who, s.id, hidden);
 			const other = await check(who, s.id, alike(hidden));
@@ -187,6 +195,49 @@ describe('TSK-7162F8 TSK-AD356A the person’s own words as evidence', () => {
 		expect((await wordsShownTo(db(), cat, s.id, new Set([s.id]), NOW)).join('\n')).not.toContain(
 			'tidy this step'
 		);
+	});
+
+	it("refuses what a line's record shows every reader, such as the checker's explanation of a clash it found", async () => {
+		const s = await world.shop(['Editor', 'Viewer']);
+		const [, view] = s.people as [string, string];
+		const line = (await sectionsOf(db(), s.id)).find((x) => x.text.includes('Lock the door'))!;
+		const explained =
+			'The change counts the till twice, but this line says it is counted once at closing.';
+		await db()
+			.insert(event)
+			.values({
+				documentId: s.id,
+				organizationId: s.orgId,
+				sectionId: line.id,
+				type: CLASH_FOUND,
+				actorLabel: 'Checker',
+				at: at(1),
+				reason: explained
+			});
+		// The reader sees it on the line's record (and get_decision_record, which reads the same), so it is compared.
+		const shown = await lineRecord(db(), view, s.id, line.id);
+		expect(shown!.entries.map((e) => e.reason)).toContain(explained);
+		expect(await check(view, s.id, explained)).toBe(NOT_THEIR_WORDS);
+	});
+
+	it("refuses another approver's objection once the change is settled, with no notice of it", async () => {
+		const s = await world.shop(['Editor', 'Approver', 'Viewer']);
+		const [ben, ana, view] = s.people as [string, string, string];
+		const sent = await world.submit(
+			s,
+			ben,
+			'1. Open the shop\n2. Count the till twice\n3. Lock the door\n',
+			'A change.',
+			at(1)
+		);
+		expect(sent.ok).toBe(true);
+		const objection = 'No, we count the till once at closing, and that has always been enough.';
+		expect(await world.say(s, ana, 'object', at(2), objection)).toMatchObject({ ok: true });
+		await advanceDocument(db(), s.id, at(60));
+		expect((await world.only(s)).status).not.toBe('waiting');
+		// History shows the objection to every reader now. The reader has no notice that carries it.
+		await db().delete(notice).where(eq(notice.accountId, view));
+		expect(await check(view, s.id, objection)).toBe(NOT_THEIR_WORDS);
 	});
 
 	it('reads a bounded amount however long the record has grown', async () => {

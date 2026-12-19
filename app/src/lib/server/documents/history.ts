@@ -574,8 +574,9 @@ export async function documentHistory(
 		)
 	];
 	if (unmarked.length > 0) {
+		// One row per change, its newest: a change revised many times costs no more to read.
 		const sent = await db
-			.select({
+			.selectDistinctOn([event.submissionId], {
 				submissionId: event.submissionId,
 				actorLabel: event.actorLabel,
 				viaAgent: event.viaAgent,
@@ -592,9 +593,9 @@ export async function documentHistory(
 					inArray(event.submissionId, unmarked)
 				)
 			)
-			.orderBy(desc(event.id));
+			.orderBy(event.submissionId, desc(event.id));
 		for (const e of sent)
-			if (e.submissionId && !sentIn.has(e.submissionId))
+			if (e.submissionId)
 				sentIn.set(e.submissionId, {
 					label: e.actorLabel,
 					via: e.viaAgent,
