@@ -1,7 +1,7 @@
 ---
 title: Gated Documents And Overrides
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [epic, agreeing]
 status: planned
 theme: Agreeing On Changes
@@ -38,4 +38,5 @@ Gating is one more state between a closed round and the official text.
 
 - Theme: [[Agreeing On Changes]]
 - From: [[Owner Gating And Overrides]] · [[Roles Per Document]]
+- Decisions: [[ADR-0037 Document Owners Sign-Off And Overrides]]
 - Phase: 4, in [[ROADMAP]]

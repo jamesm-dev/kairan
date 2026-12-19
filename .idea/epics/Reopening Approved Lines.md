@@ -1,7 +1,7 @@
 ---
 title: Reopening Approved Lines
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [epic, agreeing]
 status: planned
 theme: Agreeing On Changes
@@ -37,4 +37,5 @@ A reopen is a submission that points at the event it questions.
 
 - Theme: [[Agreeing On Changes]]
 - From: [[Reopen With A Reason]]
+- Decisions: [[ADR-0038 Reopening Freshness And Draft Warnings]] · [[ADR-0037 Document Owners Sign-Off And Overrides]]
 - Phase: 4, in [[ROADMAP]]

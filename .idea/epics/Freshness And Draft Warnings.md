@@ -1,7 +1,7 @@
 ---
 title: Freshness And Draft Warnings
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [epic, upkeep]
 status: planned
 theme: Staying Current
@@ -38,4 +38,5 @@ Both run from the scheduled job that closes rounds. Neither uses the AI.
 
 - Theme: [[Staying Current]]
 - From: [[Freshness Checks]] · [[Draft Collision Warnings]]
+- Decisions: [[ADR-0038 Reopening Freshness And Draft Warnings]]
 - Phase: 4, in [[ROADMAP]]
