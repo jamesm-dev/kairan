@@ -69,4 +69,17 @@ describe('lastEditorOf', () => {
 		expect(await lastEditorOf(db(), s.id, s.orgId, second!.id)).toMatchObject({ accountId: null });
 		expect(await lastEditorOf(db(), s.id, s.orgId, crypto.randomUUID())).toBeNull();
 	});
+
+	it('with wordsOnly, skips a move and a change of list number only', async () => {
+		const s = await shop(['Editor', 'Editor'], { gated: false });
+		const [ana, ben] = s.people as [string, string];
+		const [, two] = await sectionsOf(db(), s.id);
+		await submit(s, ana, TEXT.replace('Count the till', 'Count the till twice'), 'Clearer.', at(1));
+		// Ben removes step 1: the others are only renumbered.
+		await submit(s, ben, '1. Count the till twice\n2. Lock the door\n', 'No opening.', at(2));
+		expect((await lastEditorOf(db(), s.id, s.orgId, two!.id))!.accountId).toBe(ben);
+		expect((await lastEditorOf(db(), s.id, s.orgId, two!.id, { wordsOnly: true }))!.accountId).toBe(
+			ana
+		);
+	});
 });

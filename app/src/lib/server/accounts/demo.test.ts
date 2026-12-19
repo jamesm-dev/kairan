@@ -12,6 +12,7 @@ import {
 	foundClashSide,
 	section
 } from '#lib/server/db/schema.ts';
+import { asksFor } from '#lib/server/freshness/index.ts';
 import { waitingOn } from '#lib/server/rounds/index.ts';
 import { eq } from 'drizzle-orm';
 import { drainAll } from '#lib/server/checks/worker.ts';
@@ -21,6 +22,7 @@ import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
 import {
 	ACTIVITY_DOCUMENT,
 	DEMO_ACCOUNT,
+	FRESHNESS_DOCUMENT,
 	ONBOARDING_DOCUMENT,
 	ONBOARDING_LINE,
 	seedDemoAccount
@@ -194,5 +196,30 @@ describe('TSK-813902 the demo has a gated onboarding document to try the clash c
 		expect((await documentPending(opened.db, owner, id))!.clashCount).toBe(1);
 		const waiting = await waitingFor(opened.db, ana, later);
 		expect(waiting.settle.filter((w) => w.id === id).map((w) => w.clashes)).toEqual([1]);
+	});
+});
+
+describe('TSK-82CBE9 the demo has a document with steps past their window and an ask already made', () => {
+	it('asks the demo owner, who sees them on the Fresh page and may confirm one, once, and seeding again asks nobody', async () => {
+		const opened = await openLocal('memory://');
+		try {
+			await seedDemoAccount(opened.db, NOW);
+			const owner = (
+				await opened.db
+					.select({ id: account.id })
+					.from(account)
+					.where(eq(account.email, DEMO_ACCOUNT.email))
+			)[0]!.id;
+			const page = await asksFor(opened.db, owner, FRESHNESS_DOCUMENT.id, NOW);
+			expect(page!.sections.length).toBeGreaterThan(0);
+			expect(page!.sections.every((s) => s.asked?.you && s.days >= 120)).toBe(true);
+			expect(await asksFor(opened.db, owner, doc(101), NOW)).toMatchObject({ sections: [] });
+			await seedDemoAccount(opened.db, new Date(NOW.getTime() + 60_000));
+			expect((await asksFor(opened.db, owner, FRESHNESS_DOCUMENT.id, NOW))!.sections).toHaveLength(
+				page!.sections.length
+			);
+		} finally {
+			await opened.close();
+		}
 	});
 });

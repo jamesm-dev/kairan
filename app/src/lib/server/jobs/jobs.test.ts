@@ -1,9 +1,10 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
-import { jobRun, notice } from '#lib/server/db/schema.ts';
+import { freshnessAsk, jobRun, notice } from '#lib/server/db/schema.ts';
 import { mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
 import { listOutbox } from '#lib/server/email/outbox.ts';
+import { setFreshness } from '#lib/server/freshness/index.ts';
 import { setRounds } from '#lib/server/rounds/index.ts';
 import { shops, T0, TEXT } from '#lib/server/rounds/shop.fixture.ts';
 import type { Opened } from '#lib/server/db/types.ts';
@@ -51,6 +52,24 @@ describe('TSK-B7262A the background jobs', () => {
 		expect(row?.error).toBe(TICK_FAILED);
 		expect(row?.finishedAt).toBeInstanceOf(Date);
 		expect(await lastSuccess(db, TICK)).toBeNull();
+	});
+
+	it('TSK-82CBE9 asks one person about each section past its freshness window, once', async () => {
+		const { db } = opened;
+		const { shop } = shops(() => db);
+		const s = await shop([], { gated: false });
+		expect(await setFreshness(db, s.owner, s.id, 1, T0)).toEqual({ ok: true });
+		const run = (time: string) => tick(db, () => Promise.resolve(), at(time));
+		// Created about four days before T0, so every step is past a one-day window.
+		await run('2026-12-16T10:00:00Z');
+		const asked = await db.select().from(freshnessAsk).where(eq(freshnessAsk.documentId, s.id));
+		expect(asked).toHaveLength(3);
+		expect(new Set(asked.map((a) => a.accountId))).toEqual(new Set([s.owner]));
+		await run('2026-12-16T10:01:00Z');
+		await run('2026-12-20T10:00:00Z');
+		expect(
+			await db.select().from(freshnessAsk).where(eq(freshnessAsk.documentId, s.id))
+		).toHaveLength(3);
 	});
 
 	it('start the check only for a caller who knows the secret', () => {

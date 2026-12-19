@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { noticePath } from '#lib/notices.ts';
 import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor } from '#lib/server/access/index.ts';
@@ -92,6 +93,16 @@ export const actions: Actions = {
 		if (!found) return fail(404, { problem: 'That notice is not here any more.' });
 		if (!found.readable)
 			return fail(404, { problem: 'That document is gone, or you can no longer read it.' });
+		// Some kinds are best opened on a page of their own (a freshness check goes to the Fresh page).
+		const { items } = await noticesFor(await getDb(), locals.account.id, {
+			after: id - 1,
+			oldestFirst: true,
+			limit: 1,
+			withWaiting: false
+		});
+		const kind = items[0]?.id === id ? items[0].kind : undefined;
+		const own = kind ? noticePath(kind, found.documentId) : null;
+		if (own) redirect(303, own);
 		redirect(303, resolve('/(app)/documents/[id]/activity', { id: found.documentId }));
 	}
 };

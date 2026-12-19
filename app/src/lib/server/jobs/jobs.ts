@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { hasDue } from '#lib/server/checks/line.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { askDue } from '#lib/server/freshness/index.ts';
 import { emailRun } from '#lib/server/email/sweep.ts';
 import { mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
 import { dailySweep } from '#lib/server/notices/daily.ts';
@@ -20,7 +21,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * What the schedule does: everything due on documents with waiting changes, so a deadline closes with
- * nobody on the site. Then it starts the background job whenever the waiting line has something due, so a
+ * nobody on the site, and asks one person about each section past its freshness window (ADR-0038). Then it starts the background job whenever the waiting line has something due, so a
  * lost start delays a check and never drops it (ADR-0023 rule 3), and otherwise once a day, so the job
  * shows up in /health. `off`: the checker is set off, so nothing in the line can be taken and only the
  * daily start remains. Both leave a row saying they ran. After them come the emails for what nobody picked
@@ -45,6 +46,8 @@ export function tick(
 		async () => {
 			const parts: [string, () => Promise<unknown>][] = [
 				['rounds', () => advanceAll(db, clock())],
+				// Before the emails, so the people asked are told in the same run (ADR-0038 rule 7).
+				['fresh', () => askDue(db, clock())],
 				[
 					'check',
 					async () => {

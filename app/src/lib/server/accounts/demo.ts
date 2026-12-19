@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { fromSections, splitBlocks } from '#lib/documents/markdown/index.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
 import { record } from '#lib/server/db/record.ts';
-import { account, document, section } from '#lib/server/db/schema.ts';
+import { account, document, freshnessAsk, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { askDue } from '#lib/server/freshness/index.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { advanceDocument, answerChange, waitingOn } from '#lib/server/rounds/index.ts';
@@ -426,7 +427,8 @@ async function makeDemoDocument(
 					documentId: spec.id,
 					position,
 					kind,
-					text
+					text,
+					reviewedAt: now
 				}))
 			);
 		}
@@ -697,6 +699,29 @@ async function seedOnboardingDocument(db: Db, ownerId: string, now: Date): Promi
 	);
 }
 
+/** The document whose steps the demo lets lapse, so the owner can try the Fresh page. Only the owner reads it. */
+export const FRESHNESS_DOCUMENT = { id: doc(106), title: 'Board meeting notes' };
+
+/**
+ * Lets the steps of one document pass their window, and has the scheduled job's rule ask about them as it
+ * would (ADR-0038): the person asked is the demo owner. Once: it does nothing when that document already has
+ * an ask, whether still open or confirmed since.
+ */
+async function seedFreshness(db: Db, now: Date): Promise<void> {
+	const id = FRESHNESS_DOCUMENT.id;
+	if ((await db.$count(document, eq(document.id, id))) === 0) return;
+	if ((await db.$count(freshnessAsk, eq(freshnessAsk.documentId, id))) > 0) return;
+	const window = (
+		await db.select({ days: document.freshDays }).from(document).where(eq(document.id, id))
+	)[0];
+	const lapsed = new Date(now.getTime() - ((window?.days ?? 90) + 30) * 24 * 60 * 60 * 1000);
+	await db
+		.update(section)
+		.set({ reviewedAt: lapsed })
+		.where(and(eq(section.documentId, id), gt(section.position, 0)));
+	await askDue(db, now);
+}
+
 /** Gives the demo owner a team with three roles, four people and three departments, once. */
 async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	if (!(await memberOf(db, ownerId))) {
@@ -716,6 +741,7 @@ async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	await seedActivityDocument(db, ownerId, now);
 	await seedOnboardingDocument(db, ownerId, now);
 	await seedOtherTeam(db, now);
+	await seedFreshness(db, now);
 }
 
 /**
