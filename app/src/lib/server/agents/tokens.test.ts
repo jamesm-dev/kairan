@@ -63,7 +63,17 @@ describe('TSK-8E969D personal keys', () => {
 		}
 		expect(checkName('  My   helper ')).toBe('My helper');
 		// Fullwidth “＠”, bidi and zero-width characters are refused too, after normalising.
-		for (const bad of ['ana＠example', 'ev\u202eil', 'a\u2066b\u2069', 'zero\u200bwidth'])
+		for (const bad of [
+			'ana＠example',
+			'ev\u202eil',
+			'a\u2066b\u2069',
+			'zero\u200bwidth',
+			// Characters that carry hidden text: variation selectors, the Hangul filler, a Mongolian selector.
+			'heart\u2764\uFE0F',
+			'a\u{E0100}b',
+			'a\u3164b',
+			'a\u180Bb'
+		])
 			expect(checkName(bad), bad).toBeNull();
 		expect(checkName('Ｃｌａｕｄｅ')).toBe('Claude');
 		await made(who, 'Laptop');

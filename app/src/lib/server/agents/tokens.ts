@@ -50,14 +50,19 @@ export type KeyShown = {
 	lastUsedAt: Date | null;
 };
 
+/** Control, format and every default-ignorable character (shown as nothing), and the line separators. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/u;
+
 /** A name as stored: trimmed, 1 to 60 characters, no "@" (names show to every reader), no line breaks. */
 export function checkName(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
 	const name = value.normalize('NFKC').trim().replace(/\s+/g, ' ');
 	if (name === '' || [...name].length > 60) return null;
 	// After NFKC a fullwidth “＠” is an @ too. Control, format and bidi characters (Cc, Cf: U+202A to U+202E,
-	// U+2066 to U+2069, zero-width ones) could make a name read as another.
-	if (name.includes('@') || /[\p{Cc}\p{Cf}]/u.test(name)) return null;
+	// U+2066 to U+2069, zero-width ones) could make a name read as another. Characters that show nothing but can
+	// carry hidden text (variation selectors, the grapheme joiner, the Hangul fillers, the Mongolian selectors)
+	// are refused too: the name reaches other people's assistants (the live helper strips the same set).
+	if (name.includes('@') || HIDDEN.test(name)) return null;
 	return name;
 }
 

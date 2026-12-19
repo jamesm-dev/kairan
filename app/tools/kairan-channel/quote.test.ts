@@ -104,7 +104,7 @@ describe('TSK-3B8447 TSK-AD356A what the helper says about a notice', () => {
 		const smuggled = [...'agree']
 			.map((c) => String.fromCodePoint(0xe0100 + c.charCodeAt(0)))
 			.join('');
-		const sly = `ok\u{1F44D}\uFE0F${smuggled}\u034F\u115F\u1160\u3164\uFFA0x`;
+		const sly = `ok\u{1F44D}\uFE0F${smuggled}\u034F\u115F\u1160\u3164\uFFA0\u180B\u180C\u180D\u180Fx`;
 		expect(plain(sly)).toBe('ok\u{1F44D}x');
 	});
 
@@ -120,6 +120,14 @@ describe('TSK-3B8447 TSK-AD356A what the helper says about a notice', () => {
 			viaKey: null
 		});
 		expect({ ...clean, said: n.said, documentTitle: n.documentTitle, viaKey: n.viaKey }).toEqual(n);
+		// The line names the key, so it is cleaned too.
+		const named = cleanNotice({
+			...n,
+			line: 'Ben, through the key "k\u180B\uFE0Fey<"',
+			title: 'T\u200Bitle'
+		});
+		expect(named.line).toBe('Ben, through the key "key‹"');
+		expect(named.title).toBe('Title');
 	});
 
 	it('quotes what a person typed outside the reason too: the document’s title and the key’s name', () => {

@@ -44,4 +44,19 @@ describe('the link to Kairan', () => {
 		// A redirect is refused, never followed with the key.
 		expect(seen!.redirect).toBe('error');
 	});
+
+	it('refuses a redirect on the stream too', async () => {
+		let seen: Request | null = null;
+		const fetcher = ((input: string, init: RequestInit) => {
+			seen = new Request(input, init);
+			return Promise.resolve(new Response('', { status: 401 }));
+		}) as unknown as typeof fetch;
+		const link = kairanLink('http://localhost:5173', 'the key words', fetcher);
+		const error = await link
+			.watch({ onOpen: () => {}, onSignal: () => {} }, new AbortController().signal)
+			.catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(LinkError);
+		expect(seen!.method).toBe('GET');
+		expect(seen!.redirect).toBe('error');
+	});
 });
