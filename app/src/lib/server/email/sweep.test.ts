@@ -6,7 +6,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
-import { membership, notice, reminderSent } from '#lib/server/db/schema.ts';
+import { membership, notice, reminderSent, submission } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { setRounds } from '#lib/server/rounds/index.ts';
 import { shops, T0, TEXT, type Shop } from '#lib/server/rounds/shop.fixture.ts';
@@ -28,7 +28,7 @@ describe('email and reminders', () => {
 		opened = await openLocal('memory://');
 	});
 	afterEach(() => opened.close());
-	const { shop, submit, say, person } = shops(db);
+	const { shop, submit, say, only, person } = shops(db);
 
 	/** Ben (an editor) sends a change in on a gated team; the owner and Cat (an approver) are asked. */
 	const asked = async (submitted = new Date()) => {
@@ -129,10 +129,72 @@ describe('email and reminders', () => {
 	it('leaves a kind the person turned off, but never "needs your answer"', async () => {
 		const t = await asked();
 		await expect(changeSetting(db(), t.cat, 'needs_answer', { email: false })).rejects.toThrow();
-		await db().update(notice).set({ kind: 'returned_to_you' }).where(eq(notice.accountId, t.cat));
-		await changeSetting(db(), t.cat, 'returned_to_you', { email: false });
-		await emailSweep(db(), new Date(t.at.getTime() + 16 * MIN), outboxMailer(db()));
+		// Cat's notice becomes "objected to yours", which still waits while the change is waiting.
+		await db().update(notice).set({ kind: 'objected_to_yours' }).where(eq(notice.accountId, t.cat));
+		await changeSetting(db(), t.cat, 'objected_to_yours', { email: false });
+		const mailer = outboxMailer(db());
+		const now = new Date(t.at.getTime() + 16 * MIN);
+		await emailSweep(db(), now, mailer);
 		expect((await outbox()).map((m) => m.toAddress)).toEqual([await addressOf(t.owner)]);
+		// The setting is what stopped it: turned back on, the same notice is emailed.
+		await changeSetting(db(), t.cat, 'objected_to_yours', { email: true });
+		await emailSweep(db(), new Date(now.getTime() + MIN), mailer);
+		expect((await outbox()).map((m) => m.toAddress).sort()).toEqual(
+			[await addressOf(t.cat), await addressOf(t.owner)].sort()
+		);
+	});
+
+	it('emails an "objected to yours" notice only while it still waits on the person', async () => {
+		const t = await asked();
+		await db().update(notice).set({ kind: 'objected_to_yours' });
+		const mailer = outboxMailer(db());
+		const now = new Date(t.at.getTime() + 16 * MIN);
+		// Everyone agrees before the 15 minutes are up: the change is settled, nothing waits.
+		await say(t.s, t.cat, 'agree', t.at);
+		await say(t.s, t.owner, 'agree', t.at);
+		expect(await emailSweep(db(), now, mailer)).toMatchObject({ sent: 0 });
+		expect(await outbox()).toEqual([]);
+	});
+
+	it('emails an "objected to yours" notice that still waits', async () => {
+		const t = await asked();
+		await db().update(notice).set({ kind: 'objected_to_yours' });
+		expect(await emailSweep(db(), new Date(t.at.getTime() + 16 * MIN), outboxMailer(db()))).toEqual(
+			{ sent: 2, failed: 0, refused: null }
+		);
+	});
+
+	it('emails a "returned to you" notice only while the change is back and not handled', async () => {
+		const t = await asked();
+		await db().update(notice).set({ kind: 'returned_to_you' }).where(eq(notice.accountId, t.cat));
+		const now = new Date(t.at.getTime() + 16 * MIN);
+		const mailer = outboxMailer(db());
+		// A minimal direct update stands in for a round that sent the change back: first already handled
+		// (nothing waits, the owner's question is over too), then not handled (it waits on Cat).
+		const change = await only(t.s);
+		await db()
+			.update(submission)
+			.set({ status: 'back', handledAt: now })
+			.where(eq(submission.id, change.id));
+		expect(await emailSweep(db(), now, mailer)).toMatchObject({ sent: 0 });
+		await db().update(submission).set({ handledAt: null }).where(eq(submission.id, change.id));
+		expect(await emailSweep(db(), now, mailer)).toMatchObject({ sent: 1 });
+		expect((await outbox()).map((m) => m.toAddress)).toEqual([await addressOf(t.cat)]);
+	});
+
+	it('does not email a question whose deadline has passed', async () => {
+		const t = await asked();
+		const change = await only(t.s);
+		await db()
+			.update(submission)
+			.set({ deadline: new Date(t.at.getTime() + 10 * MIN) })
+			.where(eq(submission.id, change.id));
+		expect(
+			await emailSweep(db(), new Date(t.at.getTime() + 16 * MIN), outboxMailer(db()))
+		).toMatchObject({
+			sent: 0
+		});
+		expect(await outbox()).toEqual([]);
 	});
 
 	it('sends one email to a person who has several things waiting', async () => {
@@ -145,7 +207,7 @@ describe('email and reminders', () => {
 		void id;
 		await db()
 			.insert(notice)
-			.values({ ...copy, kind: 'returned_to_you' });
+			.values({ ...copy, kind: 'objected_to_yours' });
 		await emailSweep(db(), new Date(t.at.getTime() + 16 * MIN), outboxMailer(db()));
 		const forCat = (await outbox()).filter((m) => m.subject.includes('2 things'));
 		expect(forCat).toHaveLength(1);

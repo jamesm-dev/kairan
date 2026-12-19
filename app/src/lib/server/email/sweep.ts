@@ -29,6 +29,7 @@ import {
 	submissionAnswer
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { stillWaiting } from '#lib/server/notices/read.ts';
 import { MailRefused, type Mailer } from './mailer.ts';
 
 const MINUTE = 60 * 1000;
@@ -234,39 +235,17 @@ async function noticeCandidates(db: Db, now: Date): Promise<Map<string, Candidat
 		db,
 		rows.map((r) => r.documentId)
 	);
-	// A question already answered, or whose round is over, needs no email.
-	const askedIds = [
-		...new Set(
-			rows.filter((r) => r.kind === 'needs_answer' && r.submissionId).map((r) => r.submissionId!)
-		)
-	];
-	const stillAsked = new Set<string>();
-	if (askedIds.length > 0)
-		for (const a of await db
-			.select({
-				submissionId: submissionAnswer.submissionId,
-				accountId: submissionAnswer.accountId
-			})
-			.from(submissionAnswer)
-			.innerJoin(submission, eq(submission.id, submissionAnswer.submissionId))
-			.where(
-				and(
-					inArray(submissionAnswer.submissionId, askedIds),
-					isNull(submissionAnswer.answer),
-					eq(submissionAnswer.leftOut, false),
-					eq(submission.status, 'waiting')
-				)
-			))
-			stillAsked.add(`${a.submissionId}:${a.accountId}`);
+	// Whether it still needs the person is the notice list's own rule, asked once for each person in the run
+	// (a run is small: a few people, a few notices each).
+	const mine = new Map<string, typeof rows>();
+	for (const r of rows) mine.set(r.accountId, [...(mine.get(r.accountId) ?? []), r]);
+	const waiting = new Set<number>();
+	for (const [accountId, theirs] of mine)
+		for (const id of await stillWaiting(db, accountId, theirs, now)) waiting.add(id);
 
 	for (const r of rows) {
 		if (!readers.get(r.documentId)?.has(r.accountId)) continue;
-		if (
-			r.kind === 'needs_answer' &&
-			r.submissionId &&
-			!stillAsked.has(`${r.submissionId}:${r.accountId}`)
-		)
-			continue;
+		if (!waiting.has(r.id)) continue;
 		const c = out.get(r.accountId) ?? { to: r.to, parts: [] };
 		c.parts.push({
 			item: {

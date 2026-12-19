@@ -210,8 +210,11 @@ async function roundWriters(
 
 type Needing = { id: number; kind: string; documentId: string; submissionId: string | null };
 
-/** Which of the notices that need the person still wait on them: asked of what is stored now. */
-async function stillWaiting(
+/**
+ * Which of the notices that need the person still wait on them: asked of what is stored now. The one rule,
+ * for the notice list and for the email sweep alike.
+ */
+export async function stillWaiting(
 	db: Db,
 	accountId: string,
 	needing: Needing[],
