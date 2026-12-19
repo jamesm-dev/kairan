@@ -1,9 +1,9 @@
 ---
 title: ADR-0009 Personal Access Tokens For Agents
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-19
 tags: [adr, decision]
-status: proposed
+status: accepted
 decision: Tokens first; OAuth only if the Claude app needs it
 supersedes:
 superseded_by:
@@ -37,3 +37,5 @@ checks real clients; if the Claude app needs OAuth, that becomes its own epic.
 ## Related
 
 - Epics: [[Agent Access]], [[Kairan Tools For Agents]]
+- Accepted on 2026-12-19: built in Phase 3 as [[ADR-0034 Assistants Work Through Personal Keys]] describes; the
+  Claude app connects the same way ([[ADR-0033 The Claude App Connects With A Personal Token]]).

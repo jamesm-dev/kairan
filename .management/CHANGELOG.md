@@ -12,7 +12,18 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-19
 
-Phase 2 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+Phase 3 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+
+- A person makes personal keys on the Account page, each shown once and kept only as a fingerprint, and withdraws them; a key does nothing its person cannot, is checked on every request and limited in how often — [Agent Access](../.idea/epics/Agent%20Access.md), [ADR-0034](../.idea/decisions/ADR-0034%20Assistants%20Work%20Through%20Personal%20Keys.md)
+- An assistant works through Kairan's tools at /mcp: it reads a document and a line's reasons, drafts, sends in, sees what waits, and answers only with the person's own words, which are refused when they are anything it could have read. One scenario through the pages and through the tools leaves the same record — [Kairan Tools For Agents](../.idea/epics/Kairan%20Tools%20For%20Agents.md)
+- Work done through a key is recorded as the person, and History names the key to every reader; what the person told their assistant is shown only to them — [Agent Access](../.idea/epics/Agent%20Access.md)
+- Everything others can see on a document makes a notice for whoever can see it, what needs them first; the Dashboard lists them and an open page shows a new one within seconds, with no reload — [Live Notices](../.idea/epics/Live%20Notices.md), [ADR-0035](../.idea/decisions/ADR-0035%20Live%20Notices%20And%20Email%20On%20A%20Laptop.md)
+- A small helper tells a person's open Claude Code session about new notices as quoted words, never as instructions, and catches up after a drop; the Account page says how to add it — [Notices In The Assistant](../.idea/epics/Notices%20In%20The%20Assistant.md)
+- When nobody picks a notice up for 15 minutes it is emailed once, with a reminder six hours before a deadline; each kind can be turned off or moved to a daily summary, apart from what needs an answer. On a computer an outbox page stands in for the email service — [Email When Nobody Is Listening](../.idea/epics/Email%20When%20Nobody%20Is%20Listening.md)
+- Live signals for the published site are written for Supabase Realtime and switched off until the owner picks the signing key and the test on Supabase passes — [ADR-0036](../.idea/decisions/ADR-0036%20Published%20Live%20Signals%20Through%20Supabase%20Realtime.md)
+- Migrations 0015 and 0016 add keys, notices and their settings. They are not on Supabase yet: that needs the owner's yes before any release
+
+Phase 2 is built on its branch, merged into develop in #48. The checks pass on this computer. Not released.
 
 - Every change is checked for clashes in the background: one sent for approval, one made official at once and the owner's own edit. On a computer the free practice checker does it, and says so; nothing waits on it, and with the checker off each change says it was not checked — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md), [ADR-0031](../.idea/decisions/ADR-0031%20How%20The%20Clash%20Checker%20Is%20Picked.md)
 - A clash the checker finds shows both sides' words and reasons to every reader; each side keeps theirs, accepts the other's, proposes something else or says it is not a clash, with a reason everyone sees — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md), [ADR-0032](../.idea/decisions/ADR-0032%20Settling%20Clashes%20The%20Checker%20Finds.md)
@@ -23,7 +34,7 @@ Phase 2 is built on its branch, in a pull request into develop, not yet merged. 
 - The document page's scripts stay at 78.7 KB of 80: the clash parts load only on documents that have them
 - Migration 0014 adds the checker's waiting line and what it finds. It is not on Supabase yet: that needs the owner's yes before any release
 
-Phase 1 is finished on its branch, in a pull request into develop, not yet merged. The checks pass on this computer for its code at 03632db. Not released.
+Phase 1 is finished on its branch, merged into develop in #47. The checks pass on this computer for its code at 03632db. Not released.
 
 - Archiving: whoever may delete a document archives it; it leaves every list, keeps its record, and is brought back from the Archived page — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [ADR-0029](../.idea/decisions/ADR-0029%20Archiving%20A%20Document.md)
 - Every deadline shows in the reader's own time zone, taken from their browser, with or without scripts — [Approval Rounds](../.idea/epics/Approval%20Rounds.md), [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md), [ADR-0030](../.idea/decisions/ADR-0030%20The%20Reader's%20Time%20Zone%20Comes%20From%20Their%20Browser.md)

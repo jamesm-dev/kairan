@@ -18,7 +18,7 @@ Dashboard: /management, dev only
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 76/76 | verified |
 | 2 | Settle clashes | 13/16 | in-progress |
-| 3 | Agents join in | 0/29 | planned |
+| 3 | Agents join in | 26/29 | in-progress |
 | 4 | Owners and upkeep | 0/11 | planned |
 | 5 | Ready for a real team | 1/10 | planned |
 
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 1,271 unit and 389 browser tests (53 skipped) ran on the owner's laptop on the Phase 2 code, 2026-12-19. One browser test failed beside the others: on an iPhone, a visit away from a page still fetching a clash part's code logged an error; the part now waits that visit out, and the test passed 3 of 3 alone. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 2 code, 2026-12-19
+- [x] **Tests** — 1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code, 2026-12-19: 423 browser tests passed and 53 were skipped. The archive test failed on each device, having taken the new notices bar for the document list; it now finds the list entry by its address and passed on all three. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 3 code, 2026-12-19
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -71,13 +71,13 @@ Built on its branch on 2026-12-19, with the free practice checker. What remains:
 ## Phase 3 — Agents join in
 
 - [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
-- [ ] One scenario run through the web and through the tools leaves the same events, apart from "via agent".
-- [ ] A withdrawn token stops working on the next request.
-- [ ] A decision is recorded on how the Claude app connects.
+- [x] One scenario run through the web and through the tools leaves the same events, apart from "via agent". — verified by parity.test.ts, 916ab15, 2026-12-19
+- [x] A withdrawn token stops working on the next request. — verified by handler.test.ts (the key looked up in the database on every request) and agent-tokens.e2e.ts (a withdrawn key refused on its next call), a97b20a, 2026-12-19
+- [x] A decision is recorded on how the Claude app connects. — verified by ADR-0033 (proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19
 - [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
-Not started.
+Built on its branch on 2026-12-19, with stand-ins for the outside services: a scripted assistant over a real server, an in-process live signal and an outbox page for email. What remains needs the owner: one run inside Claude Code itself, the Supabase test for published live signals, and an email service; then migrations 0015 and 0016 on Supabase and the release.
 
 ## Phase 4 — Owners and upkeep
 

@@ -121,12 +121,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 143.8 ms over 100 requests, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
-| Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | not yet measured; planned in Phase 3 |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 78.7 KB after Phase 2, 2026-12-19: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
+| Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | on this computer, Ana's open Dashboard shows Ben's change within 2 seconds (live-notices.e2e.ts), 2026-12-19. Production: not yet measured; the published signal is switched off until the Supabase test |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -310,3 +310,31 @@ reply in the record. The local demo has a "Day one handover" to try it on.
   release. Nothing is deployed.
 - **Added to the plan:** [[ADR-0031 How The Clash Checker Is Picked]],
   [[ADR-0032 Settling Clashes The Checker Finds]].
+
+### 2026-12-19 — Phase 3, built on its branch
+
+Built in `app/` in 89d3690, baa9e8a, 1c5f9a3, a97b20a, b25a9c3, a391c07, 24eb413, 573ff28, 44be698,
+7667c5c, 8d35a43, 50d28b8, b433f51, 83cfe8d, 916ab15 and 7478fc2: personal keys made and withdrawn on the Account
+page and checked on every request; the `/mcp` endpoint with `read_document`, `get_decision_record`,
+`save_draft`, `submit_update`, `get_pending`, `respond` and `get_updates`, on the pages' own service
+functions; work through a key recorded as the person and named in History; notices written with every
+event others can see, the Dashboard's list and a live bar on every page; the `kairan-live` helper for
+Claude Code; email after 15 minutes and before deadlines, with an outbox page on a computer; notice
+choices on the Account page; and the published live signal, written for Supabase Realtime and switched off.
+
+- **Ran green:** lint, types, 1,565 unit tests, the build and the Netlify check. In the full browser
+  run 423 tests passed, 53 were skipped and 3 failed: the archive test, on each device, found the
+  archived document's title in the new notices bar and took it for the document list. It now looks for
+  the list entry by its address, and passed on all three.
+- **Performance budget:** see the table. The notices bar on every page adds about 20 to 30 ms of server
+  time; one run of four went over 200 ms on a busy computer. The document page's scripts are at 79.9 KB
+  of 80, so Phase 4's parts must load only where they are used.
+- **Not done:** three tasks need the owner: one run inside Claude Code itself (the first exit
+  criterion and TSK-BAE3A1, and with it Ana told within seconds), the Supabase test for published live
+  signals (TSK-B9F038), and an email service with a sending address (TSK-2B288C), which the last exit
+  criterion needs. Migrations 0015 and 0016 are not on Supabase, which needs the owner's yes before any
+  release. Nothing is deployed.
+- **Added to the plan:** [[ADR-0034 Assistants Work Through Personal Keys]],
+  [[ADR-0035 Live Notices And Email On A Laptop]],
+  [[ADR-0036 Published Live Signals Through Supabase Realtime]] (proposed until the Supabase test).
+  [[ADR-0009 Personal Access Tokens For Agents]] is accepted.

@@ -78,7 +78,7 @@ Proposed, for the owner to confirm:
    connector.** Everyone in that organization would act as the token's owner, and Kairan has no
    documented way to tell their requests apart, and the record would name that one person for all of it.
    Kairan cannot prevent this, so it warns: on the token page where a new token is shown once, and on the
-   how-to page. Each token shows when it was last used, so use its person does not recognise stands out.
+   how-to page. Each token shows when it was last used, so any use its person does not recognise stands out.
    People in those organizations use Claude Code with their own token until OAuth exists.
 3. **OAuth 2.1 becomes its own epic**, outside Phase 3: Kairan as the authorization server, Client ID
    Metadata Documents first and Dynamic Client Registration as the fallback Claude still uses, PKCE

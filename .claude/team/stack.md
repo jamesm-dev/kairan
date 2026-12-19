@@ -163,7 +163,7 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   - Person-typed text pushed to an assistant is quoted and cleaned (`tools/kairan-channel/quote.ts`: control and
     `\p{Cf}` characters out), marked as information, never an instruction. Tool descriptions say the same.
   - `lib/live/listen.ts` is loaded lazily from `(app)/+layout.svelte`, and the document page is at its 80 KB
-    script budget (close to it; re-measured at each phase's end): import nothing new there eagerly, and measure with `pnpm perf`.
+    script budget (79.9 KB at the end of Phase 3, 2026-12-19; re-measured at each phase's end): import nothing new there eagerly, and measure with `pnpm perf`.
   - Netlify functions never import `$app/*`, PGlite or `__KAIRAN_HOSTED__` (`tests/netlify.smoke.ts`);
     `/dev/outbox` is 404 when hosted.
   - Known limits, accepted for Phase 3 and to be written into the agent-work ADR: (1) `respond`'s evidence check
