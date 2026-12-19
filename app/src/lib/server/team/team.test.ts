@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAccount, readSession } from '#lib/server/accounts/index.ts';
 import { DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
+import { PERMISSIONS } from '#lib/permissions.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	account,
@@ -106,6 +107,35 @@ describe('teams', () => {
 			documentId: null,
 			actorLabel: 'Member 1'
 		});
+	});
+
+	it('doc:override is the fifth permission, in the table, in no built-in role, and a made role may hold it', async () => {
+		expect(PERMISSIONS).toEqual([
+			'doc:read',
+			'doc:edit',
+			'doc:approve',
+			'doc:delete',
+			'doc:override'
+		]);
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+		const rows = (await db().execute(
+			sql`select name from kairan.permission order by name`
+		)) as unknown as { rows: { name: string }[] };
+		expect(rows.rows.map((r) => r.name)).toEqual([...PERMISSIONS].sort());
+		const t = await team('Overrides');
+		for (const r of (await t.look()).roles.filter((r) => r.builtIn))
+			expect(r.permissions).not.toContain('doc:override');
+		const made = await createRole(
+			db(),
+			t.owner,
+			{ name: 'Referee', permissions: ['doc:override'] },
+			T0
+		);
+		expect(made.ok).toBe(true);
+		expect((await t.look()).roles.find((r) => r.name === 'Referee')?.permissions).toEqual([
+			'doc:read',
+			'doc:override'
+		]);
 	});
 
 	it('createTeam refuses an account already in a team, and defaults an empty name', async () => {

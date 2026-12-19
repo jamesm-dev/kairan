@@ -100,6 +100,7 @@ const WITHOUT_TEXT = {
 	outAt: submission.outAt,
 	deadline: submission.deadline,
 	heldAt: submission.heldAt,
+	ownerDueAt: submission.ownerDueAt,
 	settledAt: submission.settledAt,
 	backWhy: submission.backWhy,
 	handledAt: submission.handledAt
@@ -704,7 +705,8 @@ export async function revise(
  * when the draft revises one that still waits, in its place. Revised after it went out, it asks everyone
  * again, with the time to answer starting over. Called by `submitDraft`, which has checked everything a
  * direct change needs; `check` looks at it again under the document's lock and throws to stop. One person
- * holds at most MAX_OPEN_CHANGES on a document; one more throws too.
+ * holds at most MAX_OPEN_CHANGES on a document; one more throws too. `also` are further entries written
+ * in the same `record()` call (ADR-0038); one without a `submissionId` names the change this made.
  */
 export async function submitForAgreement(
 	db: Db,
@@ -714,9 +716,12 @@ export async function submitForAgreement(
 		document: { id: string; version: number };
 		draft: { text: string; submissionId: string | null };
 		reason: string;
+		/** The text is the actor's own draft, which goes with the submission. False (the default): their draft stays. */
+		fromDraft?: boolean;
 	},
 	check: (tx: Db) => Promise<void>,
-	now: Date
+	now: Date,
+	also: NewEvent[] = []
 ): Promise<void> {
 	const { member, accountId, document: doc, reason } = input;
 	const events: NewEvent[] = [];
@@ -739,6 +744,8 @@ export async function submitForAgreement(
 				// Left out of the steps, so their number is kept, to be said beside them.
 				renumbered: renumbered.length
 			};
+			// The change the entries of `also` name when they leave it out: the one revised, else the one made.
+			let ofThis: string | undefined = revised?.id;
 			if (revised)
 				await revise(
 					tx,
@@ -767,6 +774,7 @@ export async function submitForAgreement(
 						documentId: submission.documentId,
 						organizationId: submission.organizationId
 					});
+				ofThis = made!.id;
 				await keepSteps(tx, made!.id, steps);
 				events.push(entry(made!, 'change.submitted', member.label, now, { reason }));
 				await enqueueCheck(tx, {
@@ -778,9 +786,14 @@ export async function submitForAgreement(
 					now
 				});
 			}
-			await tx
-				.delete(draft)
-				.where(and(eq(draft.documentId, doc.id), eq(draft.accountId, accountId)));
+			// Entries the caller adds to this change (a reopen's, ADR-0038): written with it, in the same call. One
+			// that leaves `submissionId` out (not null) names the change this made or revised.
+			for (const e of also)
+				events.push(e.submissionId === undefined ? { ...e, submissionId: ofThis } : e);
+			if (input.fromDraft)
+				await tx
+					.delete(draft)
+					.where(and(eq(draft.documentId, doc.id), eq(draft.accountId, accountId)));
 		}
 	);
 	// Not waited for: the check is the worker's, and a submit is done without it.

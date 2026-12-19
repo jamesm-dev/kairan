@@ -68,6 +68,7 @@ import {
 	problem,
 	uniqueViolation,
 	type Done,
+	type Member,
 	type Problem
 } from '#lib/server/team/index.ts';
 import { arrange, lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
@@ -515,7 +516,8 @@ export async function createDocument(
 							documentId: id,
 							position,
 							kind: b.kind,
-							text: b.text
+							text: b.text,
+							reviewedAt: now
 						}))
 					);
 				for (const s of shares) {
@@ -753,15 +755,6 @@ export async function submitDraft(
 	const checked = checkText(mine.text);
 	if ('problem' in checked) return checked;
 
-	const base = await sectionsOf(db, doc.id);
-	const change = rewrite(doc, base, checked.text, {
-		organizationId: member.organizationId,
-		actorLabel: member.label,
-		reason,
-		at: now
-	});
-	if (!change) return problem(NO_CHANGE);
-
 	// Take the lock, then read again what was read before: another change may have got in first.
 	const unmoved = async (tx: Db) => {
 		const [now1] = await lockDocument(tx, doc.id);
@@ -774,6 +767,58 @@ export async function submitDraft(
 		if (again.text !== mine.text || !sameSave(input.savedAt, again.savedAt))
 			throw new Stop(problem(DRAFT_MOVED));
 	};
+	return submitText(
+		db,
+		{
+			member,
+			actorId,
+			doc,
+			text: checked.text,
+			reason,
+			draftSubmissionId: mine.submissionId,
+			fromDraft: true
+		},
+		unmoved,
+		now
+	);
+}
+
+/**
+ * The part of a submission that does not depend on where the text came from: the actor's own draft
+ * (`submitDraft`), or words given with a reopen (ADR-0038). The caller has checked who may, the reason
+ * (trimmed, 1 to 500 characters) and the text (`checkText`); `unmoved` is asked inside the transaction, under
+ * the document's row lock, and throws `Stop` when what the caller read has moved. Where the document asks for
+ * agreement the text becomes a waiting change (`waiting: true`), else it is official at once.
+ * `also` are further entries for the same `record()` call: an entry whose `submissionId` is left out (not null)
+ * names the waiting change this made. `draftSubmissionId` is the waiting change of theirs the text revises.
+ * No changes (or only layoutOnly ones) → "Nothing has changed."
+ */
+export async function submitText(
+	db: Db,
+	input: {
+		member: Member;
+		actorId: string;
+		doc: { id: string; title: string; version: number };
+		text: string;
+		reason: string;
+		draftSubmissionId?: string | null;
+		/** The text is the actor's own draft, which goes with the submission. False (the default): their draft stays. */
+		fromDraft?: boolean;
+	},
+	unmoved: (tx: Db) => Promise<void>,
+	now: Date,
+	also: NewEvent[] = []
+): Promise<Done<{ version: number; waiting?: true }> | Problem> {
+	const { member, actorId, doc, text, reason } = input;
+	const base = await sectionsOf(db, doc.id);
+	const change = rewrite(doc, base, text, {
+		organizationId: member.organizationId,
+		actorLabel: member.label,
+		reason,
+		at: now
+	});
+	if (!change) return problem(NO_CHANGE);
+
 	const waits = await needsAgreement(db, actorId, doc.id);
 	try {
 		if (waits) {
@@ -783,18 +828,23 @@ export async function submitDraft(
 					member,
 					accountId: actorId,
 					document: doc,
-					draft: { text: checked.text, submissionId: mine.submissionId },
-					reason
+					draft: { text, submissionId: input.draftSubmissionId ?? null },
+					reason,
+					fromDraft: input.fromDraft
 				},
 				unmoved,
-				now
+				now,
+				also
 			);
 			return { ok: true, version: doc.version, waiting: true };
 		}
-		await record(db, change.events, async (tx) => {
+		await record(db, [...change.events, ...also], async (tx) => {
 			await unmoved(tx);
 			await change.write(tx);
-			await tx.delete(draft).where(and(eq(draft.documentId, doc.id), eq(draft.accountId, actorId)));
+			if (input.fromDraft)
+				await tx
+					.delete(draft)
+					.where(and(eq(draft.documentId, doc.id), eq(draft.accountId, actorId)));
 			// Official at once, and checked all the same (ADR-0032 rule 1).
 			await enqueueDirectCheck(tx, {
 				documentId: doc.id,

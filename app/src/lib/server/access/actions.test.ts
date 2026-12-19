@@ -13,6 +13,7 @@ import {
 	ALL,
 	CHANGED,
 	NOW,
+	type Classified,
 	type Kind,
 	type Scene
 } from '#lib/server/actions.fixture.ts';
@@ -438,12 +439,13 @@ describe('TSK-D158DB every action, its permission and its entries', () => {
 		}
 	});
 
-	it('for doc:read, the one without it holds exactly the other three', async () => {
+	it('for doc:read, the one without it holds exactly the other four', async () => {
 		const s = await world.scene('doc:read', 'placed');
 		expect([...(await permissionsOn(db(), s.lacking, s.id))].sort()).toEqual([
 			'doc:approve',
 			'doc:delete',
-			'doc:edit'
+			'doc:edit',
+			'doc:override'
 		]);
 		expect([...(await permissionsOn(db(), s.holder, s.id))]).toEqual(['doc:read']);
 	});
@@ -483,8 +485,39 @@ describe('TSK-D158DB every action, its permission and its entries', () => {
  * someone decides which it is: an action writes its entry in the record (ADR-0005), a read changes
  * nothing, and the rest are bookkeeping that the record is not meant to hold, each with its reason.
  */
+/** The three lists, merged from this file and `classified/*.ts`, checked against what the modules export. */
+type Lists = {
+	ACTIONS: Set<string>;
+	READS: Set<string>;
+	BOOKKEEPING: Record<string, string>;
+};
+function sorted(exported: Set<string>, lists: Lists) {
+	const unlisted: string[] = [];
+	const twice: string[] = [];
+	for (const id of exported) {
+		const held = [lists.ACTIONS.has(id), lists.READS.has(id), id in lists.BOOKKEEPING].filter(
+			Boolean
+		).length;
+		if (held === 0) unlisted.push(id);
+		if (held > 1) twice.push(id);
+	}
+	const gone = [...lists.ACTIONS, ...lists.READS, ...Object.keys(lists.BOOKKEEPING)].filter(
+		(id) => !exported.has(id)
+	);
+	return { unlisted, twice, gone };
+}
+
 describe('TSK-F9CE98 every exported function of the action modules is classified', () => {
-	const modules = {
+	/**
+	 * What each slice of a phase classifies on its own, in `access/classified/<slice>.ts`, so that slices
+	 * add a file instead of editing the lists below. Merged with them: a name that lands in two different
+	 * lists (ACTIONS in one place, READS in another) fails as "twice"; the same name repeated within one list is
+	 * merged without a word, as a Set does.
+	 */
+	const classified = Object.values(
+		import.meta.glob<{ classified: Classified }>('./classified/*.ts', { eager: true })
+	).map((m) => m.classified);
+	const modules: Record<string, () => Promise<unknown>> = {
 		'team/index': () => import('#lib/server/team/index.ts'),
 		'team/key': () => import('#lib/server/team/key.ts'),
 		'accounts/index': () => import('#lib/server/accounts/index.ts'),
@@ -506,11 +539,13 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'findings/suggestions': () => import('#lib/server/findings/suggestions.ts'),
 		'findings/shown': () => import('#lib/server/findings/shown.ts'),
 		'agents/tokens': () => import('#lib/server/agents/tokens.ts'),
-		'agents/evidence': () => import('#lib/server/agents/evidence.ts')
+		'agents/evidence': () => import('#lib/server/agents/evidence.ts'),
+		...Object.fromEntries(classified.flatMap((c) => Object.entries(c.modules ?? {})))
 	};
 
 	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
 	const ACTIONS = new Set([
+		...classified.flatMap((c) => c.ACTIONS ?? []),
 		'team/index.createTeam',
 		'team/index.renameTeam',
 		'team/index.createRole',
@@ -564,6 +599,7 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 
 	/** Changes nothing: reads, checks and builders. A test below holds each to that. */
 	const READS = new Set([
+		...classified.flatMap((c) => c.READS ?? []),
 		'team/index.problem',
 		'team/index.isId',
 		'team/index.uniqueViolation',
@@ -636,6 +672,7 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 
 	/** Writes, but the record is not meant to hold it. The reason names the decision. */
 	const BOOKKEEPING: Record<string, string> = {
+		...Object.fromEntries(classified.flatMap((c) => Object.entries(c.BOOKKEEPING ?? {}))),
 		'editor/index.saveDraft': 'a draft is its author’s own workspace, ADR-0018 and ADR-0015 rule 5',
 		'editor/index.discardDraft':
 			'a draft is its author’s own workspace, ADR-0018 and ADR-0015 rule 5',
@@ -687,25 +724,28 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 	};
 
 	it('puts each export in exactly one list, and every listed name still exists', async () => {
-		const unlisted: string[] = [];
-		const twice: string[] = [];
 		const exported = new Set<string>();
-		for (const [name, load] of Object.entries(modules)) {
-			for (const [key, value] of Object.entries((await load()) as Record<string, unknown>)) {
-				if (typeof value !== 'function') continue;
-				const id = `${name}.${key}`;
-				exported.add(id);
-				const lists = [ACTIONS.has(id), READS.has(id), id in BOOKKEEPING].filter(Boolean).length;
-				if (lists === 0) unlisted.push(id);
-				if (lists > 1) twice.push(id);
-			}
-		}
-		expect(unlisted).toEqual([]);
-		expect(twice).toEqual([]);
-		const gone = [...ACTIONS, ...READS, ...Object.keys(BOOKKEEPING)].filter(
-			(id) => !exported.has(id)
-		);
-		expect(gone).toEqual([]);
+		for (const [name, load] of Object.entries(modules))
+			for (const [key, value] of Object.entries((await load()) as Record<string, unknown>))
+				if (typeof value === 'function') exported.add(`${name}.${key}`);
+		expect(sorted(exported, { ACTIONS, READS, BOOKKEEPING })).toEqual({
+			unlisted: [],
+			twice: [],
+			gone: []
+		});
+	});
+
+	it('counts a function listed only in a classified file, and still fails one listed nowhere', () => {
+		// editor/index.submitText is listed in access/classified/contract.ts and nowhere in this file.
+		expect(classified.length).toBeGreaterThan(0);
+		expect(ACTIONS.has('editor/index.submitText')).toBe(true);
+		const lists = { ACTIONS: new Set(['a.known']), READS: new Set<string>(), BOOKKEEPING: {} };
+		expect(sorted(new Set(['a.known']), lists).unlisted).toEqual([]);
+		expect(sorted(new Set(['a.known', 'a.nowhere']), lists).unlisted).toEqual(['a.nowhere']);
+		expect(sorted(new Set(['a.known']), { ...lists, READS: new Set(['a.known']) }).twice).toEqual([
+			'a.known'
+		]);
+		expect(sorted(new Set(), lists).gone).toEqual(['a.known']);
 	});
 
 	it('gives every piece of bookkeeping its reason, with the ADR it rests on', () => {
@@ -744,6 +784,7 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 
 	/** Modules that match the scan below and are still not actions. Each says why. */
 	const NOT_ACTION_MODULES: Record<string, string> = {
+		...Object.fromEntries(classified.flatMap((c) => Object.entries(c.NOT_ACTION_MODULES ?? {}))),
 		'accounts/demo':
 			'seeds a local database when it is first opened (db/index.ts), never in the hosted build',
 		'agents/acting':
@@ -802,7 +843,7 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		const unknown: string[] = [];
 		let scanned = 0;
 		for (const [path, source] of Object.entries(sources)) {
-			if (/\.(test|fixture)\.ts$/.test(path)) continue;
+			if (/\.(test|fixture)\.ts$/.test(path) || path.includes('/access/classified/')) continue;
 			scanned++;
 			const name = path.replace('/src/lib/server/', '').replace(/\.ts$/, '');
 			if (!/\.(insert|update|delete)\(|record(ForTeam)?\(|\b(INSERT|UPDATE|DELETE)\b/.test(source))

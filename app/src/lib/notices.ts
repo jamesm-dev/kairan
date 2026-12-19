@@ -6,12 +6,20 @@
 /** From the strongest to the weakest: when one call tells a person several things, the first that fits wins. */
 export const KINDS = [
 	'needs_answer',
+	// The document's owner is asked to sign a change off (ADR-0037).
+	'owner_decision',
 	'clash_with_yours',
 	'objected_to_yours',
 	'returned_to_you',
+	// A section past its freshness window, and you are the one asked to confirm it (ADR-0038).
+	'fresh_check',
+	// An objection was overridden (ADR-0037).
+	'overridden',
 	// An owner's edit also changes steps: the more particular word wins.
 	'owner_edit',
 	'official',
+	// Something official touched a step your private draft changes (ADR-0038).
+	'draft_overtaken',
 	'submitted',
 	'answered',
 	'clash',
@@ -21,16 +29,25 @@ export const KINDS = [
 
 export type NoticeKind = (typeof KINDS)[number];
 
-/** The kinds that need the person: a round asking them, a clash with their change, an objection, a return. */
+/**
+ * The kinds that need the person: a round asking them, the owner's decision, a clash with their change, an
+ * objection, a return, a freshness check.
+ */
 export const NEEDS_YOU: readonly NoticeKind[] = [
 	'needs_answer',
+	'owner_decision',
 	'clash_with_yours',
 	'objected_to_yours',
-	'returned_to_you'
+	'returned_to_you',
+	'fresh_check'
 ];
 
 /** The kinds that always come live, whatever the person chose. */
-export const ALWAYS_LIVE: readonly NoticeKind[] = ['needs_answer', 'clash_with_yours'];
+export const ALWAYS_LIVE: readonly NoticeKind[] = [
+	'needs_answer',
+	'owner_decision',
+	'clash_with_yours'
+];
 
 export const isKind = (value: unknown): value is NoticeKind =>
 	typeof value === 'string' && (KINDS as readonly string[]).includes(value);
@@ -40,8 +57,9 @@ export const needsYou = (kind: NoticeKind): boolean => NEEDS_YOU.includes(kind);
 /** Whether the person may move this kind to the daily summary. */
 export const canBeDaily = (kind: NoticeKind): boolean => !ALWAYS_LIVE.includes(kind);
 
-/** Whether the person may switch emails for this kind off: "needs your answer" always emails. */
-export const canSkipEmail = (kind: NoticeKind): boolean => kind !== 'needs_answer';
+/** Whether the person may switch emails for this kind off: "needs your answer" and the owner's decision always email. */
+export const canSkipEmail = (kind: NoticeKind): boolean =>
+	kind !== 'needs_answer' && kind !== 'owner_decision';
 
 /** The strongest of these kinds, or null for none. */
 export function strongest(kinds: Iterable<NoticeKind>): NoticeKind | null {
@@ -166,14 +184,22 @@ export function noticeTitle(kind: NoticeKind): string {
 	switch (kind) {
 		case 'needs_answer':
 			return 'Needs your answer';
+		case 'owner_decision':
+			return 'A change waits for your sign-off';
 		case 'clash_with_yours':
 			return 'A clash with your change';
 		case 'objected_to_yours':
 			return 'Someone objected to your change';
 		case 'returned_to_you':
 			return 'Your change came back';
+		case 'fresh_check':
+			return 'A section needs checking';
+		case 'overridden':
+			return 'An objection was overridden';
 		case 'official':
 			return 'The document changed';
+		case 'draft_overtaken':
+			return 'A change touches your draft';
 		case 'owner_edit':
 			return 'The team owner edited the document';
 		case 'submitted':
@@ -187,6 +213,11 @@ export function noticeTitle(kind: NoticeKind): string {
 		case 'update':
 			return 'Something happened';
 	}
+}
+
+/** Where a notice of this kind is best opened, if not on the document itself: null for the document page. */
+export function noticePath(kind: NoticeKind, documentId: string): string | null {
+	return kind === 'fresh_check' ? `/documents/${documentId}/fresh` : null;
 }
 
 /** One line: who did it (and through which key), then what, with no document text. */

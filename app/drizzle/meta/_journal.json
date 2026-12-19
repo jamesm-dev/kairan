@@ -120,6 +120,13 @@
       "when": 1797652483927,
       "tag": "0016_notice_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797670126469,
+      "tag": "0017_owners_and_upkeep",
+      "breakpoints": true
     }
   ]
 }

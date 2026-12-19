@@ -6,6 +6,7 @@ import {
 	canSkipEmail,
 	needsYou,
 	noticeLine,
+	noticePath,
 	noticeTitle,
 	rulesFor,
 	strongest
@@ -20,19 +21,48 @@ describe('notice rules (TSK-C0DD7B)', () => {
 		expect(strongest([...KINDS].reverse())).toBe('needs_answer');
 	});
 
-	it('marks the four kinds that need a person', () => {
-		expect(KINDS.filter(needsYou)).toEqual([
+	it('orders the kinds strongest first, the four of Phase 4 among them', () => {
+		expect([...KINDS]).toEqual([
 			'needs_answer',
+			'owner_decision',
 			'clash_with_yours',
 			'objected_to_yours',
-			'returned_to_you'
+			'returned_to_you',
+			'fresh_check',
+			'overridden',
+			'owner_edit',
+			'official',
+			'draft_overtaken',
+			'submitted',
+			'answered',
+			'clash',
+			'document',
+			'update'
 		]);
 	});
 
-	it('TSK-FAADCB keeps two kinds always live, and emails for the first', () => {
-		expect(ALWAYS_LIVE).toEqual(['needs_answer', 'clash_with_yours']);
+	it('marks the six kinds that need a person', () => {
+		expect(KINDS.filter(needsYou)).toEqual([
+			'needs_answer',
+			'owner_decision',
+			'clash_with_yours',
+			'objected_to_yours',
+			'returned_to_you',
+			'fresh_check'
+		]);
+	});
+
+	it('TSK-FAADCB keeps three kinds always live, and emails for two; a freshness check may go daily', () => {
+		expect(ALWAYS_LIVE).toEqual(['needs_answer', 'owner_decision', 'clash_with_yours']);
 		expect(KINDS.filter((k) => !canBeDaily(k))).toEqual(ALWAYS_LIVE);
-		expect(KINDS.filter((k) => !canSkipEmail(k))).toEqual(['needs_answer']);
+		expect(KINDS.filter((k) => !canSkipEmail(k))).toEqual(['needs_answer', 'owner_decision']);
+		expect(canBeDaily('fresh_check')).toBe(true);
+	});
+
+	it('opens a freshness check on its own page and every other kind on the document', () => {
+		expect(noticePath('fresh_check', 'abc')).toBe('/documents/abc/fresh');
+		for (const kind of KINDS.filter((k) => k !== 'fresh_check'))
+			expect(noticePath(kind, 'abc')).toBeNull();
 	});
 
 	it('tells readers of a new kind of entry, and nobody of a team change', () => {
