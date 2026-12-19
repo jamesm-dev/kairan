@@ -145,7 +145,7 @@ keeps the clash visible until they settle it.
 - [x] No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19
 - [x] An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19
 
-> [!note] Built on 2026-12-19, on its branch
+> [!note] Built on 2026-12-19, merged into develop in #48
 > Every exit criterion this computer can check is met, with the free practice checker. What remains
 > are the two that need the real model: the spec's demo and the scores on the labelled set. Each is a
 > paid run that waits for the owner's yes. Migration 0014 is not on Supabase yet, which needs the
@@ -185,7 +185,7 @@ them live, through their agent when it is running and by email when nothing is
 - [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
-> [!note] Built on 2026-12-19, on its branch
+> [!note] Built on 2026-12-19, merged into develop in #50
 > Everything this computer can check is met, with stand-ins for the outside services: a scripted
 > assistant over a real server, an in-process live signal, and an outbox page for email. What remains
 > needs the owner: one run inside Claude Code itself (the first exit criterion and TSK-BAE3A1, and with

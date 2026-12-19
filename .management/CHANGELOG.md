@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-19
 
-Phase 3 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+Phase 3 is built on its branch, merged into develop in #50. The checks pass on this computer. Not released.
 
 - A person makes personal keys on the Account page, each shown once and kept only as a fingerprint, and withdraws them; a key does nothing its person cannot, is checked on every request and limited in how often — [Agent Access](../.idea/epics/Agent%20Access.md), [ADR-0034](../.idea/decisions/ADR-0034%20Assistants%20Work%20Through%20Personal%20Keys.md)
 - An assistant works through Kairan's tools at /mcp: it reads a document and a line's reasons, drafts, sends in, sees what waits, and answers only with the person's own words, which are refused when they are anything it could have read. One scenario through the pages and through the tools leaves the same record — [Kairan Tools For Agents](../.idea/epics/Kairan%20Tools%20For%20Agents.md)
