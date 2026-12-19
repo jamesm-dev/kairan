@@ -1,3 +1,4 @@
+import { loadParts } from './parts.ts';
 import type { PageLoad } from './$types';
 
 /**
@@ -10,6 +11,12 @@ export const load: PageLoad = async ({ data }) => ({
 	...data,
 	OwnerEdit: data.editor ? (await import('./OwnerEdit.svelte')).default : null,
 	LineRecord: data.line ? (await import('./LineRecord.svelte')).default : null,
+	parts: await loadParts(data.pending, data.checks),
+	Unresolved: data.pending.clashes.some(
+		(c) => c.found && (c.found.outcome === 'waiting' || c.found.outcome === 'stuck')
+	)
+		? (await import('./Unresolved.svelte')).default
+		: null,
 	Archive:
 		data.page.document.archivedAt || data.page.permissions.includes('doc:delete')
 			? (await import('./Archive.svelte')).default

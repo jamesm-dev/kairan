@@ -24,5 +24,5 @@
 <div>
 	<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">One change</h1>
 	<p class="mt-3 mb-8 text-mute">{data.pending.title}</p>
-	<Pending pending={data.pending} checks={data.checks} pad="" whole />
+	<Pending pending={data.pending} checks={data.checks} parts={data.parts} pad="" whole />
 </div>

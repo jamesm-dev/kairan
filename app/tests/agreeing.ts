@@ -119,10 +119,16 @@ export async function submit(page: Page, from: string, to: string, reason: strin
 		await expect(box).toHaveValue(wanted, { timeout: 1_000 });
 	}).toPass();
 	await page.getByRole('button', { name: 'Review changes' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes');
+	// Both clicks wait on the server. With every browser's server busy at once (a full run before a push),
+	// one took longer than the usual 5 s on 2026-12-19, and passed alone: so they get longer.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review your changes', {
+		timeout: 15_000
+	});
 	await page.waitForLoadState('networkidle');
 	await page.getByRole('textbox').fill(reason);
 	await page.getByRole('button', { name: button }).click();
+	// Sent: the page has left the review. A test that goes elsewhere next would otherwise cut the send short.
+	await expect(page).not.toHaveURL(/\/edit\/review(\?|$)/, { timeout: 15_000 });
 }
 
 export const waiting = (page: Page) => page.getByRole('list', { name: 'Waiting changes' });
@@ -141,6 +147,9 @@ export async function untilShown(page: Page, what: Locator, timeout = 30_000) {
 		await page.reload();
 		await expect(what).toBeVisible({ timeout: 1_500 });
 	}).toPass({ timeout, intervals: [500, 1_000] });
+	// The page may still be fetching the code of what it shows. A visit started now cuts that off, and
+	// SvelteKit answers by loading this page again over the visit (seen on an iPhone, 2026-12-19).
+	await page.waitForLoadState('networkidle');
 }
 
 export const found = (page: Page) => page.locator('[data-found]');

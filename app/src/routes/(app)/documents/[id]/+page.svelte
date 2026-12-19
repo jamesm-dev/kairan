@@ -4,7 +4,6 @@
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
 	import Activity from './Activity.svelte';
 	import Reach from './Reach.svelte';
-	import Unresolved from './Unresolved.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -88,7 +87,9 @@
 			draft={drafts && data.page.hasDraft ? ownDraft : undefined}
 		/>
 	</div>
-	<Unresolved pending={data.pending} documentId={doc.id} />
+	{#if data.Unresolved}
+		<data.Unresolved pending={data.pending} documentId={doc.id} />
+	{/if}
 	{#if data.lineId && data.line && data.LineRecord}
 		{#key data.lineId}
 			<data.LineRecord record={data.line} lineId={data.lineId} documentId={doc.id} />
@@ -100,6 +101,7 @@
 	history={data.history}
 	pending={data.pending}
 	checks={data.checks}
+	parts={data.parts}
 	saved={data.activity}
 	documentId={doc.id}
 	editing={data.editor !== null}

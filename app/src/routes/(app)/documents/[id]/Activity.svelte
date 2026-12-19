@@ -14,6 +14,7 @@
 	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import ActivityLists from './ActivityLists.svelte';
+	import type { Parts } from './parts.ts';
 
 	/**
 	 * A document's activity, beside it (ADR-0018). From `xl` up the panel sits beside the text until
@@ -25,6 +26,7 @@
 		history,
 		pending,
 		checks,
+		parts,
 		saved,
 		documentId,
 		editing = false
@@ -32,6 +34,7 @@
 		history: DocumentHistory;
 		pending: DocumentPending;
 		checks: ChecksShown;
+		parts: Parts;
 		/** Whether it sits beside the text, as last left in this browser. */
 		saved: ActivityState;
 		documentId: string;
@@ -273,6 +276,6 @@
 	</div>
 
 	<div class="flex-1 overflow-y-auto pb-10">
-		<ActivityLists {history} {pending} {checks} base={here} />
+		<ActivityLists {history} {pending} {checks} {parts} base={here} />
 	</div>
 </aside>

@@ -18,9 +18,8 @@
 		summary
 	} from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
-	import CheckNote from './CheckNote.svelte';
 	import { actionOn, oneAtATime, type FormAnswer } from './forms.svelte.ts';
-	import Offers from './Offers.svelte';
+	import type { Parts } from './parts.ts';
 	import PendingAnswer from './PendingAnswer.svelte';
 	import Steps from './Steps.svelte';
 
@@ -36,8 +35,15 @@
 		pending,
 		pad,
 		checks,
+		parts,
 		whole = false
-	}: { pending: DocumentPending; pad: string; checks: ChecksShown; whole?: boolean } = $props();
+	}: {
+		pending: DocumentPending;
+		pad: string;
+		checks: ChecksShown;
+		parts: Parts;
+		whole?: boolean;
+	} = $props();
 
 	// The answer of the page's last form. It is shown by the change it was about.
 	const form = $derived(page.form as FormAnswer);
@@ -108,9 +114,9 @@
 	<div class="{pad} pb-5">{@render note(form.where)}</div>
 {/if}
 
-{#if !whole && (checks.lines.length > 0 || checks.pass)}
+{#if !whole && parts.Offers && (checks.lines.length > 0 || checks.pass)}
 	<div class="{pad} space-y-3 pb-7">
-		<Offers lines={checks.lines} pass={checks.pass} action={to} {submit} {busy} />
+		<parts.Offers lines={checks.lines} pass={checks.pass} action={to} {submit} {busy} />
 	</div>
 {/if}
 
@@ -171,12 +177,14 @@
 					</div>
 				{/if}
 				<Steps steps={change.steps} more={change.more} renumbered={change.renumbered} />
-				<CheckNote
-					check={checks.changes.find((c) => c.submissionId === change.id)}
-					action={to}
-					{submit}
-					{busy}
-				/>
+				{#if parts.CheckNote}
+					<parts.CheckNote
+						check={checks.changes.find((c) => c.submissionId === change.id)}
+						action={to}
+						{submit}
+						{busy}
+					/>
+				{/if}
 				{#if cut(change) && (!change.yours || change.goesOut)}{@render readAll(change)}{/if}
 				{#if change.since}
 					<p class="text-sm leading-relaxed text-warn">
