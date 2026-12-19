@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page as shown } from '$app/state';
 	import type { LineRecord } from '#lib/server/documents/line.ts';
 	import Moment from '#lib/ui/Moment.svelte';
 
@@ -11,6 +12,18 @@
 		$props();
 
 	const here = $derived(resolve('/(app)/documents/[id]', { id: documentId }));
+	// Only readers who can edit are offered it; the server asks again on the Reopen page itself.
+	const held = $derived(
+		shown.data.page as { permissions?: string[]; document?: { archivedAt?: unknown } }
+	);
+	const canReopen = $derived(
+		record.words !== null &&
+			(held?.permissions ?? []).includes('doc:edit') &&
+			!held?.document?.archivedAt
+	);
+	const reopen = $derived(
+		`${resolve('/(app)/documents/[id]/reopen', { id: documentId })}?line=${lineId}`
+	);
 	const page = (from: number) =>
 		`${here}?line=${lineId}${from > 0 ? `&from=${from}` : ''}#line-record`;
 </script>
@@ -36,6 +49,13 @@
 		</p>
 	{:else}
 		<p class="mt-3 text-mute">This line is no longer in the document.</p>
+	{/if}
+
+	{#if canReopen}
+		<p class="mt-3">
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+			<a class="text-sm underline underline-offset-4" href={reopen}>Ask to reopen</a>
+		</p>
 	{/if}
 
 	{#if record.entries.length === 0}
