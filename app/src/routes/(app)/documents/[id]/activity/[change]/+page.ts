@@ -1,8 +1,8 @@
 import { loadParts } from '../../parts.ts';
 import type { PageLoad } from './$types';
 
-/** The parts of the lists that only some documents need are loaded only when this one does. */
+/** One change shows its check, and neither the clashes nor the offers: only that part is loaded. */
 export const load: PageLoad = async ({ data }) => ({
 	...data,
-	parts: await loadParts(data.pending, data.checks)
+	parts: await loadParts(data.pending, data.checks, { lists: false })
 });
