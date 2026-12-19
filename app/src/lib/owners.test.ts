@@ -4,8 +4,8 @@ import {
 	mayDecideForOwner,
 	mayOverride,
 	maySetOwner,
-	maySettleTie,
-	mustWaitForOwner
+	mustWaitForOwner,
+	tieBreakerOf
 } from './owners.ts';
 
 const TEAM = 'team-owner';
@@ -67,13 +67,26 @@ describe('document owners (ADR-0037)', () => {
 		expect(may(MAKER)).toBe(false);
 	});
 
-	it('the creator settles a tie only where there is no owner', () => {
-		const none = { ownerAccountId: null, signOff: false };
-		expect(maySettleTie(standing(MAKER), null, none)).toBe(true);
-		expect(maySettleTie(standing(MAKER), effectiveOwner(signed, true, TEAM), signed)).toBe(false);
-		expect(maySettleTie(standing(OWNER), effectiveOwner(signed, true, TEAM), signed)).toBe(true);
-		expect(maySettleTie(standing(TEAM), effectiveOwner(signed, true, TEAM), signed)).toBe(true);
-		expect(maySettleTie(standing('anyone'), null, none)).toBe(false);
-		expect(maySettleTie(standing(MAKER, false), null, none)).toBe(false);
+	it('the team owner and the document owner settle ties; the creator only with no owner at all', () => {
+		const base = {
+			teamOwner: false,
+			documentOwner: false,
+			creator: false,
+			teamOwnerPresent: true,
+			ownerActs: false
+		};
+		expect(tieBreakerOf({ ...base, teamOwner: true })).toBe('owner');
+		// The team owner keeps the power, and its reason stays optional, even as the document owner too.
+		expect(tieBreakerOf({ ...base, teamOwner: true, documentOwner: true, ownerActs: true })).toBe(
+			'owner'
+		);
+		expect(tieBreakerOf({ ...base, documentOwner: true, ownerActs: true })).toBe('document');
+		expect(tieBreakerOf({ ...base, creator: true })).toBeNull();
+		expect(tieBreakerOf({ ...base, creator: true, teamOwnerPresent: false })).toBe('creator');
+		// An owner who can act takes the creator's power away; one who cannot (gone) does not.
+		expect(
+			tieBreakerOf({ ...base, creator: true, teamOwnerPresent: false, ownerActs: true })
+		).toBeNull();
+		expect(tieBreakerOf(base)).toBeNull();
 	});
 });

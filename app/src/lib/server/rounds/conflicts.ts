@@ -19,7 +19,8 @@ import { compareText, type DiffBudget, type DiffLine } from '#lib/documents/diff
 import { submissionStep, suggestion } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { STEP_CHARACTERS } from '#lib/server/documents/history.ts';
-import { keeps, seenOf, waitsFor, type Clash, type Standing } from './clash.ts';
+import { keeps, seenOf, settledByOf, waitsFor, type Clash, type Standing } from './clash.ts';
+import type { TieBreaker } from '#lib/owners.ts';
 import { offeredCombine, seenFor, standingOfFound, type FoundView } from './found.ts';
 import { plainWords } from './merge.ts';
 
@@ -74,10 +75,10 @@ export type FoundShown = {
 	outcome: WaitsFor['outcome'];
 	/** The people it still waits for, by label. */
 	waitsFor: string[];
-	/** The reader would break a tie as the creator, and must say why. */
+	/** The reader would break a tie as the document's owner or the creator, and must say why. */
 	reasonRequired: boolean;
-	/** Who settles it when the sides cannot agree, for everyone's page: the team owner, or the creator when the team has none. */
-	settledBy: 'owner' | 'creator';
+	/** Who settles it when the sides cannot agree, for everyone's page: the document's owner (with the team owner), the team owner, or the creator when there is neither. */
+	settledBy: TieBreaker;
 	/** The reader may say it is not a clash: a side, the team owner or the document's creator. */
 	mayDismiss: boolean;
 };
@@ -224,8 +225,9 @@ export async function foundClashesShown(
 	reader: {
 		id: string;
 		breaks: boolean;
-		creatorBreaks: boolean;
-		/** The reader's standing on the document: owner, creator, and whether the team still has an owner. */
+		/** Breaking a tie here takes a reason everyone sees: the document's owner and the creator. */
+		reasonRequired: boolean;
+		/** The reader's standing on the document: team owner, document owner, creator, and whether the team still has an owner. */
 		standing: Standing;
 		name: (accountId: string) => { who: string; you: boolean };
 	},
@@ -341,9 +343,13 @@ export async function foundClashesShown(
 				proposal: proposal ? { text: proposal.text, practice: proposal.practice } : null,
 				outcome: tie.outcome,
 				waitsFor: tie.labels,
-				reasonRequired: reader.creatorBreaks,
-				settledBy: reader.standing.ownerPresent ? 'owner' : 'creator',
-				mayDismiss: mine !== null || reader.standing.owner || reader.standing.creator
+				reasonRequired: reader.reasonRequired,
+				settledBy: settledByOf(reader.standing),
+				mayDismiss:
+					mine !== null ||
+					reader.standing.owner ||
+					reader.standing.documentOwner ||
+					reader.standing.creator
 			}
 		};
 	});

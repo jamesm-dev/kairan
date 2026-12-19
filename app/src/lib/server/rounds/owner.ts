@@ -41,8 +41,11 @@ import {
 	REVISED,
 	stepsKept,
 	stopped,
+	waitingOn,
 	type Waiting
 } from './index.ts';
+import { clashesOn } from './clash.ts';
+import { heldByFound } from './held.ts';
 import {
 	CHANGE_AGREED,
 	CHANGE_BACK,
@@ -55,6 +58,9 @@ import { offerPass } from './pass.ts';
 
 const NOT_WAITING_FOR_OWNER =
 	'This change is not waiting for the owner any more. Look at what became of it.';
+/** A yes is for a change nothing else clashes with: the owner settles the clash first (ADR-0020 rule 3, ADR-0032 rule 8). */
+const SETTLE_FIRST =
+	'Something else in the document clashes with this change. Settle that clash first, then decide.';
 const NOT_THE_OWNER = 'Only the owner of this document decides what waits for the owner.';
 
 /** Why a change goes back to its author, as `submission.backWhy` and the entry's `after` say. */
@@ -214,6 +220,14 @@ async function decide(
 					await sendBack(tx, held, LEFT, author, now, now, events);
 					if (departed === 'deleted') await letGoOfAll(tx, held.accountId, now);
 				} else if (yes) {
+					// Saying yes to one side of an open clash would send the other back as changed, not settled.
+					const waiting = await waitingOn(tx, documentId);
+					const same = await clashesOn(tx, documentId, waiting);
+					if (
+						same.some((c) => c.sides.some((s) => s.change.id === held.id)) ||
+						(await heldByFound(tx, documentId, waiting, same)).has(held.id)
+					)
+						throw new Stop(problem(SETTLE_FIRST));
 					events.push(entry(held, CHANGE_OWNER_APPROVED, who.member.label, now, { reason }));
 					const why = await makeOfficial(
 						tx,

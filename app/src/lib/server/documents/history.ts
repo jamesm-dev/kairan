@@ -128,7 +128,7 @@ const FIRST_ROWS = 150;
 /** Log rows looked through for the words of the moved steps on one page. */
 const MOVE_ROWS = 5_000;
 
-type Row = {
+export type Row = {
 	id: number;
 	sectionId: string | null;
 	type: string;
@@ -228,8 +228,25 @@ const outcomeOf = (inOrder: readonly Row[]): string | null =>
 /** What an owner answered, which sends the change back or makes it official under its author's label. */
 const OWNER_ANSWERS = [CHANGE_OWNER_APPROVED, CHANGE_OWNER_REJECTED];
 
+/** The rows that decide a change: the owner's answer, or an override. They are the decider's, not the author's. */
+const DECIDING = [CHANGE_OWNER_APPROVED, CHANGE_OWNER_REJECTED, CHANGE_OVERRIDDEN];
+/** The rows that say how a decided change ended: made official (its steps), or sent back. */
+const OUTCOME = [
+	CHANGE_AGREED,
+	CHANGE_BACK,
+	'section.edited',
+	'section.added',
+	'section.removed',
+	'section.moved'
+];
+/** The row of an entry that decided its change, if one did. */
+const deciderOf = (rows: readonly Row[]): Row | undefined =>
+	rows.find((r) => DECIDING.includes(r.type));
+const sameChange = (a: Row, b: Row) =>
+	a.submissionId !== null && a.submissionId === b.submissionId && a.at.getTime() === b.at.getTime();
+
 /** The rows one action wrote: same moment, person, agent, reason and change, next to each other in the log. */
-function groups(rows: Row[]): Row[][] {
+export function groups(rows: Row[]): Row[][] {
 	const out: Row[][] = [];
 	for (const row of rows) {
 		const last = out.at(-1)?.[0];
@@ -241,8 +258,21 @@ function groups(rows: Row[]): Row[][] {
 			last.submissionId !== null &&
 			last.submissionId === row.submissionId &&
 			last.at.getTime() === row.at.getTime();
+		// A decision and what it made of the change are one action: the decider's. Only the outcome rows of that
+		// change and moment join it, in either order; nothing else (no clash entries, no other change) does.
+		const group = out.at(-1);
+		const decided =
+			!!last &&
+			group !== undefined &&
+			((DECIDING.includes(row.type) &&
+				group.every((r) => OUTCOME.includes(r.type) && sameChange(r, row))) ||
+				(OUTCOME.includes(row.type) &&
+					sameChange(last, row) &&
+					group.some((r) => DECIDING.includes(r.type)) &&
+					group.every((r) => DECIDING.includes(r.type) || OUTCOME.includes(r.type))));
 		if (
 			answered ||
+			decided ||
 			(last &&
 				last.at.getTime() === row.at.getTime() &&
 				last.actorLabel === row.actorLabel &&
@@ -736,8 +766,10 @@ export async function documentHistory(
 	const budget = options.budget ?? diffBudget();
 
 	const entries = plan.map((p): HistoryEntry => {
-		const first = p.inOrder[0]!;
-		const sent = first.viaAgent || !p.asked ? undefined : sentIn.get(p.asked);
+		// A decided change is the decider's action: who, reason and assistant mark are theirs, never the first row's.
+		const decider = deciderOf(p.inOrder);
+		const first = decider ?? p.inOrder[0]!;
+		const sent = decider || first.viaAgent || !p.asked ? undefined : sentIn.get(p.asked);
 		const sentFrom =
 			sent?.via && sent.agentName && sent.label === first.actorLabel
 				? { agentName: sent.agentName, evidence: sent.evidence }
@@ -820,6 +852,12 @@ export async function documentHistory(
 			const why = whyBack(text.get(r.id)?.after);
 			if (why) notes.push(why);
 		}
+		// What its author wrote when they sent it in stays with it.
+		if (decider) {
+			const wrote = p.inOrder.find((r) => !DECIDING.includes(r.type) && r.reason);
+			if (wrote?.reason && wrote.reason !== decider.reason)
+				notes.push(`Its author wrote: ${wrote.reason}`);
+		}
 		for (const r of p.versions) {
 			const author = authors.get(r.submissionId ?? '');
 			if (author)
@@ -836,7 +874,9 @@ export async function documentHistory(
 			viaAgent: first.viaAgent || sentFrom !== undefined,
 			agentName: first.viaAgent ? first.agentName : (sentFrom?.agentName ?? null),
 			evidence:
-				p.inOrder.map((r) => evidence.get(r.id)).find((e) => e !== undefined) ??
+				(decider
+					? evidence.get(decider.id)
+					: p.inOrder.map((r) => evidence.get(r.id)).find((e) => e !== undefined)) ??
 				sentFrom?.evidence ??
 				null,
 			asOwner: asOwner(first),

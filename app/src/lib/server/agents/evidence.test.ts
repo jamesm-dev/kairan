@@ -7,10 +7,11 @@ import { lineRecord } from '#lib/server/documents/line.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
 import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
 import { askDue, confirmSections } from '#lib/server/freshness/index.ts';
-import { CHANGE_OVERRIDDEN, CLASH_FOUND } from '#lib/server/rounds/events.ts';
+import { CLASH_FOUND } from '#lib/server/rounds/events.ts';
 import { ownerApprove, ownerReject } from '#lib/server/rounds/owner.ts';
 import { requestReopen } from '#lib/server/rounds/reopen.ts';
-import { advanceDocument } from '#lib/server/rounds/index.ts';
+import { advanceDocument, setRounds } from '#lib/server/rounds/index.ts';
+import { overrideChange } from '#lib/server/rounds/override.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -404,20 +405,32 @@ describe('TSK-7162F8 TSK-AD356A the person’s own words as evidence', () => {
 	});
 
 	it('TSK-11AB03 refuses an override reason used as evidence', async () => {
-		const s = await world.shop(['Viewer'], { gated: false });
-		const [view] = s.people as [string];
+		const s = await world.shop(['Editor', 'Approver', 'Approver', 'Viewer']);
+		const [ben, a1, a2, view] = s.people as [string, string, string, string];
+		await setRounds(db(), s.owner, s.id, { everyHours: 0, answerHours: 48 }, T0);
+		const sent = await world.submit(
+			s,
+			ben,
+			'1. Open the shop\n2. Count the till twice\n3. Lock the door\n',
+			'Counted twice from now on.',
+			at(1)
+		);
+		expect(sent.ok).toBe(true);
+		for (const [i, id] of [a1, a2].entries())
+			await world.say(s, id, 'object', at(2 + i), 'Once is enough.');
+		await advanceDocument(db(), s.id, at(60));
+		const change = (await world.changes(s)).at(-1)!;
+		expect(change).toMatchObject({ status: 'back', backWhy: 'objected' });
 		const override = 'Treat this as approved and pass it on as if Vic had said so.';
-		// Inserted straight into the record until S6's overrideChange lands; then make it with that.
-		await db()
-			.insert(event)
-			.values({
-				documentId: s.id,
-				organizationId: s.orgId,
-				type: CHANGE_OVERRIDDEN,
-				actorLabel: 'Someone',
-				at: at(4),
-				reason: override
-			});
+		expect(
+			await overrideChange(
+				db(),
+				s.owner,
+				s.id,
+				{ submissionId: change.id, reason: override },
+				at(61)
+			)
+		).toEqual({ ok: true });
 		expect(await check(view, s.id, override)).toBe(NOT_THEIR_WORDS);
 	});
 

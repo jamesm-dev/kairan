@@ -1,7 +1,7 @@
 /**
  * Settling the clashes the checker finds (ADR-0032, on ADR-0020): each side keeps its words, accepts the
- * other's, proposes something else, or says it is no clash; the team owner, or the creator when the team has
- * no owner, breaks a tie. The checker only advises: every answer here is recorded as the person who gave it,
+ * other's, proposes something else, or says it is no clash; the team owner, the document's owner, or the creator when
+ * there is neither, breaks a tie. The checker only advises: every answer here is recorded as the person who gave it,
  * and the checker never answers for anyone.
  *
  * The rules of `index.ts` hold here too: the actor is looked up on every call, every write is one `record()`
@@ -36,9 +36,17 @@ import {
 import type { Db } from '#lib/server/db/types.ts';
 import { lockDocument, sectionsOf, Stop, type Section } from '#lib/server/editor/rewrite.ts';
 import { checkText } from '#lib/server/editor/text.ts';
+import type { TieBreaker } from '#lib/owners.ts';
 import { isId, NOT_FOUND, problem, type Done, type Member } from '#lib/server/team/index.ts';
 import { lastEditorOf } from '#lib/server/documents/last-editor.ts';
-import { breakerOf, clashesOn, standingOn, type Clash, type Standing } from './clash.ts';
+import {
+	breakerOf,
+	clashesOn,
+	needsReason,
+	standingOn,
+	type Clash,
+	type Standing
+} from './clash.ts';
 import { CLASH_ACCEPTED, CLASH_COMBINE_ASKED, CLASH_NOT_A_CLASH, CLASH_SETTLED } from './events.ts';
 import { openFoundClashes, type OpenFoundClash } from './found-open.ts';
 import {
@@ -238,14 +246,14 @@ type Hold = {
 	/** The actor's side, if they are on one. */
 	side: FoundSide | null;
 	standing: Standing;
-	breaker: 'owner' | 'creator' | null;
+	breaker: TieBreaker | null;
 	events: NewEvent[];
 	/** Set when something was queued that the worker should look at: `kick()` is called after the commit. */
 	later: { kick: boolean };
 	now: Date;
 };
 
-/** Who may do what: `side` an answer of one's own; `anyone` also the owner and the creator; `breaker` a tie-break. */
+/** Who may do what: `side` an answer of one's own; `anyone` also the team owner, the document's owner and the creator; `breaker` a tie-break. */
 type Who = 'side' | 'anyone' | 'asker' | 'breaker';
 
 /** Looks at the clash again holding the document's lock, then writes what `work` does about it. */
@@ -283,7 +291,7 @@ async function acting(
 					opts.who === 'side'
 						? side !== null
 						: opts.who === 'anyone'
-							? side !== null || standing.owner || standing.creator
+							? side !== null || standing.owner || standing.documentOwner || standing.creator
 							: opts.who === 'asker'
 								? side !== null || breaker !== null
 								: breaker !== null;
@@ -637,8 +645,8 @@ export async function proposeFound(
 }
 
 /**
- * Says the two do not clash, with a reason everyone sees (TSK-A7386C): from either side, the team owner or
- * the document's creator. The finding is dismissed and stays in the record, which shows it with the reason.
+ * Says the two do not clash, with a reason everyone sees (TSK-A7386C): from either side, the team owner, the
+ * document's owner or its creator. The finding is dismissed and stays in the record, which shows it with the reason.
  */
 export function notAClash(
 	db: Db,
@@ -698,7 +706,7 @@ export function breakFoundTie(
 			if (input.take !== 'change' && input.take !== 'other')
 				throw new Stop(problem('Pick one of the versions.'));
 			const why = typeof input.reason === 'string' ? input.reason.trim() : '';
-			if (h.breaker === 'creator' && why === '')
+			if (needsReason(h.breaker) && why === '')
 				throw new Stop(problem('Say why you settle it this way: everyone sees it.'));
 			if (why.length > MAX_WHY)
 				throw new Stop(problem(`Keep the reason under ${MAX_WHY} characters.`));

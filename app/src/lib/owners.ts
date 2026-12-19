@@ -72,21 +72,32 @@ export function mayOverride(who: {
 	);
 }
 
+/** Who settles a tie, by rank: see `tieBreakerOf`. */
+export type TieBreaker = 'owner' | 'document' | 'creator';
+
+/** What decides who settles a tie on one document, as plain facts the caller has read. */
+export type TieStanding = {
+	/** The actor owns the document's team. */
+	teamOwner: boolean;
+	/** The actor is the document's effective owner (the named owner while they can read it, else the team owner). */
+	documentOwner: boolean;
+	/** The actor made the document and can still read it. */
+	creator: boolean;
+	/** The team's owner still belongs to the team. */
+	teamOwnerPresent: boolean;
+	/** The document's named owner can act: a member who can still read it (not the team owner standing in). */
+	ownerActs: boolean;
+};
+
 /**
- * Whether the actor may settle a clash or a tie on this document (ADR-0037 rule 11): the document's owner and
- * the team owner always; the creator only where there is no owner (ADR-0006 rule 9).
+ * Who settles a same-step clash or a found clash's tie on a document (ADR-0037 rule 11): the team owner as
+ * ever (ADR-0018; their reason is optional); the document's owner, who says why, for everyone to see; the
+ * creator only where the document has no owner who can act AND the team has no owner left (ADR-0006 rule 9), who says why
+ * too. One rule for `rounds/clash.ts`, `settling.ts`, `found.ts` and Pending.
  */
-export function maySettleTie(
-	who: Standing,
-	effective: EffectiveOwner | null,
-	facts: OwnerFacts
-): boolean {
-	if (who.accountId === who.teamOwnerId) return true;
-	if (effective !== null && effective.accountId === who.accountId) return true;
-	return (
-		facts.ownerAccountId === null &&
-		who.canRead &&
-		who.creatorId !== null &&
-		who.accountId === who.creatorId
-	);
+export function tieBreakerOf(s: TieStanding): TieBreaker | null {
+	if (s.teamOwner) return 'owner';
+	if (s.documentOwner) return 'document';
+	if (s.creator && !s.ownerActs && !s.teamOwnerPresent) return 'creator';
+	return null;
 }

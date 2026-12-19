@@ -175,7 +175,8 @@ describe('History and the line record, for owners, reopening and freshness', () 
 			reason: 'Fine by me.'
 		});
 		expect(mine[0]!.notes).toEqual([
-			'A step it changes was changed by someone else before it was agreed to.'
+			'A step it changes was changed by someone else before it was agreed to.',
+			'Its author wrote: Twice.'
 		]);
 	});
 

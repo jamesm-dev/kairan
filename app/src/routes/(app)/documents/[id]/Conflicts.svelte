@@ -87,7 +87,9 @@
 								? 'it is up to you'
 								: pending.settledBy === 'creator'
 									? "the document's creator settles it"
-									: 'the team owner settles it'}.
+									: pending.settledBy === 'document'
+										? "the document's owner or the team owner settles it"
+										: 'the team owner settles it'}.
 						{:else if clash.held}
 							Their time to answer is up, but {none(clash).toLowerCase()} counts until this is settled.
 						{:else}
