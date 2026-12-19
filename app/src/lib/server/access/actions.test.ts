@@ -517,7 +517,8 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 	const classified = Object.values(
 		import.meta.glob<{ classified: Classified }>('./classified/*.ts', { eager: true })
 	).map((m) => m.classified);
-	const modules: Record<string, () => Promise<unknown>> = {
+	/** The modules this file lists itself: a classified file may add modules, never stand in for one of these. */
+	const BUILT_IN: Record<string, () => Promise<unknown>> = {
 		'team/index': () => import('#lib/server/team/index.ts'),
 		'team/key': () => import('#lib/server/team/key.ts'),
 		'accounts/index': () => import('#lib/server/accounts/index.ts'),
@@ -539,8 +540,12 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'findings/suggestions': () => import('#lib/server/findings/suggestions.ts'),
 		'findings/shown': () => import('#lib/server/findings/shown.ts'),
 		'agents/tokens': () => import('#lib/server/agents/tokens.ts'),
-		'agents/evidence': () => import('#lib/server/agents/evidence.ts'),
-		...Object.fromEntries(classified.flatMap((c) => Object.entries(c.modules ?? {})))
+		'agents/evidence': () => import('#lib/server/agents/evidence.ts')
+	};
+	const modules: Record<string, () => Promise<unknown>> = {
+		...Object.fromEntries(classified.flatMap((c) => Object.entries(c.modules ?? {}))),
+		// Last, so a classified file can never replace one of this file's own modules.
+		...BUILT_IN
 	};
 
 	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
@@ -746,6 +751,78 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'a.known'
 		]);
 		expect(sorted(new Set(), lists).gone).toEqual(['a.known']);
+	});
+
+	it('lets a classified file only name things: its own new modules, each loaded from the file its name says', () => {
+		const sources = import.meta.glob<string>('./classified/*.ts', {
+			query: '?raw',
+			import: 'default',
+			eager: true
+		});
+		expect(Object.keys(sources).length).toBe(classified.length);
+		// A module is named and loaded in one form only: 'a/b': () => import('#lib/server/a/b.ts').
+		const LOADER = /'([a-z0-9/-]+)':\s*\(\)\s*=>\s*import\('#lib\/server\/([a-z0-9/-]+)\.ts'\)/g;
+		/**
+		 * A classified file without its loaders, its comments and the words in its quotes, read left to right in one
+		 * pass, so a `//` inside quotes is never taken for a comment. Backticks are left in: a classified file has
+		 * no use for them, so any template is code.
+		 */
+		const bareOf = (raw: string) => {
+			const text = raw.replace(LOADER, '');
+			let out = '';
+			for (let i = 0; i < text.length;) {
+				const c = text[i]!;
+				if (c === '/' && text[i + 1] === '/') {
+					const end = text.indexOf('\n', i);
+					i = end === -1 ? text.length : end;
+				} else if (c === '/' && text[i + 1] === '*') {
+					const end = text.indexOf('*/', i + 2);
+					i = end === -1 ? text.length : end + 2;
+				} else if (c === "'" || c === '"') {
+					let j = i + 1;
+					while (j < text.length && text[j] !== c && text[j] !== '\n')
+						j += text[j] === '\\' ? 2 : 1;
+					out += "''";
+					i = j + 1;
+				} else {
+					out += c;
+					i++;
+				}
+			}
+			return out;
+		};
+		const HEAD = "import type { Classified } from '';";
+		/** What a classified file is: its one type import, then a list, with no call, template, function or import. */
+		const isList = (bare: string) =>
+			bare.startsWith(HEAD) &&
+			!/[()`]|=>|\b(function|await|new|import|require|eval)\b/.test(bare.slice(HEAD.length));
+		// The check can fail: a list that runs something is seen to, however it is written.
+		const file = (body: string) =>
+			`import type { Classified } from '#lib/server/actions.fixture.ts';\nexport const classified: Classified = ${body};`;
+		expect(isList(bareOf(file("{ READS: ['a.b'] } // (why)")))).toBe(true);
+		for (const body of [
+			'{ READS: [String(1)] }',
+			'{ READS: [`${String(1)}`] }',
+			'{ READS: [String.raw`a.b`] }',
+			"{ READS: ['a // b', String(1)] }",
+			"{ READS: ['a.b'] }; import './runs.ts'"
+		])
+			expect(isList(bareOf(file(body))), body).toBe(false);
+		const seen = new Set<string>();
+		for (const [path, raw] of Object.entries(sources)) {
+			for (const [, name, file] of raw.matchAll(LOADER)) {
+				expect(file, `${path}: ${name}`).toBe(name);
+				expect(name! in BUILT_IN, `${path} names ${name}, which this file lists itself`).toBe(
+					false
+				);
+				expect(seen.has(name!), `${name} is in two classified files`).toBe(false);
+				seen.add(name!);
+			}
+			expect(isList(bareOf(raw)), path).toBe(true);
+		}
+		// Every module a classified file loads is one it names.
+		for (const c of classified)
+			for (const name of Object.keys(c.modules ?? {})) expect(seen.has(name), name).toBe(true);
 	});
 
 	it('gives every piece of bookkeeping its reason, with the ADR it rests on', () => {
