@@ -156,6 +156,22 @@ describe('the suggesters', () => {
 		expect(await s.wording('iPhone orders ship at 3 : 1.\n', context)).toBeNull();
 	});
 
+	it('the practice suggester combines a step with a long run of line breaks inside at once', async () => {
+		const s = practiceSuggester();
+		const started = performance.now();
+		const combined = await s.combine(
+			['1. a\n' + '\n'.repeat(100_000) + '   b\n', '1. c\n'],
+			context
+		);
+		expect(performance.now() - started).toBeLessThan(2_000);
+		expect(combined?.startsWith('1. ')).toBe(true);
+		// And a line with a long run of spaces inside it, which the wording pass reads line by line.
+		const spaced = `- lock${' '.repeat(100_000)}the door  \n  - then the safe\n`;
+		const again = performance.now();
+		await s.wording(spaced, context);
+		expect(performance.now() - again).toBeLessThan(2_000);
+	});
+
 	it('combining list items keeps one block', async () => {
 		const s = practiceSuggester();
 		const one = async (versions: string[]) => {

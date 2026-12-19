@@ -7,7 +7,8 @@
 
 	const code =
 		'whitespace-pre-wrap break-words rounded-lg px-3 py-2 font-mono text-sm leading-relaxed';
-	const tidy = (s: string) => s.replace(/\s+$/, '');
+	// trimEnd, not /\s+$/: that search costs the square of a long run of blank space inside the text.
+	const tidy = (s: string) => s.trimEnd();
 </script>
 
 {#snippet before(text: string)}

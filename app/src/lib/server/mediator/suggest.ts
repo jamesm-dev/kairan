@@ -36,6 +36,20 @@ const OTHER = /^\s*(?:\||>|<|#{1,6}(?:\s|$)|(?:[-*_]\s*){3,}$)/;
 /** End punctuation, ignoring closing marks such as `**`, `)` and quotes. */
 const ENDS = /[.!?:][*_`)"'\u2019\u201d]*$/;
 
+/** The text without its final line breaks. A loop, not /\n+$/, which costs the square of a long run inside. */
+/** How many spaces end the line (a loop, for the same reason). */
+function endSpaces(line: string): number {
+	let end = line.length;
+	while (end > 0 && line[end - 1] === ' ') end--;
+	return line.length - end;
+}
+
+function withoutEndBreaks(s: string): string {
+	let end = s.length;
+	while (end > 0 && s[end - 1] === '\n') end--;
+	return s.slice(0, end);
+}
+
 const columns = (s: string) =>
 	s.replace(/\t/g, '    ').length - s.replace(/\t/g, '    ').trimStart().length;
 
@@ -79,7 +93,7 @@ export function tidy(text: string): string {
 			}
 			const found = MARKER.exec(line)?.[1];
 			const marker = found ?? (i === 0 ? '' : (/^\s*/.exec(line)?.[0] ?? ''));
-			const hardBreak = / {2,}$/.test(line) && eol !== '';
+			const hardBreak = endSpaces(line) >= 2 && eol !== '';
 			// Code spans go aside so their spacing and case survive.
 			const spans: string[] = [];
 			const body = line
@@ -120,7 +134,7 @@ export function practiceSuggester(): Suggester {
 			const marked = parts.map((v) => MARKER.exec(v)?.[1]);
 			const first = marked[0];
 			if (first && marked.every(Boolean)) {
-				const bodies = parts.map((v, i) => v.slice((marked[i] ?? '').length).replace(/\n+$/, ''));
+				const bodies = parts.map((v, i) => withoutEndBreaks(v.slice((marked[i] ?? '').length)));
 				if (bodies.every((b) => !b.includes('\n'))) {
 					return Promise.resolve(`${first}${bodies.join(' — or — ')}\n`);
 				}
@@ -134,9 +148,7 @@ export function practiceSuggester(): Suggester {
 			}
 			const blocks = parts.some((v) => v.includes('\n'));
 			return Promise.resolve(
-				blocks
-					? parts.map((v) => v.replace(/\n+$/, '')).join('\n\n— or —\n\n') + '\n'
-					: parts.join(' — or — ')
+				blocks ? parts.map(withoutEndBreaks).join('\n\n— or —\n\n') + '\n' : parts.join(' — or — ')
 			);
 		},
 		pass(steps) {
