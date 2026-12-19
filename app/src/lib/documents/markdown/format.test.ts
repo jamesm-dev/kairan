@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	continueList,
+	endStars,
 	format,
 	indentItems,
 	linkOnPaste,
@@ -182,5 +183,23 @@ describe('lists that keep going', () => {
 		expect(edit('see |', (t, a, b) => linkOnPaste(t, a, b, 'https://example.com'))).toBeNull();
 		expect(edit('see [it]', (t, a, b) => linkOnPaste(t, a, b, 'javascript:alert(1)'))).toBeNull();
 		expect(edit('see [it]', (t, a, b) => linkOnPaste(t, a, b, 'just words'))).toBeNull();
+	});
+});
+
+describe('endStars', () => {
+	it('counts the stars that end a text, the same as the old pattern', () => {
+		for (const t of ['', 'x', '*', '**x**', '***', 'a*b', '*a**', 'a **', '** *', 'x\n**']) {
+			expect(endStars(t), JSON.stringify(t)).toBe(/\**$/.exec(t)![0].length);
+		}
+	});
+
+	it('is fast on a very long run of stars, and a bold toggle still works around it', () => {
+		const t = '*'.repeat(100_000);
+		const start = performance.now();
+		expect(endStars(t)).toBe(100_000);
+		expect(endStars(`a${t}b`)).toBe(0);
+		expect(format(`**x**`, 0, 5, 'bold').insert).toBe('x');
+		expect(format(t, 0, 100_000, 'bold')).toBeTruthy();
+		expect(performance.now() - start).toBeLessThan(500);
 	});
 });
