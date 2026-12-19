@@ -11,9 +11,9 @@
  * - Each change is one `record()` call made holding the document's row lock, which then looks again at what it
  *   decided on.
  */
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { effectiveOwner, maySetOwner, mustWaitForOwner, type EffectiveOwner } from '#lib/owners.ts';
-import { permissionsOn } from '#lib/server/access/index.ts';
+import { holdersOf, permissionsOn } from '#lib/server/access/index.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import { account, document, membership, organization, submission } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
@@ -112,6 +112,142 @@ async function labelOf(db: Db, organizationId: string, accountId: string): Promi
 		.orderBy(desc(membership.joinedAt))
 		.limit(1);
 	return row?.label ?? null;
+}
+
+/** How many members the owner page offers at once; a longer team is found by typing part of a name. */
+export const OWNER_CHOICES = 50;
+/** The most letters of a name that are searched for. */
+const MAX_FIND = 100;
+
+/** What the owner page shows one reader (ADR-0037 rules 1, 2 and 7). */
+export type OwnerSettings = {
+	id: string;
+	title: string;
+	archived: boolean;
+	signOff: boolean;
+	/** The owner named, if any, with whether the reader is them. Null: no owner is named. */
+	named: { who: string; you: boolean; canRead: boolean } | null;
+	/** Who decides what waits for the owner now: the named owner, or the team owner standing in. */
+	decides: { who: string; you: boolean; standingIn: boolean } | null;
+	/** The reader may name or take away the owner and switch sign-off: the creator and the team owner. */
+	mayChange: boolean;
+	/** Members who can read the document, by name (the team owner sees emails), at most OWNER_CHOICES. Empty for readers who may not change it. */
+	choices: { accountId: string; name: string }[];
+	/** The named owner's id, for the form's choice; only for a reader who may change it, and only while they can read it. */
+	selected: string | null;
+	/** More members than are listed: the page asks for part of a name. */
+	more: boolean;
+	/** The part of a name the list is narrowed to. */
+	find: string;
+};
+
+/**
+ * The owner page's facts for one reader, worked out now from `permissionsOn`, on every request. Null when the
+ * reader cannot read the document (a 404, as for one that does not exist). Anyone who can read it sees who the
+ * owner is and whether sign-off is on; only the creator and the team owner, while the document is not
+ * archived, also get the members to choose from. Reads only.
+ */
+export async function ownerSettings(
+	db: Db,
+	actorId: string,
+	documentId: string,
+	find = ''
+): Promise<OwnerSettings | null> {
+	if (!isId(actorId) || !isId(documentId)) return null;
+	if (!(await permissionsOn(db, actorId, documentId)).has('doc:read')) return null;
+	const stand = await ownerStanding(db, documentId);
+	if (!stand) return null;
+	const [doc] = await db
+		.select({ title: document.title, archivedAt: document.archivedAt })
+		.from(document)
+		.where(eq(document.id, documentId));
+	if (!doc) return null;
+	// The team owner sees people by email, as on the Team page and in Pending; everyone else by their label.
+	const me = await memberOf(db, actorId);
+	const seeEmails = !!me && me.isOwner && me.organizationId === stand.organizationId;
+	const nameOf = async (accountId: string) => {
+		if (seeEmails) {
+			const [row] = await db
+				.select({ email: account.email })
+				.from(account)
+				.where(eq(account.id, accountId));
+			if (row) return row.email;
+		}
+		return (await labelOf(db, stand.organizationId, accountId)) ?? 'Someone who left';
+	};
+	const named =
+		stand.ownerAccountId === null
+			? null
+			: {
+					who: await nameOf(stand.ownerAccountId),
+					you: stand.ownerAccountId === actorId,
+					canRead: stand.ownerCanRead
+				};
+	const decides = stand.effective
+		? {
+				who:
+					stand.effective.accountId === stand.ownerAccountId && named
+						? named.who
+						: await nameOf(stand.effective.accountId),
+				you: stand.effective.accountId === actorId,
+				standingIn: stand.effective.standingIn
+			}
+		: null;
+	const allowed = (await mayChange(db, actorId, documentId)) !== null;
+	// A NUL byte is refused by the database: it is not a letter anyone searches for.
+	const asked = find.replaceAll('\0', '').trim().slice(0, MAX_FIND);
+	let choices: OwnerSettings['choices'] = [];
+	let more = false;
+	if (allowed) {
+		const readers = [...(await holdersOf(db, documentId, 'doc:read'))];
+		const rows =
+			readers.length === 0
+				? []
+				: await db
+						.select({
+							accountId: membership.accountId,
+							name: seeEmails ? account.email : membership.label
+						})
+						.from(membership)
+						.innerJoin(account, eq(account.id, membership.accountId))
+						.where(
+							and(
+								eq(membership.organizationId, stand.organizationId),
+								isNull(membership.removedAt),
+								isNull(account.deletedAt),
+								inArray(membership.accountId, readers),
+								// A plain search for the letters, so a % or an _ typed is only itself.
+								asked === ''
+									? undefined
+									: seeEmails
+										? sql`(strpos(lower(${membership.label}), lower(${asked})) > 0 or strpos(lower(${account.email}), lower(${asked})) > 0)`
+										: sql`strpos(lower(${membership.label}), lower(${asked})) > 0`
+							)
+						)
+						.orderBy(seeEmails ? account.email : membership.label, membership.accountId)
+						.limit(OWNER_CHOICES + 1);
+		more = rows.length > OWNER_CHOICES;
+		choices = rows.slice(0, OWNER_CHOICES);
+		// The owner named stays in the list, even in a search, so saving never takes the owner away.
+		if (named?.canRead && stand.ownerAccountId !== null) {
+			const owner = stand.ownerAccountId;
+			if (!choices.some((c) => c.accountId === owner))
+				choices = [{ accountId: owner, name: named.who }, ...choices];
+		}
+	}
+	return {
+		id: documentId,
+		title: doc.title,
+		archived: doc.archivedAt !== null,
+		signOff: stand.signOff,
+		named,
+		decides,
+		mayChange: allowed,
+		choices,
+		selected: allowed && named?.canRead ? stand.ownerAccountId : null,
+		more,
+		find: asked
+	};
 }
 
 /** The actor and the document, when the actor may set its owner and sign-off. Asked again under the lock. */

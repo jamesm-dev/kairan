@@ -80,7 +80,6 @@ export function similarity(a: string, b: string): number {
 	return dice(gramsOf(x), gramsOf(y));
 }
 
-/** Indexes (into `seq`) of one longest strictly increasing subsequence. */
 /** The most comparing `closestEach` does in one call, counted in characters read and character pairs merged. */
 export const MAX_CLOSEST_WORK = 1_000_000;
 
@@ -143,6 +142,7 @@ export function closestEach(wanted: string[], among: string[], work = MAX_CLOSES
 	return out;
 }
 
+/** Indexes (into `seq`) of one longest strictly increasing subsequence. */
 function longestIncreasing(seq: number[]): Set<number> {
 	const tails: number[] = []; // index in seq of the smallest tail for each length
 	const prev = new Array<number>(seq.length).fill(-1);

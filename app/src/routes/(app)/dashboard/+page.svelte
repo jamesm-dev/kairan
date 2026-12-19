@@ -15,6 +15,7 @@
 	 */
 	let { data, form }: PageProps = $props();
 	const { answer, settle, back } = $derived(data.waiting);
+	const decide = $derived(data.decide);
 	const news = $derived(data.notices);
 	const open = $derived(resolve('/(app)/dashboard') + '?/open');
 </script>
@@ -46,7 +47,7 @@
 		</section>
 	{/if}
 
-	{#if answer.length > 0 || settle.length > 0 || back.length > 0}
+	{#if answer.length > 0 || decide.length > 0 || settle.length > 0 || back.length > 0}
 		<section class="space-y-3" aria-labelledby="waiting-heading">
 			<h2 id="waiting-heading" class={panelTitle}>Waiting for you</h2>
 			<ul role="list" class="space-y-1">
@@ -59,6 +60,18 @@
 						>
 							{doc.changes === 1 ? '1 change waits' : `${doc.changes} changes wait`} for your answer,
 							until <Moment at={doc.deadline} />
+						</TileRow>
+					</li>
+				{/each}
+				{#each decide as doc (doc.id)}
+					<li>
+						<TileRow
+							icon="activity"
+							title={doc.title}
+							href={resolve('/(app)/documents/[id]/activity', { id: doc.id })}
+						>
+							{doc.changes === 1 ? '1 change waits' : `${doc.changes} changes wait`} for your yes or no
+							as the owner
 						</TileRow>
 					</li>
 				{/each}

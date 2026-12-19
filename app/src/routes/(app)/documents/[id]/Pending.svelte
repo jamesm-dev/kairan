@@ -2,21 +2,12 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { answerWithinWords, ANSWER_WITHIN, ROUND_EVERY, roundEveryWords } from '#lib/rounds.ts';
+	import { answerWithinWords } from '#lib/rounds.ts';
 	import type { ChecksShown } from '#lib/server/findings/shown.ts';
 	import type { BackChange, DocumentPending, PendingChange } from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
-	import SoftSelect from '#lib/ui/SoftSelect.svelte';
-	import {
-		ghostSm,
-		label,
-		problemBox,
-		savedBox,
-		softSm,
-		solidSm,
-		summary
-	} from '#lib/ui/styles.ts';
+	import { ghostSm, problemBox, savedBox, softSm, solidSm } from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
 	import { actionOn, oneAtATime, type FormAnswer } from './forms.svelte.ts';
 	import type { Parts } from './parts.ts';
@@ -50,7 +41,9 @@
 	// It was about a change that does not show any more: settled, taken back or let go meanwhile.
 	const gone = $derived(
 		form?.where?.startsWith('change:') === true &&
-			![...pending.waiting, ...pending.back].some((c) => form.where === `change:${c.id}`)
+			![...pending.waiting, ...pending.back, ...pending.overridable].some(
+				(c) => form.where === `change:${c.id}`
+			)
 	);
 	const to = $derived((name: string) => actionOn(page.url, name));
 	const forms = oneAtATime();
@@ -154,6 +147,10 @@
 	</ul>
 {/if}
 
+{#if parts.OwnerPanel && pending.overridable.length > 0}
+	<parts.OwnerPanel {pending} {pad} {whole} action={to} {submit} {busy} />
+{/if}
+
 {#if pending.waiting.length > 0}
 	<ul role="list" aria-label="Waiting changes" class="space-y-9 {pad}">
 		{#each pending.waiting as change (change.id)}
@@ -190,8 +187,9 @@
 				{#if change.since}
 					<p class="text-sm leading-relaxed text-warn">
 						{change.since === 'owner' ? 'The owner' : 'Someone else'} changed a step here since. This
-						change will not go over it: it goes back to {change.you ? 'you' : change.who} when its time
-						is up.
+						change will not go over it{change.ownerWait
+							? '.'
+							: `: it goes back to ${change.you ? 'you' : change.who} when its time is up.`}
 					</p>
 				{/if}
 
@@ -203,7 +201,17 @@
 					</p>
 				{/if}
 
-				{#if change.goesOut}
+				{#if change.ownerWait}
+					<p class="text-sm leading-relaxed">
+						Waits for {change.ownerWait.you ? 'you' : change.ownerWait.who}{change.ownerWait
+							.standingIn
+							? ', standing in for the owner,'
+							: ''} since <Moment at={change.ownerWait.since} />.
+					</p>
+					{#if parts.OwnerPanel && change.ownerWait.mayDecide}
+						<parts.OwnerPanel {pending} {pad} {change} {whole} action={to} {submit} {busy} />
+					{/if}
+				{:else if change.goesOut}
 					<p class="text-sm leading-relaxed text-mute">
 						Goes out <Moment at={change.goesOut} />, with any others. People then have {within} to answer.
 					</p>
@@ -269,7 +277,7 @@
 		</p>
 	{/if}
 {:else if whole}
-	{#if pending.back.length === 0}
+	{#if pending.back.length === 0 && pending.overridable.length === 0}
 		<p class="{pad} text-sm leading-relaxed text-mute">
 			This change is not waiting any more. What became of it is in the document's activity.
 		</p>
@@ -288,35 +296,17 @@
 	</p>
 {/if}
 
-{#if pending.gate.gated && pending.manages && !whole}
-	<details class="{pad} pt-5">
-		<summary class="{summary} text-sm leading-relaxed text-mute hover:text-ink">
-			Here {roundEveryWords(pending.gate.everyHours)}, with {within} to answer.
-			<span class="underline underline-offset-4">Change</span>
-		</summary>
-		<form method="POST" action={to('rounds')} use:enhance={submit} class="space-y-4 pt-4">
-			<div>
-				<label class={label} for="rounds-every">Changes go out</label>
-				<SoftSelect id="rounds-every" name="every" small class="w-full">
-					{#each ROUND_EVERY as choice (choice.hours)}
-						<option value={choice.hours} selected={choice.hours === pending.gate.everyHours}>
-							{choice.label}
-						</option>
-					{/each}
-				</SoftSelect>
-			</div>
-			<div>
-				<label class={label} for="rounds-within">People have this long to answer</label>
-				<SoftSelect id="rounds-within" name="within" small class="w-full">
-					{#each ANSWER_WITHIN as choice (choice.hours)}
-						<option value={choice.hours} selected={choice.hours === pending.gate.answerHours}>
-							{choice.label}
-						</option>
-					{/each}
-				</SoftSelect>
-			</div>
-			<button type="submit" disabled={busy} class={softSm}>Save</button>
-		</form>
-		<div class="pt-3 empty:hidden">{@render note('rounds')}</div>
-	</details>
+{#if parts.OwnerPanel && pending.gate.gated && pending.manages && !whole}
+	<parts.OwnerPanel {pending} {pad} rounds action={to} {submit} {busy} />
+{/if}
+
+{#if !whole}
+	<p class="{pad} pt-5 text-sm">
+		<a
+			class="underline underline-offset-4"
+			href={resolve('/(app)/documents/[id]/owner', { id: page.params.id ?? '' })}
+		>
+			Owner and sign-off
+		</a>
+	</p>
 {/if}

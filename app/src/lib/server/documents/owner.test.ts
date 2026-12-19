@@ -4,11 +4,19 @@ import { setDocumentPlacement } from '#lib/server/access/manage.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { document, event, membership, submission } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
+import { archiveDocument } from '#lib/server/documents/archive.ts';
 import { createDocument } from '#lib/server/editor/index.ts';
 import { ownerApprove } from '#lib/server/rounds/owner.ts';
 import { at, shops, T0, TEXT } from '#lib/server/rounds/shop.fixture.ts';
-import { createDepartment, NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
-import { ownerStanding, ownerWait, setOwner, setSignOff } from './owner.ts';
+import { createDepartment, createRole, NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
+import {
+	OWNER_CHOICES,
+	ownerSettings,
+	ownerStanding,
+	ownerWait,
+	setOwner,
+	setSignOff
+} from './owner.ts';
 
 describe('TSK-67A80C a document’s owner and its sign-off', () => {
 	let opened: Opened;
@@ -222,5 +230,158 @@ describe('TSK-67A80C a document’s owner and its sign-off', () => {
 		).toEqual({ ok: true });
 		const [done] = await db().select().from(submission).where(eq(submission.id, waiting!.id));
 		expect(done!.status).toBe('agreed');
+	});
+
+	it('shows every reader who owns the document, and the forms’ members only to the one who may change it', async () => {
+		const s = await shop(['Editor', 'Approver'], { gated: false });
+		const [editor, approver] = s.people as [string, string];
+		await setOwner(db(), s.owner, s.id, { ownerId: approver }, T0);
+		await setSignOff(db(), s.owner, s.id, { on: true }, T0);
+
+		const read = await ownerSettings(db(), editor, s.id);
+		expect(read).toMatchObject({
+			signOff: true,
+			mayChange: false,
+			named: { you: false, canRead: true },
+			decides: { you: false, standingIn: false },
+			choices: [],
+			more: false
+		});
+		expect(read!.named!.who).toBe(await labelOf(approver));
+		expect(await ownerSettings(db(), approver, s.id)).toMatchObject({
+			mayChange: false,
+			named: { you: true },
+			decides: { you: true }
+		});
+
+		const own = await ownerSettings(db(), s.owner, s.id);
+		expect(own!.mayChange).toBe(true);
+		// The team owner picks people by email, as on the Team page; the owner named is shown the same way.
+		expect(own!.choices.find((c) => c.accountId === editor)!.name).toContain('@');
+		expect(own!.named!.who).toContain('@');
+		expect(own!.choices.map((c) => c.accountId)).toEqual(
+			expect.arrayContaining([editor, approver, s.owner])
+		);
+		// A person who left is not offered, and the team owner stands in for an owner who left.
+		await removeMember(db(), s.owner, approver, at(1));
+		const gone = await ownerSettings(db(), s.owner, s.id);
+		expect(gone!.choices.some((c) => c.accountId === approver)).toBe(false);
+		expect(gone).toMatchObject({
+			named: { canRead: false },
+			decides: { you: true, standingIn: true }
+		});
+	});
+
+	it('is the same 404 for a reader who cannot read the document, or for one that is not there', async () => {
+		const s = await shop(['Editor']);
+		const other = await shop(['Editor']);
+		expect(await ownerSettings(db(), other.people[0]!, s.id)).toBeNull();
+		expect(await ownerSettings(db(), s.owner, 'not-an-id')).toBeNull();
+		expect(await ownerSettings(db(), s.owner, '00000000-0000-4000-8000-000000000000')).toBeNull();
+	});
+
+	it('lists at most OWNER_CHOICES members, and finds one by part of a name, a % being only itself', async () => {
+		const s = await shop([]);
+		const first = await ownerSettings(db(), s.owner, s.id);
+		expect(first!.choices.length).toBeLessThanOrEqual(OWNER_CHOICES);
+		const name = await labelOf(s.owner);
+		const part = name.slice(0, 3).toUpperCase();
+		const found = await ownerSettings(db(), s.owner, s.id, ` ${part} `);
+		expect(found!.choices.some((c) => c.accountId === s.owner)).toBe(true);
+		expect(found!.find).toBe(part);
+		expect((await ownerSettings(db(), s.owner, s.id, '%'))!.choices).toEqual([]);
+		expect((await ownerSettings(db(), s.owner, s.id, 'a'.repeat(100_000)))!.find).toHaveLength(100);
+	});
+
+	it('lists 50 members and says there are more, finds one by part of a name, and keeps the owner named in a search', async () => {
+		const s = await shop([]);
+		const outsider = await shop([]);
+		for (let i = 0; i < 51; i++) await s.join('Viewer');
+		const all = await ownerSettings(db(), s.owner, s.id);
+		expect(all!.choices).toHaveLength(OWNER_CHOICES);
+		expect(all!.more).toBe(true);
+		// Sorted by what is shown (the email, for the team owner).
+		const names = all!.choices.map((c) => c.name);
+		expect(names).toEqual([...names].sort());
+		// Another team's member is never offered, whatever is typed.
+		expect(all!.choices.some((c) => c.accountId === outsider.owner)).toBe(false);
+		const found = await ownerSettings(db(), s.owner, s.id, 'ROUND');
+		expect(found!.choices.some((c) => c.accountId === outsider.owner)).toBe(false);
+		// A search narrows the list, whatever case it is typed in.
+		const one = all!.choices.at(-1)!;
+		const narrowed = await ownerSettings(db(), s.owner, s.id, one.name.toUpperCase());
+		expect(narrowed!.choices.map((c) => c.accountId)).toEqual([one.accountId]);
+		expect(narrowed!.more).toBe(false);
+		// A NUL byte is dropped, not sent to the database.
+		expect((await ownerSettings(db(), s.owner, s.id, `${one.name}\0`))!.choices).toHaveLength(1);
+		// The owner named stays in the list during a search, so saving cannot take the owner away.
+		const named = all!.choices[3]!;
+		await setOwner(db(), s.owner, s.id, { ownerId: named.accountId }, T0);
+		const during = await ownerSettings(db(), s.owner, s.id, one.name);
+		expect(during!.choices.map((c) => c.accountId)).toContain(named.accountId);
+		expect(during!.selected).toBe(named.accountId);
+	});
+
+	it('leaves out members who cannot read the document, with and without a search', async () => {
+		const s = await shop(['Editor', 'Viewer']);
+		const dept = await createDepartment(
+			db(),
+			s.owner,
+			{ name: 'Back room', roleId: await s.roleId('Approver') },
+			T0
+		);
+		if (!dept.ok) throw new Error(dept.problem);
+		expect(
+			await setDocumentPlacement(
+				db(),
+				s.owner,
+				s.id,
+				{ departmentIds: [dept.departmentId], confirmed: true },
+				at(1)
+			)
+		).toMatchObject({ ok: true });
+		const [editor, viewer] = s.people as [string, string];
+		for (const find of ['', 'round', 'example.com']) {
+			const ids = (await ownerSettings(db(), s.owner, s.id, find))!.choices.map((c) => c.accountId);
+			expect(ids).not.toContain(editor);
+			expect(ids).not.toContain(viewer);
+		}
+		expect((await ownerSettings(db(), s.owner, s.id))!.choices.map((c) => c.accountId)).toEqual([
+			s.owner
+		]);
+	});
+
+	it('gives the creator the forms with names, not emails, and no forms once the document is archived', async () => {
+		const s = await shop(['Editor', 'Viewer']);
+		const [maker, viewer] = s.people as [string, string];
+		// Only someone holding doc:delete archives a document.
+		const kept = await createRole(
+			db(),
+			s.owner,
+			{ name: 'Keeper', permissions: ['doc:read', 'doc:delete'] },
+			T0
+		);
+		if (!kept.ok) throw new Error(kept.problem);
+		const keeper = await s.join('Keeper');
+		const made = await createDocument(
+			db(),
+			maker,
+			{ title: 'Closing', text: TEXT, departmentIds: [] },
+			T0
+		);
+		if (!made.ok) throw new Error(made.problem);
+		const seen = await ownerSettings(db(), maker, made.id);
+		expect(seen!.mayChange).toBe(true);
+		expect(seen!.choices.length).toBeGreaterThan(1);
+		expect(seen!.choices.every((c) => !c.name.includes('@'))).toBe(true);
+		expect((await ownerSettings(db(), viewer, made.id))!.mayChange).toBe(false);
+		expect((await ownerSettings(db(), s.owner, made.id))!.mayChange).toBe(true);
+		expect(await archiveDocument(db(), keeper, made.id, { reason: 'Done' }, at(1))).toEqual({
+			ok: true
+		});
+		for (const who of [s.owner, maker]) {
+			const archived = await ownerSettings(db(), who, made.id);
+			expect(archived).toMatchObject({ archived: true, mayChange: false, choices: [] });
+		}
 	});
 });

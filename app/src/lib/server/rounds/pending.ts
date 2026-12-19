@@ -157,7 +157,7 @@ export type DocumentPending = {
 	approvers: number;
 	/** The team owner, who sets how rounds run. */
 	manages: boolean;
-	/** Those waiting for the reader's answer first, then by deadline, at most PENDING_SHOWN. */
+	/** Those waiting for the reader's answer or, as the owner, their decision first, at most PENDING_SHOWN. */
 	waiting: PendingChange[];
 	/** All that wait, shown or not, and how many of them wait for the reader's answer. */
 	count: number;
@@ -448,9 +448,13 @@ export async function documentPending(
 	// One that waits for the owner is agreed already: it takes no answers either.
 	const closed = (w: (typeof waiting)[number]) => w.ownerDueAt !== null || late(w);
 	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !closed(w);
+	// The reader decides what waits for the owner, when they are the one it waits for: it waits for them too.
+	const mayDecide = mayDecideForOwner(stand?.effective ?? null, viewerId);
+	const forYouNow = (w: (typeof waiting)[number]) =>
+		unanswered(w) || (mayDecide && w.ownerDueAt !== null);
 	const shown = waiting
 		.filter((w) => only === undefined || w.id === only)
-		.sort((a, b) => Number(unanswered(b)) - Number(unanswered(a)))
+		.sort((a, b) => Number(forYouNow(b)) - Number(forYouNow(a)))
 		.slice(0, PENDING_SHOWN);
 	const clashing = new Set([
 		...clashes.flatMap((c) => c.sides.map((s) => s.change.id)),
@@ -553,7 +557,6 @@ export async function documentPending(
 			: [];
 
 	const ownerOf = stand?.effective ? nameOf(stand.effective.accountId) : null;
-	const mayDecide = mayDecideForOwner(stand?.effective ?? null, viewerId);
 
 	return {
 		title: doc.title,
@@ -570,7 +573,7 @@ export async function documentPending(
 		approvers: approvers.size,
 		manages,
 		count: waiting.length,
-		forYou: waiting.filter(unanswered).length,
+		forYou: waiting.filter(forYouNow).length,
 		clashes: conflicts,
 		clashCount: clashes.length + found.length,
 		clashesForYou:
@@ -684,6 +687,8 @@ export async function waitingFor(db: Db, accountId: string, now: Date): Promise<
 				isNull(submissionAnswer.answer),
 				isNull(document.archivedAt),
 				eq(submission.status, 'waiting'),
+				// One that waits for the owner is agreed already: it shows as a decision, not an answer.
+				isNull(submission.ownerDueAt),
 				gt(submission.deadline, now)
 			)
 		)
