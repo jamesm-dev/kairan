@@ -3,9 +3,10 @@
 A shared team document where an AI mediator catches contradictions, the people involved settle them,
 and every line keeps the reason it says what it says.
 
-Phases 0 to 3 are built: accounts and teams, editing with approval rounds, the clash checker and settling
-what it finds, History, and assistants that work through a personal key with live notices. Phase 4 (owners and
-upkeep) and Phase 5 come next. Everything runs on your own computer, as below.
+Phases 0 to 4 are built: accounts and teams, editing with approval rounds, the clash checker and settling
+what it finds, History, assistants that work through a personal key with live notices, and owners: a person
+who signs off a document's changes, overrides over objections, reopening a line, and steps that are asked about
+again when they get old. Phase 5 comes next. Everything runs on your own computer, as below.
 
 Every command below runs in this folder, `app/`.
 
@@ -89,6 +90,42 @@ The demo is only in a local copy. Sign-in shows the demo account; the others use
    reason quoted. Keep your line, accept theirs, or say it is not a clash.
 5. Start again by deleting `.pglite/`. `demo@kairan.test` is the team owner and sees everything.
 
+## Try Phase 4 on your computer
+
+Phase 4 gives a document an owner who signs off its changes, lets a line be reopened after reading why it says
+that, and asks about steps that have gone unchanged for too long. Run `pnpm dev` in `app/`. The demo is only in a
+local copy; everyone uses the password `demo-password`:
+
+| Person                                                          | Role in the demo                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `demo@kairan.test`                                              | The team owner, an approver, who sees everything                   |
+| `approver@kairan.test`                                          | An approver, and the **owner** of the document **Equipment loans** |
+| `editor@kairan.test`                                            | An editor in HR                                                    |
+| `fay@kairan.test`                                               | An editor in HR who reopens a line (new in Phase 4)                |
+| `viewer@kairan.test`                                            | A viewer in Sales                                                  |
+| `writer@kairan.test`, `trainer@kairan.test`, `lead@kairan.test` | Editors in HR who wrote most of the changes in the demo            |
+
+1. **Reopen a line.** Sign in as `fay@kairan.test` and open **Visitor sign-in**. Its second step was changed in a
+   December, through a round its approvers answered. Tap the "Why?" link of the step: who changed it, when and
+   why come first. Press "Ask to reopen", give new words (keep the step's number) and your reason. The change waits
+   for the approvers, and your ask joins the line's record.
+2. **An owner's sign-off.** Sign in as `approver@kairan.test` and open **Equipment loans**. Sign-off is on, and one change the
+   approvers agreed to waits for you as the owner. The "Owner and sign-off" link in the Pending area opens the owner
+   page, `/documents/<id>/owner`: anyone who reads the document sees who owns it, but only `demo@kairan.test` (the
+   team owner) or the person who made the document can name an owner or switch sign-off on or off. On the document page,
+   Approve and Reject answer the waiting change; Override makes a change official over objections, with a reason
+   everyone sees. Another change was sent back by an objection.
+3. **Steps that are asked about.** Sign in as `demo@kairan.test` and open **Board meeting notes** or **Visitor sign-in**,
+   then its Fresh page, `/documents/<id>/fresh`. Its steps are older than their time, and you were asked about
+   them (on **Visitor sign-in**, the step that was changed is asked of `writer@kairan.test`, who wrote it). Confirm the ones that are still right, with a note, and the line's record says so.
+4. **A draft that knows what moved.** Sign in as `editor@kairan.test` and open **Parking** for editing. The draft
+   was started before the writer's change to the second step became official. The "since you started" list says what
+   moved, and "Use my draft on the new version" asks for a choice on the step both changed.
+
+The demo's pieces are made through the same services as anything else, at earlier times, and added once: starting
+the dev server again adds nothing. Migrations `0017` and `0018` (owners and upkeep: owners, sign-off, freshness windows, asks and
+review times; and drafts that keep their starting point) are applied on start, as every migration is. Delete `.pglite/` to start again.
+
 ## Try Phase 3 on your computer
 
 Phase 3 lets a person's AI assistant work in Kairan with a key of their own, and tells people about what
@@ -145,6 +182,7 @@ The scripted proof that an assistant gets the same result as the pages is
 | `src/lib/server/db/`                          | Tables, connections, and `record()`, the only way state changes            |
 | `src/lib/server/documents/`                   | What can be done with a document                                           |
 | `src/lib/server/rounds/`, `lib/rounds.ts`     | Agreeing to a change before it counts, and the rules of it                 |
+| `src/lib/server/freshness/`                   | Asking about steps that got old, and confirming them                       |
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
 | `src/lib/server/checks/`, `findings/`         | The waiting line and its worker, and what the checker found                |

@@ -478,15 +478,20 @@ describe('TSK-D158DB who may do what with a document', () => {
 				const [row] = await own.db.select().from(account).where(eq(account.email, email));
 				return (await listDocumentsFor(own.db, row!.id)).map((d) => d.title);
 			};
+			// Newest change first. The December line and the lapsed steps were asked about when seeding, so
+			// Visitor sign-in and Board meeting notes lead.
 			const all = [
+				'Visitor sign-in',
+				'Board meeting notes',
 				'New starter checklist',
 				'Day one handover',
+				'Equipment loans',
+				'Parking',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
 				'Office opening hours',
-				'Discount approvals',
-				'Board meeting notes'
+				'Discount approvals'
 			];
 			expect(await titles(DEMO_ACCOUNT.email)).toEqual(all);
 			expect(await titles('viewer@kairan.test')).toEqual([
@@ -496,16 +501,32 @@ describe('TSK-D158DB who may do what with a document', () => {
 				'Discount approvals'
 			]);
 			expect(await titles('editor@kairan.test')).toEqual([
+				'Visitor sign-in',
 				'New starter checklist',
 				'Day one handover',
+				'Equipment loans',
+				'Parking',
 				'Holiday requests',
 				'Expense claims',
 				'Office opening hours',
 				'Discount approvals'
 			]);
+			// Fay is only in HR: no Onboarding, Sales or Leadership document, and none the approvers alone reach.
+			expect(await titles('fay@kairan.test')).toEqual([
+				'Visitor sign-in',
+				'New starter checklist',
+				'Equipment loans',
+				'Parking',
+				'Holiday requests',
+				'Expense claims',
+				'Office opening hours'
+			]);
 			expect(await titles('approver@kairan.test')).toEqual([
+				'Visitor sign-in',
 				'New starter checklist',
 				'Day one handover',
+				'Equipment loans',
+				'Parking',
 				'Holiday requests',
 				'Price list',
 				'Expense claims',
@@ -519,7 +540,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 				.where(eq(account.email, 'demo@kairan.test'));
 			const listed = await listDocumentsFor(own.db, lister!.id);
 			expect(listed.every((d) => d.id !== DEMO_DOCUMENT_ID)).toBe(true);
-			expect(listed[0]).toMatchObject({ steps: 16 });
+			expect(listed.find((d) => d.title === 'New starter checklist')).toMatchObject({ steps: 16 });
 			expect(await listDocumentsFor(own.db, 'nope')).toEqual([]);
 		} finally {
 			await own.close();

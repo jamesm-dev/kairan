@@ -7,25 +7,36 @@ import {
 	account,
 	checkEntry,
 	document,
+	draft,
+	membership,
 	event,
 	foundClash,
 	foundClashSide,
-	section
+	section,
+	submission
 } from '#lib/server/db/schema.ts';
 import { asksFor } from '#lib/server/freshness/index.ts';
 import { waitingOn } from '#lib/server/rounds/index.ts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drainAll } from '#lib/server/checks/worker.ts';
 import { lastEditorOf } from '#lib/server/documents/last-editor.ts';
-import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import { draftSince, openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
+import { lineRecord } from '#lib/server/documents/line.ts';
+import { ownerStanding } from '#lib/server/documents/owner.ts';
 import {
 	ACTIVITY_DOCUMENT,
+	DECEMBER_DOCUMENT,
+	DECEMBER_LINE,
 	DEMO_ACCOUNT,
 	FRESHNESS_DOCUMENT,
+	lastDecember,
 	ONBOARDING_DOCUMENT,
 	ONBOARDING_LINE,
-	seedDemoAccount
+	OVERTAKEN_DOCUMENT,
+	PHASE4_PEOPLE,
+	seedDemoAccount,
+	SIGNED_OFF_DOCUMENT
 } from './demo.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
@@ -47,16 +58,20 @@ describe('TSK-F8D735 the demo documents are Markdown', () => {
 		const owner = await idOf(DEMO_ACCOUNT.email);
 		const listed = await listDocumentsFor(opened.db, owner);
 		expect(listed.map((d) => [d.id, d.title, d.steps])).toEqual([
-			// Written three weeks back, so first; five people changed it since (history.test.ts).
+			// Newest change first: the December document's lapsed steps were asked about when the demo was seeded.
+			[doc(109), 'Visitor sign-in', 3],
+			[doc(106), 'Board meeting notes', 3],
+			// Written three weeks back; five people changed it since (history.test.ts).
 			[doc(107), 'New starter checklist', 16],
 			// The gated onboarding document the clash checker is tried on, two weeks back.
 			[doc(108), 'Day one handover', 5],
+			[doc(110), 'Equipment loans', 3],
+			[doc(111), 'Parking', 3],
 			[doc(101), 'Holiday requests', 3],
 			[doc(102), 'Price list', 3],
 			[doc(103), 'Expense claims', 3],
 			[doc(104), 'Office opening hours', 2],
-			[doc(105), 'Discount approvals', 3],
-			[doc(106), 'Board meeting notes', 3]
+			[doc(105), 'Discount approvals', 3]
 		]);
 		const example = await readExample(opened.db);
 		expect(example).toMatchObject({ title: 'New hire onboarding', steps: 6, version: 1 });
@@ -221,5 +236,163 @@ describe('TSK-82CBE9 the demo has a document with steps past their window and an
 		} finally {
 			await opened.close();
 		}
+	});
+});
+
+describe('TSK-4A0F7A TSK-95FD4C TSK-82CBE9 the Phase 4 demo is seeded through the services, once', () => {
+	let opened: Opened;
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+		await seedDemoAccount(opened.db, NOW);
+	});
+	afterAll(() => opened.close());
+	const idOf = async (email: string) =>
+		(await opened.db.select({ id: account.id }).from(account).where(eq(account.email, email)))[0]!
+			.id;
+	const lineOf = async (documentId: string, words: string) =>
+		(await opened.db.select().from(section).where(eq(section.documentId, documentId))).find((s) =>
+			s.text.includes(words)
+		)!;
+
+	it('Fay is an editor in HR', async () => {
+		expect(PHASE4_PEOPLE.map((p) => p.email)).toEqual(['fay@kairan.test']);
+		const fay = await idOf('fay@kairan.test');
+		const owner = await idOf(DEMO_ACCOUNT.email);
+		const listed = await listDocumentsFor(opened.db, fay);
+		expect(listed.map((d) => d.id)).toContain(DECEMBER_DOCUMENT.id);
+		expect(listed.map((d) => d.id)).not.toContain(doc(106));
+		expect(await openDocument(opened.db, fay, doc(106))).toBeNull();
+		expect((await openEditor(opened.db, fay, DECEMBER_DOCUMENT.id))?.document.id).toBe(
+			DECEMBER_DOCUMENT.id
+		);
+		expect(owner).not.toBe(fay);
+	});
+
+	it('a line was approved in a December at least 30 days back, and its record says who, when and why', async () => {
+		const line = await lineOf(DECEMBER_DOCUMENT.id, DECEMBER_LINE.words);
+		const fay = await idOf('fay@kairan.test');
+		const record = (await lineRecord(opened.db, fay, DECEMBER_DOCUMENT.id, line.id))!;
+		const changed = record.entries.find((e) => e.reason === DECEMBER_LINE.reason)!;
+		// Fay is not the owner, so the record names people by their label in the team, which is the writer's.
+		const [member] = await opened.db
+			.select({ label: membership.label })
+			.from(membership)
+			.where(eq(membership.accountId, await idOf(DECEMBER_LINE.editor)));
+		expect(changed.said).toBe(`${member!.label} changed it.`);
+		// The team owner reads the same record with addresses: the writer changed it.
+		const owner = await idOf(DEMO_ACCOUNT.email);
+		const named = (await lineRecord(opened.db, owner, DECEMBER_DOCUMENT.id, line.id))!;
+		expect(named.entries.find((e) => e.reason === DECEMBER_LINE.reason)!.said).toBe(
+			`${DECEMBER_LINE.editor} changed it.`
+		);
+		expect(changed.reason).toBe(DECEMBER_LINE.reason);
+		expect(changed.at.getUTCMonth()).toBe(11);
+		expect(changed.at.getTime()).toBeLessThanOrEqual(NOW.getTime() - 30 * 24 * 60 * 60 * 1000);
+		expect(changed.at.getUTCFullYear()).toBe(lastDecember(NOW).getUTCFullYear());
+		// It was agreed to by the approvers it asked, not edited directly.
+		expect(changed.answers?.map((a) => a.answer)).toEqual(['agree', 'agree', 'agree']);
+		expect(await waitingOn(opened.db, DECEMBER_DOCUMENT.id)).toEqual([]);
+	});
+
+	it('the December line comes first as a month: lastDecember is a December in every case', () => {
+		for (const at of ['2026-12-20', '2027-01-05', '2027-07-01', '2026-12-31', '2027-01-09']) {
+			const december = lastDecember(new Date(`${at}T12:00:00Z`));
+			expect(december.getUTCMonth()).toBe(11);
+			expect(new Date(`${at}T12:00:00Z`).getTime() - december.getTime()).toBeGreaterThanOrEqual(
+				39 * 24 * 60 * 60 * 1000
+			);
+		}
+	});
+
+	it('the signed-off document has an owner who is not the team owner, one change waiting for them and one sent back', async () => {
+		const id = SIGNED_OFF_DOCUMENT.id;
+		const standing = (await ownerStanding(opened.db, id))!;
+		expect(standing.signOff).toBe(true);
+		expect(standing.ownerAccountId).toBe(await idOf(SIGNED_OFF_DOCUMENT.owner));
+		expect(standing.ownerAccountId).not.toBe(await idOf(DEMO_ACCOUNT.email));
+		const rows = await opened.db.select().from(submission).where(eq(submission.documentId, id));
+		const byStatus = (status: string) => rows.filter((r) => r.status === status);
+		const waiting = byStatus('waiting');
+		expect(waiting).toHaveLength(1);
+		expect(waiting[0]!.ownerDueAt).not.toBeNull();
+		expect(waiting[0]!.accountId).toBe(await idOf('writer@kairan.test'));
+		const back = byStatus('back');
+		expect(back.map((r) => r.accountId)).toEqual([await idOf('trainer@kairan.test')]);
+		expect(back[0]!.backWhy).toBe('objected');
+		const pending = (await documentPending(opened.db, standing.ownerAccountId!, id))!;
+		expect(pending.owner).toBeTruthy();
+	});
+
+	it('a draft was overtaken by a change that became official, and says what moved', async () => {
+		const ben = await idOf(OVERTAKEN_DOCUMENT.drafter);
+		const [mine] = await opened.db
+			.select()
+			.from(draft)
+			.where(and(eq(draft.documentId, OVERTAKEN_DOCUMENT.id), eq(draft.accountId, ben)));
+		expect(mine?.baseEventId).not.toBeNull();
+		const since = (await draftSince(opened.db, ben, OVERTAKEN_DOCUMENT.id))!;
+		expect(since.since.steps).toHaveLength(1);
+		expect(since.since.steps[0]!.official?.why).toBe('Visitors keep blocking the gate.');
+		// Both changed the step, so the draft asks for a choice.
+		expect(since.clashes).toHaveLength(1);
+	});
+
+	it('the lapsed steps lapsed by themselves: the board notes were made 150 days back and asked about', async () => {
+		const [made] = await opened.db
+			.select()
+			.from(document)
+			.where(eq(document.id, FRESHNESS_DOCUMENT.id));
+		expect(NOW.getTime() - made!.createdAt.getTime()).toBe(150 * 24 * 60 * 60 * 1000);
+		const owner = await idOf(DEMO_ACCOUNT.email);
+		const page = (await asksFor(opened.db, owner, FRESHNESS_DOCUMENT.id, NOW))!;
+		expect(page.sections).toHaveLength(4);
+		expect(page.sections.every((s) => s.days === 150 && s.asked?.you)).toBe(true);
+		// The December document's steps are asked about too, and the line that changed is not the owner's.
+		const december = (await asksFor(opened.db, owner, DECEMBER_DOCUMENT.id, NOW))!;
+		expect(december.sections.length).toBeGreaterThan(0);
+	});
+
+	it.each(['2026-12-15', '2027-01-20', '2027-02-20', '2027-06-01'])(
+		'seeded on %s, the December steps have lapsed and the line still reads as December',
+		async (day) => {
+			const when = new Date(`${day}T09:00:00Z`);
+			const own = await openLocal('memory://');
+			try {
+				await seedDemoAccount(own.db, when);
+				const owner = (
+					await own.db
+						.select({ id: account.id })
+						.from(account)
+						.where(eq(account.email, DEMO_ACCOUNT.email))
+				)[0]!.id;
+				const page = await asksFor(own.db, owner, DECEMBER_DOCUMENT.id, when);
+				expect(page!.sections.length).toBeGreaterThan(0);
+				const line = (
+					await own.db.select().from(section).where(eq(section.documentId, DECEMBER_DOCUMENT.id))
+				).find((x) => x.text.includes(DECEMBER_LINE.words))!;
+				const record = (await lineRecord(own.db, owner, DECEMBER_DOCUMENT.id, line.id))!;
+				const changed = record.entries.find((e) => e.reason === DECEMBER_LINE.reason)!;
+				expect(changed.at.getUTCMonth()).toBe(11);
+				expect(changed.at.getUTCFullYear()).toBe(lastDecember(when).getUTCFullYear());
+				expect(when.getTime() - changed.at.getTime()).toBeGreaterThanOrEqual(
+					30 * 24 * 60 * 60 * 1000
+				);
+			} finally {
+				await own.close();
+			}
+		}
+	);
+
+	it('seeding again adds nothing: no account, document, entry, change or draft', async () => {
+		const count = async () => [
+			await opened.db.$count(account),
+			await opened.db.$count(document),
+			await opened.db.$count(event),
+			await opened.db.$count(submission),
+			await opened.db.$count(draft)
+		];
+		const before = await count();
+		await seedDemoAccount(opened.db, new Date(NOW.getTime() + 60_000));
+		expect(await count()).toEqual(before);
 	});
 });

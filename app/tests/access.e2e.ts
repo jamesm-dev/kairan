@@ -26,9 +26,15 @@ const BOARD = { id: doc(106), title: 'Board meeting notes' };
 const OTHER_TEAM = { id: doc(201), title: 'Other team checklist' };
 const EXAMPLE = { id: '00000000-0000-4000-8000-000000000001', title: 'New hire onboarding' };
 
-/** Titles each person sees on the lists. Board meeting notes is left out: one test changes who sees it. */
+/**
+ * Titles each person sees on the lists. Board meeting notes is left out: one test changes who sees it. The
+ * Phase 4 demo's three (Visitor sign-in, Equipment loans, Parking) are in HR, so everyone but the viewer reads them.
+ */
 const LISTS: Record<Person, string[]> = {
 	owner: [
+		'Visitor sign-in',
+		'Equipment loans',
+		'Parking',
 		'Day one handover',
 		'New starter checklist',
 		'Holiday requests',
@@ -39,6 +45,9 @@ const LISTS: Record<Person, string[]> = {
 	],
 	viewer: ['Price list', 'Expense claims', 'Office opening hours', 'Discount approvals'],
 	editor: [
+		'Visitor sign-in',
+		'Equipment loans',
+		'Parking',
 		'Day one handover',
 		'New starter checklist',
 		'Holiday requests',
@@ -47,6 +56,9 @@ const LISTS: Record<Person, string[]> = {
 		'Discount approvals'
 	],
 	approver: [
+		'Visitor sign-in',
+		'Equipment loans',
+		'Parking',
 		'Day one handover',
 		'New starter checklist',
 		'Holiday requests',
@@ -109,7 +121,10 @@ const DOCUMENT_ROUTES = [
 	'/documents/[id]/activity',
 	'/documents/[id]/activity/[change]',
 	'/documents/[id]/edit',
-	'/documents/[id]/edit/review'
+	'/documents/[id]/edit/review',
+	'/documents/[id]/fresh',
+	'/documents/[id]/owner',
+	'/documents/[id]/reopen'
 ];
 /** A file, not a page: walked on its own below, with the format it needs. */
 const DOWNLOAD_ROUTE = '/documents/[id]/download';
@@ -117,6 +132,13 @@ const FORMATS = ['md', 'html', 'pdf', 'docx'];
 
 // No such change: the document is what decides here. approval.e2e.ts asks for a change that is there.
 const fill = (route: string, id: string) => route.replace('[id]', id).replace('[change]', doc(999));
+
+/**
+ * What a route reads besides the document: reopening names a line, and without a well-formed one it is a 404
+ * whatever the document is, which would walk nothing. A line that does not exist cannot prove the document check: this
+ * only gets the walk as far as the reopen view. The document check on real lines is in rounds/reopen.test.ts.
+ */
+const queryFor = (route: string) => (route === '/documents/[id]/reopen' ? `?line=${doc(998)}` : '');
 
 /** What a person sees of a refusal: the address, the tab title, the heading and the words. */
 async function sees(page: Page, path: string) {
@@ -167,14 +189,14 @@ for (const who of ['viewer', 'owner'] as const) {
 			let firstData: { status: number } | undefined;
 			for (const { name, id, secret } of cases) {
 				const path = fill(route, id);
-				const now = await sees(page, path);
+				const now = await sees(page, `${path}${queryFor(route)}`);
 				expect(now.status, name).toBe(404);
 				expect(now.h1, name).toEqual(["We can't find that page"]);
 				if (secret) expect(now.html, name).not.toContain(secret);
 				first ??= now;
 				expect({ ...now, html: '' }, name).toEqual({ ...first, html: '' });
 
-				const data = await page.request.get(`${path}/__data.json`);
+				const data = await page.request.get(`${path}/__data.json${queryFor(route)}`);
 				const dataText = await data.text();
 				if (secret) expect(dataText, `${name} data`).not.toContain(secret);
 				firstData ??= { status: data.status() };

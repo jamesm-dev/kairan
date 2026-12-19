@@ -11,7 +11,12 @@ import { combineVersions, keepVersion, takeVersion } from '#lib/server/rounds/se
 import { documentPending } from '#lib/server/rounds/pending.ts';
 import { createAccount } from '#lib/server/accounts/index.ts';
 import { deleteAccount } from '#lib/server/accounts/delete.ts';
-import { seedDemoAccount } from '#lib/server/accounts/demo.ts';
+import {
+	DECEMBER_DOCUMENT,
+	FRESHNESS_DOCUMENT,
+	lastDecember,
+	seedDemoAccount
+} from '#lib/server/accounts/demo.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -457,11 +462,21 @@ describe('TSK-806386 the record names people by label and never by address', () 
 			expect(e.viaAgent, `${e.id} ${e.type}`).toBe(false);
 			expect(e.organizationId, `${e.id} ${e.type}`).not.toBeNull();
 			// The demo seed dates its entries back from the moment it was given, never forward and never from the clock.
+			// Back at most 30 days, except the two Phase 4 demo pieces that must be older: the December line (Visitor sign-in,
+			// and the Handbook approvers' gate that belongs to it) happened in the December at least 30 days before T0, and
+			// Board meeting notes was made 150 days back so its steps lapse by themselves.
+			const floor = (days: number) => T0.getTime() - days * 86_400_000;
+			const december = lastDecember(T0).getTime();
+			const lowest =
+				e.documentId === FRESHNESS_DOCUMENT.id
+					? floor(150)
+					: e.documentId === DECEMBER_DOCUMENT.id ||
+						  (e.type.includes('gate') && e.at.getTime() === december + 34 * 3_600_000)
+						? december
+						: floor(30);
 			if (e.id <= seeded) {
 				expect(e.at.getTime(), `${e.id} ${e.type}`).toBeLessThanOrEqual(T0.getTime());
-				expect(e.at.getTime(), `${e.id} ${e.type}`).toBeGreaterThanOrEqual(
-					T0.getTime() - 30 * 86_400_000
-				);
+				expect(e.at.getTime(), `${e.id} ${e.type}`).toBeGreaterThanOrEqual(lowest);
 			} else
 				expect(Math.abs(e.at.getTime() - T0.getTime()) % 3_600_000, `${e.id} ${e.type}`).toBe(0);
 			expect(e.at.getTime()).toBeLessThanOrEqual(at(200).getTime());

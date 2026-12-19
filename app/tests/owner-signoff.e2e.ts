@@ -63,7 +63,10 @@ test.describe('ADR-0037 the owner, sign-off and overrides on the web', () => {
 			await p.goto(`${path}/activity`);
 			// A change cut short in the list is answered on a page of its own, where it is shown whole.
 			if (long) await p.getByRole('link', { name: 'Read it and answer' }).click();
+			// Taken by the server before the next page opens, which would otherwise cut the answer off.
+			const taken = p.waitForResponse((r) => r.request().method() === 'POST');
 			await p.getByRole('button', { name: 'Agree', exact: true }).click();
+			await taken;
 		}
 	}
 
@@ -106,7 +109,7 @@ test.describe('ADR-0037 the owner, sign-off and overrides on the web', () => {
 		browser
 	}, info) => {
 		await signInAs(page, OWNER);
-		const { path } = await gatedDocument(page);
+		const { path, title } = await gatedDocument(page);
 		await signOffOn(browser, info, path, APPROVER);
 		const writer = await windowFor(browser, WRITER, info);
 		// Without script everything below works the same.
@@ -132,11 +135,13 @@ test.describe('ADR-0037 the owner, sign-off and overrides on the web', () => {
 			await expect(waiting(page)).toContainText(`Waits for ${APPROVER} since`);
 			await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 			await approver.goto('/dashboard');
+			// This document's row: the demo's own signed-off document waits for the same owner.
 			await expect(
 				approver
 					.getByRole('region', { name: 'Waiting for you' })
-					.getByText('for your yes or no as the owner')
-			).toBeVisible();
+					.getByRole('listitem')
+					.filter({ hasText: title })
+			).toContainText('for your yes or no as the owner');
 
 			// The official text is as it was, until the owner says yes.
 			await lead.goto(path);
