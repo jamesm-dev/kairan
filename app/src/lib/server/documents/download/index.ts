@@ -40,6 +40,23 @@ export function parseLook(value: unknown): Look {
 	return value === 'plain' ? 'plain' : 'kairan';
 }
 
+/**
+ * One document's `.md` file: the frontmatter, then the official text with each `[[link]]` written as
+ * `to(title)` gives it, or as plain text when that is null. A vault builds its files with this too.
+ */
+export function markdownFile(
+	input: { title: string; markdown: string; departments: string[]; updated: string; url: string },
+	to: (title: string) => string | null
+): string {
+	const links = new Map<string, string | null>();
+	for (const link of extractLinks(input.markdown)) links.set(link.title, to(link.title));
+	const head = frontmatter({
+		...input,
+		departments: [...input.departments].sort((a, b) => a.localeCompare(b, 'en'))
+	});
+	return head + rewriteLinks(input.markdown, links);
+}
+
 export type Download = { body: string | Uint8Array; type: string; name: string };
 
 /**
@@ -100,17 +117,17 @@ export async function downloadDocument(
 						or(eq(event.type, 'document.created'), like(event.type, 'section.%'))
 					)
 				);
-			const links = new Map<string, string | null>();
-			for (const link of extractLinks(view.markdown)) {
-				links.set(link.title, found(link.title)?.title ?? null);
-			}
-			const head = frontmatter({
-				title: view.title,
-				departments: departments.map((d) => d.name).sort((a, b) => a.localeCompare(b, 'en')),
-				updated: (last?.at ?? row.createdAt).toISOString(),
-				url: `${site}/documents/${documentId}`
-			});
-			return { body: head + rewriteLinks(view.markdown, links), type: FORMATS.md.type, name };
+			const body = markdownFile(
+				{
+					title: view.title,
+					markdown: view.markdown,
+					departments: departments.map((d) => d.name),
+					updated: (last?.at ?? row.createdAt).toISOString(),
+					url: `${site}/documents/${documentId}`
+				},
+				(title) => found(title)?.title ?? null
+			);
+			return { body, type: FORMATS.md.type, name };
 		}
 		case 'html':
 			return {

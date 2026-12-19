@@ -210,8 +210,9 @@
 		<input type="hidden" name="department" value={department.id} />
 		<p class="text-sm text-mute">
 			{#if department.documentCount > 0}
-				{count(department.documentCount, 'document', 'documents')} placed here. It cannot be deleted until
-				they are moved.
+				{count(department.documentCount, 'document', 'documents')}{department.archivedCount > 0
+					? ` (${department.archivedCount} archived)`
+					: ''} placed here. It cannot be deleted until they are moved.
 			{:else}
 				Everyone in it keeps their team role.
 			{/if}

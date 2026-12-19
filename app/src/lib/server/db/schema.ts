@@ -32,7 +32,9 @@ export const document = kairan.table(
 		// Where changes need agreeing to (ADR-0018): at most one round goes out in this many hours (0: each
 		// change goes out at once), and people have this many to answer (ADR-0019).
 		roundEveryHours: integer('round_every_hours').notNull().default(24),
-		answerHours: integer('answer_hours').notNull().default(48)
+		answerHours: integer('answer_hours').notNull().default(48),
+		// When someone with doc:delete archived it; null while it is in use. The record keeps everything.
+		archivedAt: instant('archived_at')
 	},
 	(t) => [
 		index('document_organization').on(t.organizationId),
@@ -93,7 +95,11 @@ export const event = kairan.table(
 		reason: text('reason'),
 		// The waiting change this is about (ADR-0018): asking, each answer, and the steps it changed once
 		// agreed. Null for everything else, and for every entry from before rounds existed.
-		submissionId: uuid('submission_id').references((): AnyPgColumn => submission.id)
+		submissionId: uuid('submission_id').references((): AnyPgColumn => submission.id),
+		// Where a 'section.added' or 'section.moved' step goes: the id of the step it comes right after, or
+		// 'first'. Entries of one change are written in the order of their places, so replaying them one by
+		// one gives the document's order (documents/replay.ts). Null for everything else and for old entries.
+		place: text('place')
 	},
 	(t) => [
 		index('event_document').on(t.documentId, t.id),

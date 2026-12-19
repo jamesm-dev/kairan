@@ -1,9 +1,9 @@
 ---
 title: Accounts And Document Access
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-19
 tags: [epic, access]
-status: in-progress
+status: done
 theme: People And Agents
 phase: 1
 sources: [Accounts And Invite Links, Roles Per Document]
@@ -22,8 +22,8 @@ People sign up, belong to a team, and reach only the documents their roles allow
 - [x] Permissions live in a table (`doc:read`, `doc:edit`, `doc:approve`, `doc:delete` for now) and roles are a team's named sets of them; every team has viewer, editor and approver built in — verified by team.test.ts (the three built-in roles, made roles), 90f9937, 2026-12-16 (3 pts) ^tsk-acf27e
 - [x] The team owner makes roles by ticking permissions, changes them, and deletes them once unused; the three built-in roles cannot be deleted and their permissions only grow, with a warning before each addition — verified by team.test.ts (built-in roles only grow, made roles) and team.e2e.ts, 90f9937 and af8d5bb, 2026-12-16 (3 pts) ^tsk-a57fb4
 - [x] The team owner copies an invite link for a role; it expires, can be withdrawn, and works once per person — verified by team.test.ts (invites, one use per person) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-5fb492
-- [ ] Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing (5 pts) ^tsk-d158db
-- [ ] Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back (2 pts) ^tsk-20eb87
+- [x] Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing — verified by access/actions.test.ts (13 actions, each with and without its permission, outsiders answered as for a missing document, every action module classified), access.test.ts and access.e2e.ts, 03632db, 2026-12-19 (5 pts) ^tsk-d158db
+- [x] Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back — verified by archive.test.ts and archive.e2e.ts (it leaves every list, keeps its record, comes back; doc:read and doc:delete both needed), 81356d6, 03632db, 2026-12-19 (2 pts) ^tsk-20eb87
 - [x] Repeated wrong passwords are slowed down, counted in the database — verified by accounts.test.ts and session-security.e2e.ts, ecc84f2, 2026-12-16 (2 pts) ^tsk-77818b
 - [x] Every access change is an event: who was added or removed, and by whom — verified by team.test.ts and manage.test.ts (an event for every change, none for a refusal), b15dff9, 2026-12-16 (1 pt) ^tsk-c28f1a
 - [x] The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles — verified by team.test.ts (setMemberRole) and team.e2e.ts, 90f9937, 2026-12-16 (3 pts) ^tsk-0610ac
@@ -39,6 +39,8 @@ Access follows [[ADR-0013 Roles Are Sets Of Permissions]] (2026-12-15), which re
 
 Changing a password and deleting an account were added on 2026-12-17, at the owner's request: see [[ADR-0021 Password Changes Account Deletion And The Team Key]]. A deleted account is emptied, never removed, so the record stays whole.
 
+Archiving was settled on 2026-12-19 in [[ADR-0029 Archiving A Document]]: it needs `doc:read` and `doc:delete`, closes every way of changing the document, and is refused while a change waits.
+
 ## Dependencies
 
 - Blocked by: [[Walking Skeleton]]
@@ -50,5 +52,5 @@ Changing a password and deleting an account were added on 2026-12-17, at the own
 
 - Theme: [[People And Agents]]
 - From: [[Accounts And Invite Links]] · [[Roles Per Document]]
-- Decision: [[ADR-0013 Roles Are Sets Of Permissions]] (replaced [[ADR-0012 Team Department And Document Access]]) · Next: [[Departments And Document Sharing]]
+- Decision: [[ADR-0013 Roles Are Sets Of Permissions]] (replaced [[ADR-0012 Team Department And Document Access]]) · [[ADR-0029 Archiving A Document]] · Next: [[Departments And Document Sharing]]
 - Phase: 1, in [[ROADMAP]]

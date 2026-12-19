@@ -405,14 +405,15 @@ async function makeDemoDocument(
 				at: now,
 				after: spec.title
 			},
-			...sections.map((s) => ({
+			...sections.map((s, i) => ({
 				documentId: spec.id,
 				organizationId,
 				sectionId: s.id,
 				type: 'section.added',
 				actorLabel,
 				at: now,
-				after: s.text
+				after: s.text,
+				place: i === 0 ? 'first' : sections[i - 1]!.id
 			}))
 		],
 		async (tx) => {

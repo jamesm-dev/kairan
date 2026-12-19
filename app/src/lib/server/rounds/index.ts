@@ -319,6 +319,24 @@ export async function catchUp(
 }
 
 /**
+ * catchUp for every document of the reader's team with a waiting change, so a team's zip holds what is
+ * official now, as a single download does. Each one still checks that the reader may read it.
+ */
+export async function catchUpTeam(db: Db, readerId: string | undefined, now: Date): Promise<void> {
+	const member = readerId ? await memberOf(db, readerId) : null;
+	if (!member) return;
+	const documents = await db
+		.select({ id: submission.documentId })
+		.from(submission)
+		.where(
+			and(eq(submission.status, 'waiting'), eq(submission.organizationId, member.organizationId))
+		)
+		.groupBy(submission.documentId)
+		.limit(MOST_DOCUMENTS);
+	for (const { id } of documents) await catchUp(db, readerId, id, now);
+}
+
+/**
  * Everything due by `now`, on every document with a waiting change. A document that fails waits; the rest
  * go on, and at the end it throws. What went wrong is only logged, as `loggable` words it: the error
  * itself can repeat what somebody wrote.
@@ -811,6 +829,7 @@ export async function takeBack(
  * back, to start again from it. On a text that has moved on, the draft is the change made on it when its
  * steps still fit; when they do not, it is the text as it was submitted, and the editor says that the
  * document changed since. Writes no event: like every draft, it is the author's own workspace.
+ * Refused, with nothing changed, while the document is archived.
  */
 export async function openAsDraft(
 	db: Db,
@@ -825,6 +844,12 @@ export async function openAsDraft(
 	return stopped(
 		db.transaction(async (tx) => {
 			const [doc] = await lockDocument(tx, documentId);
+			// An archived document cannot be edited: the change stays as it is, to open once it is back.
+			const [row] = await tx
+				.select({ archivedAt: document.archivedAt })
+				.from(document)
+				.where(eq(document.id, documentId));
+			if (row?.archivedAt) throw new Stop(problem(NOT_FOUND));
 			const change = await changeOn(tx, documentId, submissionId);
 			if (!doc || !change || change.accountId !== actorId) throw new Stop(problem(NOT_FOUND));
 			const waits = change.status === 'waiting';

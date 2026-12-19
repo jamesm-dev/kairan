@@ -1,7 +1,12 @@
 import JSZip from 'jszip';
+import pdfmake from 'pdfmake';
 import { describe, expect, it } from 'vitest';
 import { stemOf } from '#lib/documents/import/notes.ts';
-import { readInBrowser } from '#lib/documents/import/read.ts';
+import {
+	checkInflatedSize,
+	MAX_INFLATED_BYTES,
+	readInBrowser
+} from '#lib/documents/import/read.ts';
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, importFile, type ImportInput } from './import.ts';
 
 const enc = new TextEncoder();
@@ -424,6 +429,29 @@ describe('reading in the browser: Word', () => {
 		const bytes = await zip.generateAsync({ type: 'uint8array' });
 		expect(await refusedInBrowser(text('a.docx', bytes))).toMatch(/not look like a Word/);
 	});
+	it('refuses a Word zip bomb before inflating more than a fixed amount (TSK-7C6B81)', async () => {
+		const zip = new JSZip();
+		zip.file('word/document.xml', new Uint8Array(MAX_INFLATED_BYTES * 2).fill(32));
+		const bomb = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+		expect(bomb.length).toBeLessThan(IMPORT_MAX_BYTES);
+		const { ms, result } = await timed(text('bomb.docx', bomb));
+		expect(result.ok).toBe(false);
+		expect(result.ok ? '' : result.problem).toMatch(/too long for one document/);
+		expect(ms).toBeLessThan(10_000);
+	});
+
+	it('inflates no more than the limit and one block of a zip bomb (TSK-7C6B81)', async () => {
+		const zip = new JSZip();
+		zip.file('word/document.xml', new Uint8Array(MAX_INFLATED_BYTES * 3).fill(32));
+		const bomb = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+		const counted = { bytes: 0 };
+		await expect(checkInflatedSize(await JSZip.loadAsync(bomb), counted)).rejects.toThrow(
+			/too long for one document/
+		);
+		// Stopped as soon as the count passed the limit, not after inflating all of it.
+		expect(counted.bytes).toBeGreaterThan(MAX_INFLATED_BYTES);
+		expect(counted.bytes).toBeLessThanOrEqual(MAX_INFLATED_BYTES + 1024 * 1024);
+	});
 });
 
 describe('reading in the browser: PDF', () => {
@@ -459,6 +487,29 @@ describe('reading in the browser: PDF', () => {
 		expect(await refusedInBrowser(text('a.pdf', 'hello'))).toMatch(/could not read/);
 		expect(await refusedInBrowser(text('a.pdf', pdf([])))).toMatch(/may be a scan/);
 		expect(await refusedInBrowser(text('a.pdf', '%PDF-1.4\nnot really'))).toMatch(/could not read/);
+	});
+	it('refuses a password-protected PDF (TSK-7C6B81)', async () => {
+		pdfmake.addFonts({
+			Courier: {
+				normal: 'Courier',
+				bold: 'Courier-Bold',
+				italics: 'Courier-Oblique',
+				bolditalics: 'Courier-BoldOblique'
+			}
+		});
+		pdfmake.setLocalAccessPolicy((path) => path.startsWith('Courier'));
+		pdfmake.setUrlAccessPolicy(() => false);
+		const locked = await pdfmake
+			.createPdf({
+				content: 'Secret fire plan',
+				defaultStyle: { font: 'Courier' },
+				userPassword: 'open-sesame',
+				ownerPassword: 'owner-secret'
+			})
+			.getBuffer();
+		expect(
+			await refusedInBrowser(text('locked.pdf', new Uint8Array(locked), 'application/pdf'))
+		).toMatch(/password-protected/);
 	});
 });
 

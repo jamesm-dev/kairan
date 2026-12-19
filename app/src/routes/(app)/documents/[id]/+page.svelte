@@ -3,7 +3,6 @@
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
 	import Activity from './Activity.svelte';
-	import OwnerEdit from './OwnerEdit.svelte';
 	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
 
@@ -16,6 +15,28 @@
 	// too, writes a private draft. Only the owner gets the forms in `reach.manage`.
 	const isOwner = $derived(data.page.reach.manage !== null);
 	const drafts = $derived(data.page.permissions.includes('doc:edit'));
+	// An archived document is read-only: no pencil, whoever owns it.
+	const archivedAt = $derived(doc.archivedAt);
+	const canDelete = $derived(data.page.permissions.includes('doc:delete'));
+	// A tap or click on a block opens the same record its "Why?" link does, unless it landed on something
+	// else that is clickable. It waits a moment, so a double or triple click that selects words is not taken
+	// for a tap, and nothing happens once words are selected. Without script the link does it alone.
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(waiting));
+	function pick(e: MouseEvent) {
+		clearTimeout(waiting);
+		const hit = e.target instanceof Element ? e.target : null;
+		const root = e.currentTarget instanceof Element ? e.currentTarget : null;
+		if (!hit || !root || e.detail > 1 || hit.closest('a, button, input, textarea, summary')) return;
+		const id = hit.closest('[data-line]')?.getAttribute('data-line');
+		if (!id) return;
+		waiting = setTimeout(() => {
+			// A link no longer on the page would still navigate, with a full page load.
+			if (!root.isConnected || window.getSelection()?.toString()) return;
+			for (const link of root.querySelectorAll<HTMLAnchorElement>('a.line-why'))
+				if (link.dataset.line === id) link.click();
+		}, 250);
+	}
 	const refused = $derived(
 		form?.where === 'edit' && form.version !== undefined
 			? {
@@ -42,10 +63,14 @@
 	<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
 </DocumentBar>
 
-{#if data.editor}
+{#if data.Archive}
+	<data.Archive {archivedAt} {canDelete} {form} />
+{/if}
+
+{#if data.editor && data.OwnerEdit}
 	<!-- What is typed belongs to one document: another one starts afresh. -->
 	{#key doc.id}
-		<OwnerEdit
+		<data.OwnerEdit
 			id={doc.id}
 			editor={data.editor}
 			{refused}
@@ -53,11 +78,20 @@
 		/>
 	{/key}
 {:else}
-	<DocumentBody
-		{doc}
-		edit={isOwner ? `${here}?edit` : drafts ? ownDraft : undefined}
-		draft={drafts && data.page.hasDraft ? ownDraft : undefined}
-	/>
+	<!-- Keyboard: every block has its own link, in the tab order. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div onclick={pick}>
+		<DocumentBody
+			{doc}
+			edit={archivedAt ? undefined : isOwner ? `${here}?edit` : drafts ? ownDraft : undefined}
+			draft={drafts && data.page.hasDraft ? ownDraft : undefined}
+		/>
+	</div>
+	{#if data.lineId && data.line && data.LineRecord}
+		{#key data.lineId}
+			<data.LineRecord record={data.line} lineId={data.lineId} documentId={doc.id} />
+		{/key}
+	{/if}
 {/if}
 
 <Activity

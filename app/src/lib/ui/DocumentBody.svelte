@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { formatDay, zoneOf } from '#lib/time-zone.ts';
 	import type { ShownDocument } from '#lib/server/access/index.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LookSwitch from '#lib/ui/LookSwitch.svelte';
@@ -12,11 +13,8 @@
 	 */
 	let { doc, edit, draft }: { doc: ShownDocument; edit?: string; draft?: string } = $props();
 
-	// The server does not know the reader's time zone, so it writes the date in UTC. The browser then
-	// corrects it, which can move it by a day.
-	let timeZone = $state<string | undefined>('UTC');
-	onMount(() => (timeZone = undefined));
-	const day = $derived(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone }));
+	// The zone comes from a cookie the browser saved, so the server and the browser write the same day.
+	const zone = $derived(zoneOf(page.data.timeZone));
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 </script>
 
@@ -47,7 +45,7 @@
 			{plural(doc.steps, 'step', 'steps')}.
 			{plural(doc.record.entries, 'entry', 'entries')} in the record{#if doc.record.lastAt}, the
 				last on <time datetime={doc.record.lastAt.toISOString()}>
-					{day.format(doc.record.lastAt)}
+					{formatDay(doc.record.lastAt, zone)}
 				</time>{/if}.
 			{#if draft}
 				<a class="underline underline-offset-4 hover:text-ink" href={draft}>Continue draft</a>

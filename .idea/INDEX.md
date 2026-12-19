@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [moc]
 status: active
 ---
@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 153 tasks, 69 done. Phases 0 and 1 are being built in `app/`.
+> 22 epics in 6 phases · 153 tasks, 85 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores, and Phase 2 is being built.
 
 ## Themes
 
@@ -126,6 +126,9 @@ themes, at `seed` or `exploring`.
 - [[ADR-0025 Checks Run Before Each Push Not On GitHub]]
 - [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]]
 - [[ADR-0027 App Checks On GitHub For Code Pull Requests]]
+- [[ADR-0028 The Record Says Where Each Step Goes]]
+- [[ADR-0029 Archiving A Document]]
+- [[ADR-0030 The Reader's Time Zone Comes From Their Browser]]
 
 ## Sessions
 

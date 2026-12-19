@@ -31,6 +31,7 @@ import {
 	advanceDocument,
 	answerChange,
 	catchUp,
+	catchUpTeam,
 	gateOf,
 	letGo,
 	MAX_OPEN_CHANGES,
@@ -271,6 +272,18 @@ describe('Approval Rounds: waiting for agreement, with a controlled clock', () =
 		for (const who of [outsider.owner, undefined]) await catchUp(db(), who, s.id, at(48));
 		expect((await only(s)).status).toBe('waiting');
 		await catchUp(db(), s.people[1], s.id, at(48));
+		expect((await only(s)).status).toBe('agreed');
+	});
+
+	it("a team zip first settles what is due on the team's documents, and nobody else's", async () => {
+		const s = await shop(['Editor', 'Approver']);
+		await submit(s, s.people[0]!, COUNTED, 'It was wrong on Friday.', T0);
+		const outsider = await shop([]);
+		for (const who of [outsider.owner, undefined]) await catchUpTeam(db(), who, at(48));
+		expect((await only(s)).status).toBe('waiting');
+		await catchUpTeam(db(), s.people[1], at(47));
+		expect((await only(s)).status).toBe('waiting');
+		await catchUpTeam(db(), s.people[1], at(48));
 		expect((await only(s)).status).toBe('agreed');
 	});
 

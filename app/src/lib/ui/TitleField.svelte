@@ -44,7 +44,7 @@
 			'block field-sizing-content resize-none overflow-hidden font-display text-[clamp(2rem,7vw,3rem)] leading-[1.15] font-bold tracking-[-0.02em] transition-colors duration-150 placeholder:text-mute/50',
 			filled
 				? 'w-full rounded-xl bg-soft px-4 py-3 hover:bg-hi/60'
-				: '-mx-2 w-[calc(100%+1rem)] rounded-lg bg-transparent px-2 hover:bg-soft/60 focus-visible:bg-soft focus-visible:outline-none'
+				: '-mx-2 w-[calc(100%+1rem)] rounded-lg bg-transparent px-2 hover:bg-soft/60 focus-visible:bg-soft focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none'
 		]}
 		{@attach grow}></textarea>
 </div>

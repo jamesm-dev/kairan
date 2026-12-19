@@ -224,3 +224,84 @@ describe('render is safe (tsk-ec0c00)', () => {
 		);
 	});
 });
+
+describe('render with selectable lines (TSK-B808FA)', () => {
+	const sections = [
+		{ id: 'h', text: '## First day\n\n' },
+		{ id: 'a', text: '1. Meet at reception\n' },
+		{ id: 'b', text: '2. Give a tour\n   - the lift\n' },
+		{ id: 'p', text: '\nSome words.\n\n' },
+		{ id: 't', text: '| a |\n|---|\n| 1 |\n' }
+	];
+	const source = sections.map((s) => s.text).join('');
+	const lines = { sections, href: (id: string) => `?line=${id}#line-record`, selected: 'b' };
+
+	it('is off unless asked for: nothing changes for the preview, the example or a download', () => {
+		expect(render(source)).not.toContain('line-why');
+		expect(render(source)).not.toContain('data-line');
+	});
+
+	it('gives each block and each step one link to its own record', () => {
+		const html = render(source, { lines });
+		for (const id of ['h', 'a', 'b', 'p', 't'])
+			expect(html.split(`href="?line=${id}#line-record"`).length - 1).toBe(1);
+		expect(html).toContain(
+			'<li value="1" data-line="a" id="line-a"><span class="line-words">Meet at reception'
+		);
+		// A step's words keep an element of their own, apart from its link.
+		expect(html).toMatch(/<\/span><a class="line-why" data-line="a"/);
+		expect(html).toContain('aria-label="Why it says this: Meet at reception"');
+		// Only the selected one is marked, and the nested item is part of its step.
+		expect(html.split('aria-current="true"').length - 1).toBe(1);
+		expect(html).toMatch(/data-line="b" href="\?line=b#line-record" aria-current="true"/);
+		expect(html).not.toContain('style=');
+		// The look is in markdown.css, not in the markup sent with every block.
+		expect(html).not.toMatch(/class="line-why [^"]/);
+	});
+
+	it("keeps a heading's own name, putting the link after it, and puts the link after a table", () => {
+		const html = render(source, { lines });
+		expect(html).toContain('<h2 data-line="h" id="line-h">First day</h2>');
+		expect(html.indexOf('</h2>')).toBeLessThan(html.indexOf('href="?line=h#line-record"'));
+		expect(html.indexOf('</table>')).toBeLessThan(html.indexOf('href="?line=t#line-record"'));
+	});
+
+	it('names a block by its words, not its Markdown, cut by whole characters', () => {
+		const one = (text: string, id = 'x') =>
+			render(text, { lines: { sections: [{ id, text }], href: (i) => `?line=${i}` } });
+		expect(one('Head [[Other|o]] **bold**\n')).toContain('Why it says this: Head o bold"');
+		expect(one('> [!note] Careful\n> body\n')).toContain('Why it says this: Careful"');
+		expect(one('```js\nlet x\n```\n')).toContain('Why it says this: the code"');
+		expect(one('---\n')).toContain('Why it says this: the line"');
+		const emoji = one(`${'a'.repeat(39)}😀 and more\n`);
+		expect(emoji).toContain(`${'a'.repeat(39)}😀...`);
+		expect(emoji).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+	});
+
+	it('links a step that starts with a code block', () => {
+		const text = '1. ```\n   code\n   ```\n';
+		const html = render(text, {
+			lines: { sections: [{ id: 'c', text }], href: (i) => `?line=${i}` }
+		});
+		expect(html.split('href="?line=c"').length - 1).toBe(1);
+		expect(html.indexOf('</pre>')).toBeLessThan(html.indexOf('href="?line=c"'));
+	});
+
+	it('escapes hostile words and a hostile id, in every attribute', () => {
+		const text = '1. "><img onerror=x> & <b>\n';
+		const id = '"><script>x</script>';
+		const html = render(text, {
+			lines: { sections: [{ id, text }], href: (i) => `?line=${i}#line-record`, selected: id }
+		});
+		expect(html).not.toContain('<img');
+		expect(html).not.toContain('<script');
+		expect(html).toContain('&quot;&gt;&lt;img onerror=x&gt; &amp; &lt;b&gt;');
+		expect(html).toContain('data-line="&quot;&gt;&lt;script&gt;x&lt;/script&gt;"');
+	});
+
+	it("does not let one render's reference definitions into the next through reused options", () => {
+		const options = { lines };
+		render('[x]: https://example.com\n\n[x]\n', options);
+		expect(render('[x]\n', options)).not.toContain('<a href="https://example.com"');
+	});
+});

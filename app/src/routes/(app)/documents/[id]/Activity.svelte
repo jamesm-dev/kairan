@@ -16,8 +16,8 @@
 
 	/**
 	 * A document's activity, beside it (ADR-0018). From `xl` up the panel sits beside the text until
-	 * folded away, and its left edge is dragged to widen it; on smaller screens it is a drawer over the
-	 * page. While it is away, a round button at the bottom right brings it. The same lists have a page of
+	 * folded away, and its left edge is dragged to widen it; from md to xl it is a drawer over the page, and
+	 * on a phone a sheet from the bottom. While it is away, a round button at the bottom right brings it. The same lists have a page of
 	 * their own, one link away.
 	 */
 	let {

@@ -10,7 +10,7 @@
  *   their label, never their email.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { and, asc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { validateDepartmentName } from '#lib/documents/files/names.ts';
 import { record, recordForTeam, type NewEvent, type NewTeamEvent } from '#lib/server/db/record.ts';
 import {
@@ -92,7 +92,9 @@ export type TeamDepartment = {
 	memberIds: string[];
 	/** Documents placed in it. A department holding any cannot be deleted (ADR-0013 rule 13). */
 	documentCount: number;
-	/** Placed documents, oldest first, so the owner can move them before deleting. */
+	/** How many of them are archived: counted above, and in no list below. */
+	archivedCount: number;
+	/** Placed documents in use, oldest first, so the owner can move them before deleting. */
 	documents: { id: string; title: string }[];
 	/** The approval gate: changes to its documents wait for agreement (ADR-0018). */
 	gated: boolean;
@@ -428,7 +430,8 @@ export async function teamOverview(
 		.select({
 			departmentId: documentDepartment.departmentId,
 			id: document.id,
-			title: document.title
+			title: document.title,
+			archivedAt: document.archivedAt
 		})
 		.from(documentDepartment)
 		.innerJoin(department, eq(department.id, documentDepartment.departmentId))
@@ -493,8 +496,10 @@ export async function teamOverview(
 			roleId: d.roleId,
 			memberIds: deptMemberRows.filter((m) => m.departmentId === d.id).map((m) => m.accountId),
 			documentCount: placed.filter((p) => p.departmentId === d.id).length,
+			archivedCount: placed.filter((p) => p.departmentId === d.id && p.archivedAt).length,
+			// An archived document is in no list, but the department still holds it.
 			documents: placed
-				.filter((p) => p.departmentId === d.id)
+				.filter((p) => p.departmentId === d.id && !p.archivedAt)
 				.map((p) => ({ id: p.id, title: p.title })),
 			gated: d.gated
 		}))
@@ -1276,11 +1281,27 @@ export async function deleteDepartment(
 		documentDepartment,
 		eq(documentDepartment.departmentId, target.id)
 	);
-	if (placed > 0)
-		return problem(
-			`${target.name} still holds ${placed} document${placed === 1 ? '' : 's'}. Move them first: ` +
-				'deleting it would open them to the whole team.'
+	if (placed > 0) {
+		// An archived document is still held: the person who sees none left is told where it is.
+		const archived = await db.$count(
+			documentDepartment,
+			and(
+				eq(documentDepartment.departmentId, target.id),
+				inArray(
+					documentDepartment.documentId,
+					db.select({ id: document.id }).from(document).where(isNotNull(document.archivedAt))
+				)
+			)
 		);
+		return problem(
+			`${target.name} still holds ${placed} document${placed === 1 ? '' : 's'}` +
+				(archived > 0 ? ` (${archived} archived)` : '') +
+				'. Move them first: deleting it would open them to the whole team.' +
+				(archived > 0
+					? ' An archived document has to be brought back, by someone allowed to archive documents, before it can be moved.'
+					: '')
+		);
+	}
 	const refused = await change(
 		db,
 		owner.organizationId,

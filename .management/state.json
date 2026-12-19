@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T00:02:56Z",
+  "generatedAt": "2026-12-18T19:32:06Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -57,13 +57,13 @@
     {
       "n": 1,
       "name": "Agree on one SOP",
-      "status": "in-progress",
+      "status": "verified",
       "goal": "A small team turns private drafts into one official SOP by submitting, answering and letting deadlines close, and any line can say why it says that.",
       "demo": "\"Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official, and clicking step 2 shows why.\"",
       "exitCriteria": [
         {
-          "text": "A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.",
-          "done": false
+          "text": "A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent. — 2026-12-19, three-people.e2e.ts (Ana agrees, Ben objects, Cara never answers; the deadline passes on a moved clock and it is official), 81356d6",
+          "done": true
         },
         {
           "text": "A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)",
@@ -78,16 +78,16 @@
           "done": true
         },
         {
-          "text": "Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.",
-          "done": false
+          "text": "Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test. — 2026-12-19, download.test.ts and downloads.e2e.ts (four formats), vault.test.ts (each zip unpacked: every link resolves to one file, names unique, frontmatter parses) and vault.e2e.ts, 03632db",
+          "done": true
         },
         {
-          "text": "Selecting a line shows its author, answers, silent answers and reason.",
-          "done": false
+          "text": "Selecting a line shows its author, answers, silent answers and reason. — 2026-12-19, line.test.ts and line-record.e2e.ts (a tap, the keyboard and no scripts), 03632db",
+          "done": true
         },
         {
-          "text": "The performance budget still holds with 100 steps, 20 members and 5,000 events.",
-          "done": false
+          "text": "The performance budget still holds with 100 steps, 20 members and 5,000 events. — 2026-12-19, pnpm perf on this computer with 100 steps, 20 members and 5,000 events: server p95 76.4 ms of 200, readable on a slow-4G phone in 1.24 s of 2.5, 79.6 KB of scripts of 80, 03632db",
+          "done": true
         }
       ],
       "nonGoals": [
@@ -341,7 +341,7 @@
     {
       "title": "Accounts And Document Access",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "People And Agents",
       "sources": [
         "Accounts And Invite Links",
@@ -391,16 +391,16 @@
         {
           "id": "TSK-D158DB",
           "text": "Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing",
-          "description": "",
-          "done": false,
+          "description": "verified by access/actions.test.ts (13 actions, each with and without its permission, outsiders answered as for a missing document, every action module classified), access.test.ts and access.e2e.ts, 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-20EB87",
           "text": "Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back",
-          "description": "",
-          "done": false,
+          "description": "verified by archive.test.ts and archive.e2e.ts (it leaves every list, keeps its record, comes back; doc:read and doc:delete both needed), 81356d6, 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
@@ -457,7 +457,7 @@
     {
       "title": "Approval Rounds",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "Agreeing On Changes",
       "sources": [
         "Batched Approval With Deadlines",
@@ -476,8 +476,8 @@
         {
           "id": "TSK-FE30AE",
           "text": "Everyone involved sees what is waiting for them and the deadline in their own time zone, with \"no response counts as agreeing\"",
-          "description": "",
-          "done": false,
+          "description": "verified by time-zone.test.ts, time-zone.e2e.ts (Tokyo and Los Angeles, with and without scripts) and pending.test.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -550,7 +550,7 @@
     {
       "title": "Decision Record Beside The Document",
       "phase": 1,
-      "status": "planned",
+      "status": "done",
       "theme": "Knowing Why",
       "sources": [
         "Append-Only Event Log",
@@ -560,32 +560,32 @@
         {
           "id": "TSK-F9CE98",
           "text": "Every action in Phase 1 writes one event holding who, when, where, before, after, the reason, and whether it came through an agent",
-          "description": "",
-          "done": false,
+          "description": "verified by access/actions.test.ts (each action's entries: actor's label, the time passed in, team, step, reason, before and after, not through an agent) and db/events.test.ts (every kind of action across a team), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-B808FA",
           "text": "Selecting a line shows its history in plain sentences, oldest first, including silent answers",
-          "description": "",
-          "done": false,
+          "description": "verified by line.test.ts (every kind of entry, silent answers, names, paging), render.test.ts and line-record.e2e.ts (tap, keyboard, without scripts, nothing sideways), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-5FC7F7",
           "text": "The official document always matches what replaying its events produces, proven by a test on random sequences",
-          "description": "",
-          "done": false,
+          "description": "verified by replay.test.ts (100 seeded sequences of real actions; the replay equals the official document after each), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-806386",
           "text": "Each entry names people through a label that can later be replaced without touching the entry",
-          "description": "",
-          "done": false,
+          "description": "verified by db/events.test.ts (labels only, no email in any entry; History changes after a removal or a deletion while the entries stay byte-identical), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         }
@@ -594,7 +594,7 @@
     {
       "title": "Departments And Document Sharing",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "People And Agents",
       "sources": [
         "Departments And Org-Wide Access",
@@ -716,8 +716,8 @@
         {
           "id": "TSK-9AA506",
           "text": "The Team page lists personal invites with their email and document, and withdraws them like any invite",
-          "description": "",
-          "done": false,
+          "description": "verified by personal-invites.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 1
         }
@@ -726,7 +726,7 @@
     {
       "title": "Document Activity Panel",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "Agreeing On Changes",
       "sources": [
         "Activity Panel Beside The Document"
@@ -743,8 +743,8 @@
         {
           "id": "TSK-28DC9B",
           "text": "A panel on the right of a document's page with Pending, Conflicts and History in that order; it folds away and stays folded in that browser; on a phone it opens as a sheet; nothing overflows the page",
-          "description": "",
-          "done": false,
+          "description": "verified by activity.e2e.ts (the order, folding remembered, a sheet on a phone, nothing overflowing), 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -759,8 +759,8 @@
         {
           "id": "TSK-463F8B",
           "text": "Pending lists each waiting change with its author, reason, deadline in the reader's time zone, the answers so far and the comparison; a revised change shows the reason for the revision",
-          "description": "",
-          "done": false,
+          "description": "verified by pending.test.ts and time-zone.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -791,8 +791,8 @@
         {
           "id": "TSK-707A42",
           "text": "Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route",
-          "description": "",
-          "done": false,
+          "description": "verified by gate-route.e2e.ts, routes.test.ts, owner.test.ts, pending.test.ts, approval.e2e.ts and owner-edit.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
@@ -825,7 +825,7 @@
     {
       "title": "Downloads And Obsidian Vaults",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "Owning The Files",
       "sources": [
         "Downloads In Any Format",
@@ -883,8 +883,8 @@
         {
           "id": "TSK-873A32",
           "text": "A person downloads a department, or the whole team, as a zip of folders that opens as an Obsidian vault, holding only the documents they can read",
-          "description": "",
-          "done": false,
+          "description": "verified by vault.test.ts (only documents the person reads, no archived one or draft, folders, limits) and vault.e2e.ts (team and department zips, with and without scripts), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
@@ -899,8 +899,8 @@
         {
           "id": "TSK-F4ED1C",
           "text": "A test unpacks a downloaded vault and checks every link resolves to exactly one file, names are unique, and the frontmatter parses",
-          "description": "",
-          "done": false,
+          "description": "verified by vault.test.ts (unpacks each zip: every link resolves to one file, names are unique, the frontmatter parses), 03632db, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         }
@@ -909,7 +909,7 @@
     {
       "title": "SOP Editor With Drafts",
       "phase": 1,
-      "status": "in-progress",
+      "status": "done",
       "theme": "Agreeing On Changes",
       "sources": [
         "Private Drafts And Explicit Submit"
@@ -958,8 +958,8 @@
         {
           "id": "TSK-CF5A83",
           "text": "A draft that looks finished offers \"Submit this and raise it for approval?\" once, and never for a tiny edit",
-          "description": "",
-          "done": false,
+          "description": "verified by finished.test.ts and editor-keyboard.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
@@ -990,8 +990,8 @@
         {
           "id": "TSK-E4B98C",
           "text": "The editor works with a keyboard alone and at phone width",
-          "description": "",
-          "done": false,
+          "description": "verified by editor-keyboard.e2e.ts (a keyboard alone, at phone width), 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -1022,8 +1022,8 @@
         {
           "id": "TSK-7C6B81",
           "text": "An import refuses unsupported, broken, protected, oversized and booby-trapped files in plain words, within bounded memory and time, proven by tests",
-          "description": "",
-          "done": false,
+          "description": "verified by import.test.ts (unsupported, broken, password-protected, oversized files and zip bombs), form-limit.test.ts (bounded memory) and drafts.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         }
@@ -1717,9 +1717,9 @@
   ],
   "metrics": {
     "tasksTotal": 153,
-    "tasksDone": 69,
+    "tasksDone": 85,
     "epicsTotal": 22,
-    "epicsDone": 1,
+    "epicsDone": 8,
     "phasesTotal": 6,
     "phasesDone": 0
   },
@@ -1737,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "757 unit and 309 browser tests (42 skipped) passed on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18, run before the push of 4edada1; both epics have linked runs. GitHub checks pull requests that change the app again (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "817 unit and 358 browser tests (53 skipped) ran on the owner's laptop on the Phase 1 code of 03632db, 2026-12-19. All passed but two browser tests that failed only beside the others: a long role name covered a button on a phone, fixed in 255ac00, and a test's own server took 43 s to start where its setup allowed 30, now given longer; both pass in a full laptop run. The clash checker's Phase 2 tests, unfinished beside it, are left out. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for develop at c5b3cf5 (the same app files as 4edada1), 2026-12-18"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 1 code of 03632db, 2026-12-19"
     },
     {
       "name": "Pull requests",

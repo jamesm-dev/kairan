@@ -199,7 +199,8 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await page.goto(path);
 		const was = (await page.getByRole('heading', { level: 1 }).textContent())!;
 		const linking = await createDocument(page, info, `See [[${was}]] first.\n`);
-		const leads = page.locator('.md-body a');
+		// The link in the text, not the line's own "Why?".
+		const leads = page.locator('.md-body a:not(.line-why)');
 		await page.goto(linking);
 		await expect(leads).toHaveText(was);
 

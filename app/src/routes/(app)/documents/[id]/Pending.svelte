@@ -120,10 +120,12 @@
 				{#if cut(change)}{@render readAll(change)}{/if}
 				{#if change.answers.length > 0}<Answers answers={change.answers} settled />{/if}
 				<div class="flex flex-wrap gap-2">
-					<form method="POST" action={to('revise')} use:enhance={submit}>
-						<input type="hidden" name="change" value={change.id} />
-						<button type="submit" disabled={busy} class={softSm}>Edit it again</button>
-					</form>
+					{#if !pending.archived}
+						<form method="POST" action={to('revise')} use:enhance={submit}>
+							<input type="hidden" name="change" value={change.id} />
+							<button type="submit" disabled={busy} class={softSm}>Edit it again</button>
+						</form>
+					{/if}
 					<form method="POST" action={to('letGo')} use:enhance={submit}>
 						<input type="hidden" name="change" value={change.id} />
 						<button type="submit" disabled={busy} class={ghostSm}>Let it go</button>
@@ -220,10 +222,12 @@
 
 				{#if change.you}
 					<div class="flex flex-wrap gap-2">
-						<form method="POST" action={to('revise')} use:enhance={submit}>
-							<input type="hidden" name="change" value={change.id} />
-							<button type="submit" disabled={busy} class={softSm}>Revise it</button>
-						</form>
+						{#if !pending.archived}
+							<form method="POST" action={to('revise')} use:enhance={submit}>
+								<input type="hidden" name="change" value={change.id} />
+								<button type="submit" disabled={busy} class={softSm}>Revise it</button>
+							</form>
+						{/if}
 						<form method="POST" action={to('takeBack')} use:enhance={submit}>
 							<input type="hidden" name="change" value={change.id} />
 							<button type="submit" disabled={busy} class={ghostSm}>Take it back</button>

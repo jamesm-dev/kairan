@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [roadmap, project]
 status: active
 ---
@@ -15,7 +15,7 @@ status: active
 | Phase | Goal | Exit | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | One real page live, checks on every push, and a scored answer on the mediator | in-progress |
-| 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | in-progress |
+| 1 | Agree on one SOP | Three people turn drafts into one official SOP, and every line can say why | verified |
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | planned |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | planned |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | planned |
@@ -111,13 +111,13 @@ deadlines close, and any line can say why it says that.
 > later by that much.
 
 **Exit criteria**
-- [ ] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent.
+- [x] A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent. — 2026-12-19, three-people.e2e.ts (Ana agrees, Ben objects, Cara never answers; the deadline passes on a moved clock and it is official), 81356d6
 - [x] A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)
 - [x] No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts
 - [x] A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts
-- [ ] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test.
-- [ ] Selecting a line shows its author, answers, silent answers and reason.
-- [ ] The performance budget still holds with 100 steps, 20 members and 5,000 events.
+- [x] Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test. — 2026-12-19, download.test.ts and downloads.e2e.ts (four formats), vault.test.ts (each zip unpacked: every link resolves to one file, names unique, frontmatter parses) and vault.e2e.ts, 03632db
+- [x] Selecting a line shows its author, answers, silent answers and reason. — 2026-12-19, line.test.ts and line-record.e2e.ts (a tap, the keyboard and no scripts), 03632db
+- [x] The performance budget still holds with 100 steps, 20 members and 5,000 events. — 2026-12-19, pnpm perf on this computer with 100 steps, 20 members and 5,000 events: server p95 76.4 ms of 200, readable on a slow-4G phone in 1.24 s of 2.5, 79.6 KB of scripts of 80, 03632db
 
 **Demo.** "Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official,
 and clicking step 2 shows why."

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { zoneOf } from '#lib/time-zone.ts';
 
 	/**
 	 * When the draft was last saved, in words. The server does not know the reader's clock, so it says
@@ -21,7 +23,10 @@
 		if (minutes < 60) return `${minutes} min ago`;
 		const hours = Math.floor(minutes / 60);
 		if (hours < 24) return `${hours} h ago`;
-		return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(savedAt);
+		return new Intl.DateTimeFormat('en-GB', {
+			dateStyle: 'medium',
+			timeZone: zoneOf(page.data.timeZone)
+		}).format(savedAt);
 	});
 </script>
 

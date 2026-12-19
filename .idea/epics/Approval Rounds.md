@@ -1,9 +1,9 @@
 ---
 title: Approval Rounds
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [epic, agreeing]
-status: in-progress
+status: done
 theme: Agreeing On Changes
 phase: 1
 sources: [Batched Approval With Deadlines, Silence Counts As Yes, Majority Objection Sends It Back]
@@ -18,7 +18,7 @@ Submitted changes go out together with a deadline, people agree or object, and t
 ## Acceptance criteria
 
 - [x] Submissions are raised at the document's interval with a deadline; the defaults are daily and 48 hours and can be changed per document — verified by rounds.test.ts (out at once on a quiet document, later ones wait for the interval, 48 hours to answer, as ADR-0019 rule 1 reads it), server/rounds/rounds.test.ts (the owner sets both times per document) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (5 pts) ^tsk-27fc31
-- [ ] Everyone involved sees what is waiting for them and the deadline in their own time zone, with "no response counts as agreeing" (3 pts) ^tsk-fe30ae
+- [x] Everyone involved sees what is waiting for them and the deadline in their own time zone, with "no response counts as agreeing" — verified by time-zone.test.ts, time-zone.e2e.ts (Tokyo and Los Angeles, with and without scripts) and pending.test.ts, 81356d6, 2026-12-19 (3 pts) ^tsk-fe30ae
 - [x] A person agrees, or objects with a reason, and can change the answer until the round closes — verified by server/rounds/rounds.test.ts (an objection needs a reason; an answer changes until it closes) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (3 pts) ^tsk-ce07df
 - [x] At the deadline silence is recorded as "no response, counted as agreeing", and the change becomes official — verified by rounds.test.ts and server/rounds/rounds.test.ts (silence recorded at the deadline, the change official) and activity.e2e.ts, 0916228, 2026-12-17 (3 pts) ^tsk-7e49fd
 - [x] More than half objecting sends the change back to its author; exactly half does not — verified by rounds.test.ts (exactly half agreed, more than half back), server/rounds/rounds.test.ts, pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (2 pts) ^tsk-d9fe79
@@ -30,7 +30,7 @@ Submitted changes go out together with a deadline, people agree or object, and t
 
 ## Approach
 
-Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]], [[ADR-0007 Deadlines Close On Schedule And On Read]] and, for when a change goes out and what becomes official, [[ADR-0019 How Rounds Go Out And Close]]. A change whose author leaves the team goes back to them: [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]].
+Rounds apply only where the team owner has switched the gate on ([[ADR-0018 Activity Panel Approval Gate And Owner Edits]]); everywhere else a change is official at once, as before. The rules are pure functions over a clock, the involved people and their answers, tested apart from the database. A scheduled job closes rounds; opening a document closes any that are due. See [[ADR-0006 Rules The Spec Leaves Open]], [[ADR-0007 Deadlines Close On Schedule And On Read]] and, for when a change goes out and what becomes official, [[ADR-0019 How Rounds Go Out And Close]]. A change whose author leaves the team goes back to them: [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]]. A reader's time zone comes from their own browser: [[ADR-0030 The Reader's Time Zone Comes From Their Browser]].
 
 ## Dependencies
 

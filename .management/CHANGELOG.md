@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-18
+updated: 2026-12-19
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,24 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-19
+
+Phase 1 is finished on its branch, in a pull request into develop, not yet merged. The checks pass on this computer for its code at 03632db. Not released.
+
+- Archiving: whoever may delete a document archives it; it leaves every list, keeps its record, and is brought back from the Archived page — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [ADR-0029](../.idea/decisions/ADR-0029%20Archiving%20A%20Document.md)
+- Every deadline shows in the reader's own time zone, taken from their browser, with or without scripts — [Approval Rounds](../.idea/epics/Approval%20Rounds.md), [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md), [ADR-0030](../.idea/decisions/ADR-0030%20The%20Reader's%20Time%20Zone%20Comes%20From%20Their%20Browser.md)
+- Each line of an official document has a "Why?" that opens its story in plain sentences, oldest first, silent answers included — [Decision Record Beside The Document](../.idea/epics/Decision%20Record%20Beside%20The%20Document.md)
+- The record now says where each step goes, so replaying it rebuilds the official document exactly, proven on 100 random sequences; History lists steps in that order — [Decision Record Beside The Document](../.idea/epics/Decision%20Record%20Beside%20The%20Document.md), [ADR-0028](../.idea/decisions/ADR-0028%20The%20Record%20Says%20Where%20Each%20Step%20Goes.md)
+- Every action is proven, permission by permission, to work with it, be refused without it, and show outsiders nothing, and to record who, when, where, before, after and why — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [Decision Record Beside The Document](../.idea/epics/Decision%20Record%20Beside%20The%20Document.md)
+- A department, or the whole team, downloads as a zip that opens as an Obsidian vault with every link working; a very large team is told plainly when it is too big — [Downloads And Obsidian Vaults](../.idea/epics/Downloads%20And%20Obsidian%20Vaults.md)
+- A draft that looks finished offers once to be submitted; the editor works with a keyboard alone and on a phone; imports refuse bad files in plain words — [SOP Editor With Drafts](../.idea/epics/SOP%20Editor%20With%20Drafts.md)
+- The Team page lists the personal invites sent and withdraws them — [Departments And Document Sharing](../.idea/epics/Departments%20And%20Document%20Sharing.md)
+- On a phone the activity panel opens as a sheet from the bottom — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md)
+- On a phone, a long role name no longer pushes a member's Remove button off the Team page — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md)
+- A browser test plays three people from sign-up to an official SOP: one agrees, one objects, one never answers
+- The document page loads less: 79.6 KB of scripts and 76.4 ms on the server at p95 with 100 steps, 20 members and 5,000 entries
+- Migration 0013 adds where each step goes to the record. It is not on Supabase yet: that needs the owner's yes before any release
 
 ## 2026-12-18
 

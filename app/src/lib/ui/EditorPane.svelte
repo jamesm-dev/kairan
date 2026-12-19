@@ -303,7 +303,7 @@
 
 	<div class={single ? '' : 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-4'}>
 		<div
-			class="rounded-xl border border-edge bg-panel transition-colors duration-150 focus-within:border-mute {showing ===
+			class="rounded-xl border border-edge bg-panel transition-colors duration-150 focus-within:border-mute focus-within:ring-2 focus-within:ring-accent {showing ===
 			'preview'
 				? single
 					? 'hidden'

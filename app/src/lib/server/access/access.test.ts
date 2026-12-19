@@ -255,6 +255,28 @@ describe('TSK-D158DB who may do what with a document', () => {
 		expect(await permissionsOn(db(), 'nope', d.dTeam)).toEqual(new Set());
 	});
 
+	it('lists leave an archived document out; permissionsOn does not: listed ⇔ readable and not archived', async () => {
+		const w = world;
+		const archived = w.docs.dTeam;
+		await db().update(document).set({ archivedAt: T0 }).where(eq(document.id, archived));
+		try {
+			for (const person of [w.A.owner, w.v, w.e, w.a, w.x, w.r, w.B.owner, w.b, w.nobody]) {
+				const listed: string[] = [];
+				for (const id of w.order) {
+					if (id !== archived && (await permissionsOn(db(), person, id)).has('doc:read'))
+						listed.push(id);
+				}
+				expect(await readableDocumentIds(db(), person)).toEqual(listed);
+			}
+			// Still readable, so it can still be brought back.
+			expect((await permissionsOn(db(), w.e, archived)).has('doc:read')).toBe(true);
+			expect(await can(db(), w.e, archived, 'doc:read')).toBe(true);
+			expect((await listDocumentsFor(db(), w.e)).map((d) => d.id)).not.toContain(archived);
+		} finally {
+			await db().update(document).set({ archivedAt: null }).where(eq(document.id, archived));
+		}
+	});
+
 	it('readableDocumentIds is every document whose permissionsOn holds doc:read, oldest first', async () => {
 		const w = world;
 		const everyone = [w.A.owner, w.v, w.e, w.a, w.x, w.r, w.B.owner, w.b, w.nobody];

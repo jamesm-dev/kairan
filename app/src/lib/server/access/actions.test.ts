@@ -1,0 +1,597 @@
+/**
+ * TSK-D158DB, TSK-F9CE98: every action of Phase 1 on a document, its permission and its entries. One table
+ * of actions for each permission; each is driven through the service function the route calls. With the
+ * permission it works and writes its entries; with every other permission and not this one it is
+ * refused, with no change and no entry; and a person outside (another team's owner, a removed member, an
+ * unknown id) gets exactly the answer a missing document gets.
+ */
+import { asc, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Permission } from '#lib/permissions.ts';
+import { actionWorld, CHANGED, NOW, type Kind, type Scene } from '#lib/server/actions.fixture.ts';
+import { openLocal } from '#lib/server/db/local.ts';
+import { event, role, rolePermission, submission } from '#lib/server/db/schema.ts';
+import type { Db, Opened } from '#lib/server/db/types.ts';
+import { archiveDocument, restoreDocument } from '#lib/server/documents/archive.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
+import { downloadDocument } from '#lib/server/documents/download/index.ts';
+import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
+import { answerChange } from '#lib/server/rounds/index.ts';
+import { documentPending, waitingFor } from '#lib/server/rounds/pending.ts';
+import { createInvite, joinWithInvite, NOT_FOUND } from '#lib/server/team/index.ts';
+import {
+	linkTargets,
+	listArchivedFor,
+	listDocumentsFor,
+	openDocument,
+	permissionsOn
+} from './index.ts';
+
+type Written = typeof event.$inferSelect;
+type Row = {
+	action: string;
+	permission: Permission;
+	kind: Kind;
+	run: (w: World, s: Scene, who: string, documentId: string) => Promise<unknown>;
+	worked: (result: unknown) => boolean;
+	/** What it writes, in order; each is matched against the entry. Empty: it writes nothing. */
+	writes: (s: Scene) => Partial<Written>[];
+	/** Something besides the entries that the action changed. */
+	proof?: (w: World, s: Scene) => Promise<void>;
+};
+type World = ReturnType<typeof actionWorld>;
+
+const REASON = 'It was wrong on Friday.';
+const ok = (r: unknown) => (r as { ok?: boolean } | null)?.ok === true;
+const found = (r: unknown) => r !== null;
+
+describe('TSK-D158DB every action, its permission and its entries', () => {
+	let opened: Opened;
+	const db = (): Db => opened.db;
+	const world = actionWorld(db);
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+	});
+	afterAll(() => opened.close());
+
+	const submissionOf = async (s: Scene) =>
+		(
+			await db()
+				.select()
+				.from(submission)
+				.where(eq(submission.documentId, s.id))
+				.orderBy(asc(submission.submittedAt))
+		)[0]!;
+	const answer =
+		(how: 'agree' | 'object') => async (w: World, s: Scene, who: string, id: string) => {
+			const change = await submissionOf(s);
+			return answerChange(
+				db(),
+				who,
+				id,
+				{
+					submissionId: change.id,
+					revision: change.revision,
+					answer: how,
+					reason: 'It is too early for this.'
+				},
+				NOW
+			);
+		};
+	const submitIt = async (_w: World, s: Scene, who: string, id: string) =>
+		submitDraft(
+			db(),
+			who,
+			id,
+			{
+				reason: REASON,
+				baseVersion: 1,
+				savedAt: s.saved.get(who)?.savedAt ?? NOW.toISOString()
+			},
+			NOW
+		);
+
+	const table: Row[] = [
+		// doc:read: nothing changes.
+		{
+			action: 'open it',
+			permission: 'doc:read',
+			kind: 'placed',
+			run: (_w, _s, who, id) => openDocument(db(), who, id),
+			worked: found,
+			writes: () => []
+		},
+		{
+			action: 'read its history',
+			permission: 'doc:read',
+			kind: 'placed',
+			run: (_w, _s, who, id) => documentHistory(db(), who, id),
+			worked: found,
+			writes: () => []
+		},
+		{
+			action: 'read what is pending',
+			permission: 'doc:read',
+			kind: 'placed',
+			run: (_w, _s, who, id) => documentPending(db(), who, id, { now: NOW }),
+			worked: found,
+			writes: () => []
+		},
+		{
+			action: 'download it as .md',
+			permission: 'doc:read',
+			kind: 'placed',
+			run: (_w, _s, who, id) => downloadDocument(db(), who, id, 'md', null, 'https://kairan.test'),
+			worked: found,
+			writes: () => []
+		},
+		// doc:edit
+		{
+			action: 'open the editor',
+			permission: 'doc:edit',
+			kind: 'open',
+			run: (_w, _s, who, id) => openEditor(db(), who, id),
+			worked: found,
+			writes: () => []
+		},
+		{
+			action: 'save a draft',
+			permission: 'doc:edit',
+			kind: 'open',
+			run: (_w, _s, who, id) => saveDraft(db(), who, id, { text: CHANGED, baseVersion: 1 }, NOW),
+			worked: ok,
+			// A draft is the author's own workspace (ADR-0018): it writes no entry.
+			writes: () => [],
+			proof: async (w, s) => {
+				expect((await openEditor(db(), s.holder, s.id))!.draft?.text).toBe(CHANGED);
+			}
+		},
+		{
+			action: 'submit a change',
+			permission: 'doc:edit',
+			kind: 'drafted',
+			run: submitIt,
+			worked: ok,
+			writes: () => [
+				{
+					type: 'section.edited',
+					sectionId: expect.any(String) as string,
+					reason: REASON,
+					before: '2. Count the till\n',
+					after: '2. Count the till twice\n'
+				}
+			]
+		},
+		{
+			action: 'revise a waiting change',
+			permission: 'doc:edit',
+			kind: 'revising',
+			run: submitIt,
+			worked: ok,
+			writes: () => [
+				{ type: 'change.revised', submissionId: expect.any(String) as string, reason: REASON }
+			]
+		},
+		// doc:approve
+		{
+			action: 'agree',
+			permission: 'doc:approve',
+			kind: 'asked',
+			run: answer('agree'),
+			worked: ok,
+			writes: () => [
+				{
+					type: 'change.answered',
+					submissionId: expect.any(String) as string,
+					before: null,
+					after: 'agree',
+					reason: null
+				}
+			]
+		},
+		{
+			action: 'object',
+			permission: 'doc:approve',
+			kind: 'asked',
+			run: answer('object'),
+			worked: ok,
+			writes: () => [
+				{
+					type: 'change.answered',
+					submissionId: expect.any(String) as string,
+					before: null,
+					after: 'object',
+					reason: 'It is too early for this.'
+				}
+			]
+		},
+		// doc:delete
+		{
+			action: 'archive',
+			permission: 'doc:delete',
+			kind: 'open',
+			run: (_w, _s, who, id) => archiveDocument(db(), who, id, { reason: 'Out of date' }, NOW),
+			worked: ok,
+			writes: () => [{ type: 'document.archived', reason: 'Out of date' }]
+		},
+		{
+			action: 'restore',
+			permission: 'doc:delete',
+			kind: 'archived',
+			run: (_w, _s, who, id) => restoreDocument(db(), who, id, { reason: 'Needed again' }, NOW),
+			worked: ok,
+			writes: () => [{ type: 'document.restored', reason: 'Needed again' }]
+		}
+	];
+
+	for (const permission of ['doc:read', 'doc:edit', 'doc:approve', 'doc:delete'] as const) {
+		describe(permission, () => {
+			for (const row of table.filter((r) => r.permission === permission)) {
+				describe(row.action, () => {
+					it('works for someone holding it, and writes its entries with their label and the time', async () => {
+						const s = await world.scene(permission, row.kind);
+						const last = await world.lastEventId();
+						const who = s.holder;
+						expect(row.worked(await row.run(world, s, who, s.id))).toBe(true);
+						const written = await world.eventsAfter(last);
+						const wanted = row.writes(s);
+						// Every entry belongs to this team's document, names a label, and carries the moment it was given.
+						const labels = new Set([await world.labelOf(who), 'Kairan']);
+						for (const e of written) {
+							expect(e).toMatchObject({
+								documentId: s.id,
+								organizationId: s.orgId,
+								viaAgent: false
+							});
+							expect(e.at.getTime()).toBe(NOW.getTime());
+							expect(labels.has(e.actorLabel)).toBe(true);
+						}
+						expect(written.map((e) => e.type)).toEqual(wanted.map((e) => e.type));
+						for (const [i, e] of wanted.entries()) expect(written[i]).toMatchObject({ ...e });
+						// The first entry is the action's own, under the actor's label.
+						if (written[0]) expect(written[0].actorLabel).toBe(await world.labelOf(who));
+						await row.proof?.(world, s);
+					});
+
+					it('is refused to someone with every other permission, changing nothing and writing nothing', async () => {
+						const s = await world.scene(permission, row.kind);
+						const before = await world.state();
+						const got = await row.run(world, s, s.lacking, s.id);
+						expect(row.worked(got)).toBe(false);
+						expect(await world.state()).toBe(before);
+					});
+
+					it('gives a stranger, a removed member and an unknown id the answer a missing document gets', async () => {
+						const s = await world.scene(permission, row.kind);
+						const before = await world.state();
+						const missing = await row.run(world, s, s.holder, world.missing());
+						expect(row.worked(missing)).toBe(false);
+						for (const outsider of [s.stranger, s.removed, await world.person()]) {
+							expect(await row.run(world, s, outsider, s.id)).toEqual(missing);
+						}
+						// A document id that is not an id at all gets it too.
+						expect(await row.run(world, s, s.holder, 'not-an-id')).toEqual(missing);
+						expect(await world.state()).toBe(before);
+						// Refusals name no document: where there is a problem, it is the same words.
+						if (missing && typeof missing === 'object' && 'problem' in missing)
+							expect((missing as { problem: string }).problem).toBe(NOT_FOUND);
+					});
+				});
+			}
+		});
+	}
+
+	it('outsiders find nothing of the document in any list', async () => {
+		for (const [permission, kind] of [
+			['doc:approve', 'asked'],
+			['doc:delete', 'archived'],
+			['doc:edit', 'revising'],
+			['doc:read', 'placed']
+		] as const) {
+			const s = await world.scene(permission, kind);
+			const nobody = await world.person();
+			for (const outsider of [s.stranger, s.removed, nobody]) {
+				expect((await listDocumentsFor(db(), outsider)).map((d) => d.id)).not.toContain(s.id);
+				expect((await listArchivedFor(db(), outsider))?.map((d) => d.id) ?? []).not.toContain(s.id);
+				expect(await linkTargets(db(), outsider, s.orgId)).toEqual([]);
+				expect(JSON.stringify(await waitingFor(db(), outsider, NOW))).not.toContain(s.id);
+				expect(JSON.stringify(await listDocumentsFor(db(), outsider))).not.toContain(s.id);
+				expect([...(await permissionsOn(db(), outsider, s.id))]).toEqual([]);
+			}
+		}
+	});
+
+	it('for doc:read, the one without it holds exactly the other three', async () => {
+		const s = await world.scene('doc:read', 'placed');
+		expect([...(await permissionsOn(db(), s.lacking, s.id))].sort()).toEqual([
+			'doc:approve',
+			'doc:delete',
+			'doc:edit'
+		]);
+		expect([...(await permissionsOn(db(), s.holder, s.id))]).toEqual(['doc:read']);
+	});
+
+	it('archiving and restoring need doc:read as well as doc:delete, as the Archived list does', async () => {
+		const s = await world.scene('doc:delete', 'open');
+		// A role holding only doc:delete, written straight into the tables: the app never makes one.
+		const [made] = await db()
+			.insert(role)
+			.values({ organizationId: s.orgId, name: 'Delete only', builtIn: false, createdAt: NOW })
+			.returning({ id: role.id });
+		await db().insert(rolePermission).values({ roleId: made!.id, permission: 'doc:delete' });
+		const link = await createInvite(db(), s.owner, made!.id, NOW);
+		if (!link.ok) throw new Error(link.problem);
+		const blind = await world.person();
+		const joined = await joinWithInvite(db(), blind, link.token, NOW);
+		if (!joined.ok) throw new Error(joined.problem);
+		const held = await permissionsOn(db(), blind, s.id);
+		expect(held.has('doc:delete')).toBe(true);
+		expect(held.has('doc:read')).toBe(false);
+		expect(await listArchivedFor(db(), blind)).toBeNull();
+
+		const before = await world.state();
+		const refused = { ok: false, problem: NOT_FOUND };
+		expect(await archiveDocument(db(), blind, s.id, {}, NOW)).toEqual(refused);
+		expect(await restoreDocument(db(), blind, s.id, {}, NOW)).toEqual(refused);
+		expect(await world.state()).toBe(before);
+		// Someone who holds both does archive it, and it is in their list.
+		expect((await archiveDocument(db(), s.holder, s.id, {}, NOW)).ok).toBe(true);
+		expect((await listArchivedFor(db(), s.holder))?.map((d) => d.id)).toEqual([s.id]);
+		expect(await restoreDocument(db(), blind, s.id, {}, NOW)).toEqual(refused);
+	});
+});
+
+/**
+ * Every function the action modules export, sorted into one of three lists. A new export fails here until
+ * someone decides which it is: an action writes its entry in the record (ADR-0005), a read changes
+ * nothing, and the rest are bookkeeping that the record is not meant to hold, each with its reason.
+ */
+describe('TSK-F9CE98 every exported function of the action modules is classified', () => {
+	const modules = {
+		'team/index': () => import('#lib/server/team/index.ts'),
+		'team/key': () => import('#lib/server/team/key.ts'),
+		'accounts/index': () => import('#lib/server/accounts/index.ts'),
+		'accounts/delete': () => import('#lib/server/accounts/delete.ts'),
+		'access/manage': () => import('#lib/server/access/manage.ts'),
+		'rounds/index': () => import('#lib/server/rounds/index.ts'),
+		'rounds/settling': () => import('#lib/server/rounds/settling.ts'),
+		'rounds/leaving': () => import('#lib/server/rounds/leaving.ts'),
+		'rounds/conflicts': () => import('#lib/server/rounds/conflicts.ts'),
+		'rounds/pending': () => import('#lib/server/rounds/pending.ts'),
+		'rounds/answers': () => import('#lib/server/rounds/answers.ts'),
+		'editor/owner': () => import('#lib/server/editor/owner.ts'),
+		'editor/new-drafts': () => import('#lib/server/editor/new-drafts.ts'),
+		'editor/index': () => import('#lib/server/editor/index.ts'),
+		'documents/archive': () => import('#lib/server/documents/archive.ts'),
+		'documents/history': () => import('#lib/server/documents/history.ts')
+	};
+
+	/** Changes the team, a document or a change: writes its entries through record(), under the actor's label (Kairan's own for what the system does). */
+	const ACTIONS = new Set([
+		'team/index.createTeam',
+		'team/index.renameTeam',
+		'team/index.createRole',
+		'team/index.updateRole',
+		'team/index.deleteRole',
+		'team/index.createInvite',
+		'team/index.withdrawInvite',
+		'team/index.joinWithInvite',
+		'team/index.setMemberRole',
+		'team/index.endMembership',
+		'team/index.removeMember',
+		'team/index.createDepartment',
+		'team/index.updateDepartment',
+		'team/index.deleteDepartment',
+		'team/index.addToDepartment',
+		'team/index.removeFromDepartment',
+		'team/index.setGate',
+		'team/key.setTeamKey',
+		'team/key.removeTeamKey',
+		'accounts/delete.deleteAccount',
+		'access/manage.setDocumentPlacement',
+		'access/manage.shareDocument',
+		'access/manage.unshareDocument',
+		'rounds/index.advanceDocument',
+		'rounds/index.catchUp',
+		'rounds/index.catchUpTeam',
+		'rounds/index.advanceAll',
+		'rounds/index.revise',
+		'rounds/index.submitForAgreement',
+		'rounds/index.answerChange',
+		'rounds/index.takeBack',
+		'rounds/index.setRounds',
+		'rounds/settling.keepVersion',
+		'rounds/settling.takeVersion',
+		'rounds/settling.combineVersions',
+		'rounds/leaving.sendBackOnLeaving',
+		'editor/owner.ownerEdit',
+		'editor/index.createDocument',
+		'editor/index.submitDraft',
+		'documents/archive.archiveDocument',
+		'documents/archive.restoreDocument'
+	]);
+
+	/** Changes nothing: reads, checks and builders. A test below holds each to that. */
+	const READS = new Set([
+		'team/index.problem',
+		'team/index.isId',
+		'team/index.uniqueViolation',
+		'team/index.foreignKeyViolation',
+		'team/index.ownerOf',
+		'team/index.roleIn',
+		'team/index.activeMember',
+		'team/index.departmentIn',
+		'team/index.memberOf',
+		'team/index.teamOverview',
+		'team/index.previewInvite',
+		'team/key.lockFrom',
+		'team/key.seal',
+		'team/key.unseal',
+		'team/key.checkKey',
+		'team/key.teamKeyStatus',
+		'accounts/index.checkEmail',
+		'accounts/index.recoveryCodesLeft',
+		'accounts/delete.deletedEmail',
+		'accounts/delete.ownerMustWait',
+		'rounds/index.gateOf',
+		'rounds/index.labelsOf',
+		'rounds/index.entry',
+		'rounds/index.waitingOn',
+		'rounds/index.answersOf',
+		'rounds/index.lastRoundOf',
+		'rounds/index.authorGone',
+		'rounds/index.putTogether',
+		'rounds/index.stepsKept',
+		'rounds/index.reader',
+		'rounds/index.stopped',
+		'rounds/index.draftRevises',
+		'rounds/conflicts.clashesShown',
+		'rounds/pending.documentPending',
+		'rounds/pending.waitingFor',
+		'rounds/answers.answersGiven',
+		'editor/owner.openOwnerEditor',
+		'editor/new-drafts.openNewDraft',
+		'editor/new-drafts.listNewDrafts',
+		'editor/new-drafts.freeTitle',
+		'editor/index.mayCreate',
+		'editor/index.createPlaces',
+		'editor/index.readableLinks',
+		'editor/index.openEditor',
+		'editor/index.reviewDraft',
+		'editor/index.needsAgreement',
+		'documents/history.words',
+		'documents/history.listed',
+		'documents/history.stepsInWords',
+		'documents/history.olderFrom',
+		'documents/history.documentHistory'
+	]);
+
+	/** Writes, but the record is not meant to hold it. The reason names the decision. */
+	const BOOKKEEPING: Record<string, string> = {
+		'editor/index.saveDraft': 'a draft is its author’s own workspace, ADR-0018 and ADR-0015 rule 5',
+		'editor/index.discardDraft':
+			'a draft is its author’s own workspace, ADR-0018 and ADR-0015 rule 5',
+		'editor/new-drafts.saveNewDraft': 'drafts of new documents are private, ADR-0017',
+		'editor/new-drafts.discardNewDraft': 'drafts of new documents are private, ADR-0017',
+		'editor/new-drafts.importNewDraft': 'an import is a new draft until it is created, ADR-0017',
+		'rounds/index.openAsDraft':
+			'picking up a returned change is the author’s workspace; the record already holds what happened, ADR-0018 and ADR-0019 rule 8',
+		'rounds/index.letGo':
+			'the author lets go of a returned change: its text goes, the record keeps that it went back, ADR-0026 rule 4',
+		'rounds/index.keepSteps':
+			'the steps of a waiting change, written with the entry of the change that makes them, ADR-0018',
+		'rounds/index.forget':
+			'a settled change’s text and steps are deleted; its entries stay, ADR-0018 and ADR-0026 rule 4',
+		'rounds/leaving.letGoOfAll':
+			'a deleted account’s returned changes go with it; the record keeps that they went back, ADR-0026 rule 4',
+		'accounts/index.lookupEmail':
+			'counts the lookup in the attempt counters (slowdown.ts countLookup), ADR-0003 and ADR-0021 rule 1',
+		'accounts/index.signIn': 'sessions and attempt counters, ADR-0003 and ADR-0021 rule 1',
+		'accounts/index.createAccount':
+			'an account in no team has no record to write in; its sessions and recovery codes are bookkeeping, ADR-0003',
+		'accounts/index.readSession': 'a session is renewed or ended, ADR-0003',
+		'accounts/index.signOut': 'a session ends, ADR-0003',
+		'accounts/index.recoverWithCode':
+			'a recovery code is used up and a session starts, ADR-0003 and ADR-0021 rule 1',
+		'accounts/index.changePassword': 'a password change is kept out of the record, ADR-0021 rule 1'
+	};
+
+	it('puts each export in exactly one list, and every listed name still exists', async () => {
+		const unlisted: string[] = [];
+		const twice: string[] = [];
+		const exported = new Set<string>();
+		for (const [name, load] of Object.entries(modules)) {
+			for (const [key, value] of Object.entries((await load()) as Record<string, unknown>)) {
+				if (typeof value !== 'function') continue;
+				const id = `${name}.${key}`;
+				exported.add(id);
+				const lists = [ACTIONS.has(id), READS.has(id), id in BOOKKEEPING].filter(Boolean).length;
+				if (lists === 0) unlisted.push(id);
+				if (lists > 1) twice.push(id);
+			}
+		}
+		expect(unlisted).toEqual([]);
+		expect(twice).toEqual([]);
+		const gone = [...ACTIONS, ...READS, ...Object.keys(BOOKKEEPING)].filter(
+			(id) => !exported.has(id)
+		);
+		expect(gone).toEqual([]);
+	});
+
+	it('gives every piece of bookkeeping its reason, with the ADR it rests on', () => {
+		for (const [id, why] of Object.entries(BOOKKEEPING)) expect(why, id).toMatch(/ADR-\d{4}/);
+	});
+
+	/** The moves that write: a call to one of these is not a read. */
+	const WRITERS = [
+		'countLookup',
+		'claimTry',
+		'claimFailureTries',
+		'releaseTry',
+		'clearFailures',
+		'lockDocument',
+		'rewrite'
+	];
+	const WRITES = /\b(db|tx)\.(insert|update|delete|transaction)\(|\brecord(ForTeam)?\)?\(/;
+
+	it('holds every read to reading: none of them writes, nor calls something that does', async () => {
+		// The check can fail: a function that writes is seen to.
+		expect(String(answerChange)).toMatch(WRITES);
+		const named = [...ACTIONS, ...Object.keys(BOOKKEEPING)].map((id) => id.split('.').pop()!);
+		const calls = new RegExp(`\\b(${[...new Set([...named, ...WRITERS])].join('|')})\\)?\\(`);
+		for (const [name, load] of Object.entries(modules)) {
+			for (const [key, value] of Object.entries((await load()) as Record<string, unknown>)) {
+				if (typeof value !== 'function' || !READS.has(`${name}.${key}`)) continue;
+				const source = String(value);
+				expect(source, `${name}.${key}`).not.toMatch(WRITES);
+				// Its own name is not a call to something else (a recursive read).
+				expect(source.replace(new RegExp(`function ${key}\\b`), ''), `${name}.${key}`).not.toMatch(
+					calls
+				);
+			}
+		}
+	});
+
+	/** Modules that match the scan below and are still not actions. Each says why. */
+	const NOT_ACTION_MODULES: Record<string, string> = {
+		'accounts/demo':
+			'seeds a local database when it is first opened (db/index.ts), never in the hosted build',
+		'accounts/slowdown': 'attempt counters: bookkeeping, ADR-0003 and ADR-0021 rule 1',
+		'db/record': 'record() itself: the one writer every action goes through, ADR-0005',
+		'db/schema': 'table definitions; the words are in comments',
+		'db/postgres': 'a connection address is edited, not a row',
+		'documents/demo': 'the demo seed, which writes its own entries through record()',
+		'editor/rewrite':
+			'builds the entries and the write for submitDraft, ownerEdit and a settled change; run inside their record()',
+		'management/ops':
+			"the project board (board.db) the dashboard writes, not Kairan's record; dev only",
+		'jobs/run': 'one row for each time a job ran (job_run), ADR-0010',
+		'rounds/merge': 'a hash is updated, no row',
+		'session-cookie': 'a cookie is deleted, no row'
+	};
+
+	it('finds every module that writes, so a new one cannot slip past the lists', () => {
+		const sources = import.meta.glob<string>('/src/lib/server/**/*.ts', {
+			query: '?raw',
+			import: 'default',
+			eager: true
+		});
+		const unknown: string[] = [];
+		let scanned = 0;
+		for (const [path, source] of Object.entries(sources)) {
+			if (/\.(test|fixture)\.ts$/.test(path)) continue;
+			scanned++;
+			const name = path.replace('/src/lib/server/', '').replace(/\.ts$/, '');
+			if (!/\.(insert|update|delete)\(|record(ForTeam)?\(|\b(INSERT|UPDATE|DELETE)\b/.test(source))
+				continue;
+			if (name in modules || name in NOT_ACTION_MODULES) continue;
+			unknown.push(name);
+		}
+		expect(scanned).toBeGreaterThan(40);
+		expect(unknown).toEqual([]);
+		for (const [name, why] of Object.entries(NOT_ACTION_MODULES)) {
+			expect(why.length, name).toBeGreaterThan(10);
+			expect(Object.keys(sources), name).toContain(`/src/lib/server/${name}.ts`);
+		}
+	});
+});

@@ -1,3 +1,4 @@
+import type JSZip from 'jszip';
 import { coreTitle, htmlTitle, htmlToMarkdown, notesOf, type Dropped } from './html.ts';
 import { browserReader, type ImportNote, type ReadInBrowser } from './notes.ts';
 import { MAX_PDF_CHARACTERS, pdfToMarkdown, type PdfItem } from './pdf-text.ts';
@@ -57,6 +58,50 @@ function fromHtml(bytes: Uint8Array): Read {
 	return { markdown, title: htmlTitle(html), notes: notesOf(dropped) };
 }
 
+/** The most a Word file may inflate to, all its parts together: a zip bomb is stopped here. */
+export const MAX_INFLATED_BYTES = 48 * 1024 * 1024;
+
+/**
+ * Inflates every part of the file once, counting, and stops the moment the count passes the limit:
+ * a zip says how big its parts are, but only inflating them shows it, and the converter would
+ * inflate all of them in memory.
+ */
+/** The part of JSZip's own stream (undocumented in its types) used here. */
+type Stream = {
+	on(event: 'data', run: (chunk: Uint8Array) => void): Stream;
+	on(event: 'error' | 'end', run: () => void): Stream;
+	pause(): void;
+	resume(): void;
+};
+
+/** `counted.bytes` is kept up to date, so a test can see how much was really inflated. */
+export async function checkInflatedSize(
+	zip: JSZip,
+	counted: { bytes: number } = { bytes: 0 }
+): Promise<void> {
+	let total = 0;
+	for (const entry of Object.values(zip.files)) {
+		if (entry.dir) continue;
+		await new Promise<void>((resolve, reject) => {
+			const stream = (entry as unknown as { internalStream(type: string): Stream }).internalStream(
+				'uint8array'
+			);
+			stream
+				.on('data', (chunk: Uint8Array) => {
+					total += chunk.length;
+					counted.bytes = total;
+					if (total > MAX_INFLATED_BYTES) {
+						stream.pause();
+						reject(new ReadProblem(TOO_LONG));
+					}
+				})
+				.on('error', () => reject(new ReadProblem(BROKEN)))
+				.on('end', () => resolve())
+				.resume();
+		});
+	}
+}
+
 async function fromDocx(bytes: Uint8Array): Promise<Read> {
 	if (isOle(bytes)) refuse(LOCKED_WORD);
 	if (!isZip(bytes)) refuse(BROKEN);
@@ -66,6 +111,7 @@ async function fromDocx(bytes: Uint8Array): Promise<Read> {
 	]);
 	const zip = await JSZip.loadAsync(bytes).catch(() => refuse(BROKEN));
 	if (zip.file('word/document.xml') === null) refuse(NOT_WORD);
+	await checkInflatedSize(zip);
 	const data = bytes.slice().buffer;
 	const { value: html } = await mammoth.convertToHtml(
 		// Mammoth reads `arrayBuffer` in a browser and `buffer` under Node, where the tests run.
