@@ -17,7 +17,7 @@ Dashboard: /management, dev only
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 76/76 | verified |
-| 2 | Settle clashes | 0/16 | planned |
+| 2 | Settle clashes | 13/16 | in-progress |
 | 3 | Agents join in | 0/29 | planned |
 | 4 | Owners and upkeep | 0/11 | planned |
 | 5 | Ready for a real team | 1/10 | planned |
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 817 unit and 358 browser tests (53 skipped) ran on the owner's laptop on the Phase 1 code of 03632db, 2026-12-19. All passed but two browser tests that failed only beside the others: a long role name covered a button on a phone, fixed in 255ac00, and a test's own server took 43 s to start where its setup allowed 30, now given longer; both pass in a full laptop run. The clash checker's Phase 2 tests, unfinished beside it, are left out. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 1 code of 03632db, 2026-12-19
+- [x] **Tests** — 1,271 unit and 389 browser tests (53 skipped) ran on the owner's laptop on the Phase 2 code, 2026-12-19. One browser test failed beside the others: on an iPhone, a visit away from a page still fetching a clash part's code logged an error; the part now waits that visit out, and the test passed 3 of 3 alone. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 2 code, 2026-12-19
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -62,11 +62,11 @@ Verified on this computer on 2026-12-19: every task done and every exit criterio
 
 - [ ] The spec's own demo works with the real model: three onboarding SOPs, and day 1 against day 3 is caught and settled.
 - [ ] The mediator's scores on the labelled set still meet the bar, run through the app's own code.
-- [ ] With the AI switched off, everything from Phase 1 still works and says what was not checked.
-- [ ] No test or code path lets the mediator change official text or answer for a person.
-- [ ] An unresolved clash shows both versions to every reader.
+- [x] With the AI switched off, everything from Phase 1 still works and says what was not checked. — verified by ai-off.e2e.ts (with the checker off a change is sent, answered and made official, and each change says it was not checked), choose.test.ts and worker.test.ts (off: nothing taken, nothing held), 4f60b64, 4f49039 and b147d35, 2026-12-19
+- [x] No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19
+- [x] An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19
 
-Not started.
+Built on its branch on 2026-12-19, with the free practice checker. What remains: the spec's demo with the real model and the scores on the labelled set, each a paid run that waits for the owner's yes, then migration 0014 on Supabase and the release.
 
 ## Phase 3 — Agents join in
 

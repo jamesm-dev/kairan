@@ -12,6 +12,17 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-19
 
+Phase 2 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+
+- Every change is checked for clashes in the background: one sent for approval, one made official at once and the owner's own edit. On a computer the free practice checker does it, and says so; nothing waits on it, and with the checker off each change says it was not checked — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md), [ADR-0031](../.idea/decisions/ADR-0031%20How%20The%20Clash%20Checker%20Is%20Picked.md)
+- A clash the checker finds shows both sides' words and reasons to every reader; each side keeps theirs, accepts the other's, proposes something else or says it is not a clash, with a reason everyone sees — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md), [ADR-0032](../.idea/decisions/ADR-0032%20Settling%20Clashes%20The%20Checker%20Finds.md)
+- A clash with an official line asks that line's last editor, whose answer opens a draft of their own: the checker never changes official text. Ties go to the team owner, or with no owner to the document's creator, with a reason — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md)
+- A wording finding comes with one suggested text, which its author takes, edits or ignores; a finished round offers a wording pass as a draft; either side can ask for a combined version — [Wording And Combined Versions](../.idea/epics/Wording%20And%20Combined%20Versions.md)
+- Every message relayed and every reply is in the record, in History and in each line's story — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md)
+- The local demo has a "Day one handover" to try the checker on
+- The document page's scripts stay at 78.7 KB of 80: the clash parts load only on documents that have them
+- Migration 0014 adds the checker's waiting line and what it finds. It is not on Supabase yet: that needs the owner's yes before any release
+
 Phase 1 is finished on its branch, in a pull request into develop, not yet merged. The checks pass on this computer for its code at 03632db. Not released.
 
 - Archiving: whoever may delete a document archives it; it leaves every list, keeps its record, and is brought back from the Archived page — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md), [ADR-0029](../.idea/decisions/ADR-0029%20Archiving%20A%20Document.md)

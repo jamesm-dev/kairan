@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T19:32:06Z",
+  "generatedAt": "2026-12-19T01:01:31Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -97,7 +97,7 @@
     {
       "n": 2,
       "name": "Settle clashes",
-      "status": "planned",
+      "status": "in-progress",
       "goal": "When two people contradict each other, Kairan notices, carries their reasons between them, and keeps the clash visible until they settle it.",
       "demo": "\"Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and she agrees. Here is the record of it.\"",
       "exitCriteria": [
@@ -110,16 +110,16 @@
           "done": false
         },
         {
-          "text": "With the AI switched off, everything from Phase 1 still works and says what was not checked.",
-          "done": false
+          "text": "With the AI switched off, everything from Phase 1 still works and says what was not checked. — verified by ai-off.e2e.ts (with the checker off a change is sent, answered and made official, and each change says it was not checked), choose.test.ts and worker.test.ts (off: nothing taken, nothing held), 4f60b64, 4f49039 and b147d35, 2026-12-19",
+          "done": true
         },
         {
-          "text": "No test or code path lets the mediator change official text or answer for a person.",
-          "done": false
+          "text": "No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19",
+          "done": true
         },
         {
-          "text": "An unresolved clash shows both versions to every reader.",
-          "done": false
+          "text": "An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19",
+          "done": true
         }
       ],
       "nonGoals": [
@@ -1032,7 +1032,7 @@
     {
       "title": "Clash Check On Submit",
       "phase": 2,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Catching Clashes",
       "sources": [
         "Contradiction Detection"
@@ -1049,32 +1049,32 @@
         {
           "id": "TSK-813902",
           "text": "Each change is labelled addition, wording or contradiction, with the exact words quoted from each side",
-          "description": "",
-          "done": false,
+          "description": "verified by findings.test.ts (each change labelled addition, wording or contradiction, with both quotes), demo.test.ts and clash-check.e2e.ts (the labels and quotes on the page), 4f49039, b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-357611",
           "text": "A finding whose quotes are not really in the text is thrown away and the check is retried",
-          "description": "",
-          "done": false,
+          "description": "verified by worker.test.ts (a finding whose quote is not in the text is thrown away, kept for the record, and the check tried again) and claude.test.ts, 4f60b64 and 4f49039, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-FD6E81",
           "text": "When the AI is unavailable the change says \"not checked for clashes yet\", the check is retried, and nothing is hidden or blocked",
-          "description": "",
-          "done": false,
+          "description": "verified by worker.test.ts and worker.races.test.ts (tried again with a pause, never lost, given up in the open), findings.test.ts (\"not checked for clashes yet\") and ai-off.e2e.ts (nothing hidden or blocked with the checker off), 4f49039, b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-A7386C",
           "text": "Anyone involved can mark a finding \"not a clash\" with a reason, and it is recorded",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts (from either side, the team owner or the creator, only with a reason, kept in the record) and clash-check.e2e.ts (the reason asked for, then shown to everyone), b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
@@ -1091,7 +1091,7 @@
     {
       "title": "Settling A Clash",
       "phase": 2,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Catching Clashes",
       "sources": [
         "Relayed Negotiation",
@@ -1101,48 +1101,48 @@
         {
           "id": "TSK-8CC4BB",
           "text": "Each side is told what the other wrote and why, with three answers: keep mine, accept theirs, or propose something else",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts (each side shown the other's words and reason; keep, accept and propose, each recorded as the person) and clash-check.e2e.ts, b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-4A3ED5",
           "text": "When every side is on the same text the clash is settled, and the settled text carries on through the round",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts (settled once both sides name one version, and the change carries on through its round to become official) and clashes.test.ts, b02b47a, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 5
         },
         {
           "id": "TSK-C70989",
           "text": "A clash nobody settles shows both versions in the document, marked unresolved, and silence never settles it",
-          "description": "",
-          "done": false,
+          "description": "verified by found-open.test.ts and found.test.ts (open until settled; silence never settles it) and clash-check.e2e.ts (both versions to a reader on neither side, the lines marked in place), b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-43A28F",
           "text": "Where a change contradicts an official line, that line's last editor is asked too",
-          "description": "",
-          "done": false,
+          "description": "verified by worker.test.ts (a clash with an official line asks its last editor) and found.test.ts (their answer opens a draft of their own, never a change to the line), 4f49039 and b02b47a, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-647CA1",
           "text": "If a document has no owner, its creator can break the tie with a reason that everyone sees",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts (with no owner the creator breaks a tie, of either kind, only with a reason everyone sees; never while the team has an owner), b02b47a. The page offers it; no browser test plays a team without an owner, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 2
         },
         {
           "id": "TSK-C47CB4",
           "text": "Every message relayed and every reply is in the record",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts, history.test.ts and line.test.ts (each relay and each reply one event, shown in History and in the line's record), b02b47a, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 1
         }
@@ -1151,7 +1151,7 @@
     {
       "title": "Wording And Combined Versions",
       "phase": 2,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Catching Clashes",
       "sources": [
         "Final Wording Pass"
@@ -1160,24 +1160,24 @@
         {
           "id": "TSK-DD3D4E",
           "text": "A wording finding comes with one suggested text, which its author can accept, edit or ignore",
-          "description": "",
-          "done": false,
+          "description": "verified by findings.test.ts (one suggestion per wording finding; take, edit or ignore, by its author only) and clash-check.e2e.ts (taking it revises the change; editing it opens a draft), b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-EBF8FD",
           "text": "A clash can ask for a combined version, offered to all sides as a proposal like any other",
-          "description": "",
-          "done": false,
+          "description": "verified by found.test.ts (asked once, by a side or the tie-breaker) and worker.test.ts (the combined version offered to every side as a proposal), 4f49039 and b02b47a, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
         {
           "id": "TSK-E37F0A",
           "text": "A finished round offers one wording pass over the document as a draft change, never applied by itself",
-          "description": "",
-          "done": false,
+          "description": "verified by worker.test.ts and findings.test.ts (one pass per finished round, offered as a draft, never applied by itself) and clash-settle.e2e.ts (taken as a draft; the official text unchanged), b02b47a and b147d35, 2026-12-19",
+          "done": true,
           "priority": "normal",
           "points": 3
         },
@@ -1717,7 +1717,7 @@
   ],
   "metrics": {
     "tasksTotal": 153,
-    "tasksDone": 85,
+    "tasksDone": 98,
     "epicsTotal": 22,
     "epicsDone": 8,
     "phasesTotal": 6,
@@ -1737,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "817 unit and 358 browser tests (53 skipped) ran on the owner's laptop on the Phase 1 code of 03632db, 2026-12-19. All passed but two browser tests that failed only beside the others: a long role name covered a button on a phone, fixed in 255ac00, and a test's own server took 43 s to start where its setup allowed 30, now given longer; both pass in a full laptop run. The clash checker's Phase 2 tests, unfinished beside it, are left out. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "1,271 unit and 389 browser tests (53 skipped) ran on the owner's laptop on the Phase 2 code, 2026-12-19. One browser test failed beside the others: on an iPhone, a visit away from a page still fetching a clash part's code logged an error; the part now waits that visit out, and the test passed 3 of 3 alone. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 1 code of 03632db, 2026-12-19"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 2 code, 2026-12-19"
     },
     {
       "name": "Pull requests",

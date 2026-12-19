@@ -84,9 +84,11 @@ creator's tie-break and a full record; [[Clash Check On Submit]] adds "not a cla
   own key that is the owner's spend ([[ADR-0023 Where The Mediator Runs And How It Is Reached]] rule 4
   keeps the pace).
 - Two kinds of clash share one set of answers, so the pages and assistants show both the same way.
-- A stored clash can outlive its reason. Rule 2 makes such a row over rather than wrong.
+- A stored clash can outlive its reason. Rule 3 makes such a row over rather than wrong.
 - The checker still writes only findings, messages and suggestions; every answer is recorded as the
   person who gave it.
+- Asking for a combined version is an event of its own, `clash.combine_asked`, signed by the person who
+  asked; a second ask is refused while a combined version is on offer, so the checker is asked once.
 - Practice findings are settled the same way but say so (ADR-0031), so a false alarm costs one "not a
   clash" and its reason.
 - Revisit if "not a clash" answers become common: that measures the checker's false alarms.
