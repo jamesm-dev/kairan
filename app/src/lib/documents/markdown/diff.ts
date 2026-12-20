@@ -80,6 +80,68 @@ export function similarity(a: string, b: string): number {
 	return dice(gramsOf(x), gramsOf(y));
 }
 
+/** The most comparing `closestEach` does in one call, counted in characters read and character pairs merged. */
+export const MAX_CLOSEST_WORK = 1_000_000;
+
+/**
+ * For each text in `wanted`, in order, the index in `among` of the one it resembles most ({@link similarity} at
+ * least {@link SIMILARITY_THRESHOLD}; on a tie the later one), each of `among` taken at most once; -1 when none does.
+ * Each text's character pairs are worked out once, and two texts whose lengths differ more than three times are not
+ * compared (they cannot reach 0.5), so the time grows with the texts, not with their product. Past `work` (see
+ * {@link MAX_CLOSEST_WORK}) the rest get -1: a reply in bounded time matters more than the last match.
+ */
+export function closestEach(wanted: string[], among: string[], work = MAX_CLOSEST_WORK): number[] {
+	const out: number[] = wanted.map(() => -1);
+	type Text = { w: string; g: Grams | null };
+	const prepare = (text: string): Text => ({ w: stripMarkers(text).toLowerCase(), g: null });
+	let spent = 0;
+	const gramsFor = (t: Text) => {
+		if (t.g === null) {
+			spent += t.w.length;
+			t.g = gramsOf(t.w);
+		}
+		return t.g;
+	};
+	const others = among.map((text) => {
+		spent += text.length;
+		return prepare(text);
+	});
+	const taken = new Set<number>();
+	for (const [k, text] of wanted.entries()) {
+		spent += text.length;
+		if (spent > work) break;
+		const mine = prepare(text);
+		let best = -1;
+		let score = SIMILARITY_THRESHOLD;
+		for (const [i, other] of others.entries()) {
+			if (taken.has(i)) continue;
+			let likeness = 1;
+			if (other.w !== mine.w) {
+				if (mine.w.length < 2 || other.w.length < 2) continue;
+				const [short, long] =
+					other.w.length < mine.w.length
+						? [other.w.length, mine.w.length]
+						: [mine.w.length, other.w.length];
+				if (short / long < 1 / 3) continue; // even all of the shorter cannot reach 0.5
+				const [x, y] = [gramsFor(mine), gramsFor(other)];
+				spent += x.ids.length + y.ids.length;
+				// Out of work in the middle of a search: this one is not matched on half a look, and nor is the rest.
+				if (spent > work) return out;
+				likeness = dice(x, y);
+			}
+			if (likeness >= score) {
+				best = i;
+				score = likeness;
+			}
+		}
+		if (best >= 0) {
+			out[k] = best;
+			taken.add(best);
+		}
+	}
+	return out;
+}
+
 /** Indexes (into `seq`) of one longest strictly increasing subsequence. */
 function longestIncreasing(seq: number[]): Set<number> {
 	const tails: number[] = []; // index in seq of the smallest tail for each length

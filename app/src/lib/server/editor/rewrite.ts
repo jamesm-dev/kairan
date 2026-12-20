@@ -68,6 +68,18 @@ export function arrange(base: { id: string; text: string }[], changes: Change[])
 	return out;
 }
 
+/**
+ * A step's words without its list number and trailing blank space: the same test as the History page
+ * (`words` in documents/history.ts) and the backfill of migration 0017, so renumbering a list is no review.
+ */
+export const wordsOf = (text: string): string => {
+	// The blank space Postgres's rtrim(E' \t\r\n\f') takes off, by a loop: an end-anchored search for it takes
+	// time that grows with the square of a long run of blank space inside the text.
+	let end = text.length;
+	while (end > 0 && ' \t\r\n\f'.includes(text[end - 1]!)) end--;
+	return text.slice(0, end).replace(/^([ \t\n\v\f\r]*)[0-9]{1,9}(?=[.)]([ \t\n\v\f\r]|$))/, '$1\n');
+};
+
 export type Rewrite = {
 	/** The document's version once written. */
 	version: number;
@@ -81,6 +93,59 @@ export type Rewrite = {
 };
 
 /**
+ * `diffBlocks`, with one step pinned: the block of `text` at the pinned step's own place is that step reworded,
+ * whatever it looks like (a reopen of a line, ADR-0038 rule 3), where likeness alone could read it as one step
+ * taken out and another put in. Every other step is paired as `diffBlocks` pairs it, among themselves. Only when
+ * the block count is the same and the result still gives back exactly `text`; else plain `diffBlocks`.
+ */
+export function diffPinned(base: Section[], text: string, pin?: string | null): Change[] {
+	const plain = () => diffBlocks(base, text);
+	if (!pin) return plain();
+	const at = base.findIndex((b) => b.id === pin);
+	const target = splitBlocks(text);
+	if (at < 0 || target.length !== base.length) return plain();
+	const restBase = base.filter((_, i) => i !== at);
+	const restBlocks = target.filter((_, i) => i !== at);
+	const restText = restBlocks.map((b) => b.text).join('');
+	const again = splitBlocks(restText);
+	if (again.length !== restBlocks.length || again.some((b, i) => b.text !== restBlocks[i]!.text))
+		return plain();
+	const into = (i: number) => (i < at ? i : i + 1);
+	const changes: Change[] = diffBlocks(restBase, restText).map((c) =>
+		c.type === 'add'
+			? { ...c, position: into(c.position) }
+			: c.type === 'move'
+				? { ...c, from: into(c.from), to: into(c.to) }
+				: c
+	);
+	const was = base[at]!.text;
+	const now = target[at]!.text;
+	if (was !== now)
+		changes.push({
+			type: 'edit',
+			id: pin,
+			before: was,
+			after: now,
+			...(was.trimEnd() === now.trimEnd() ? { layoutOnly: true as const } : {})
+		});
+	try {
+		return applyChanges(base, changes).join('') === text ? changes : plain();
+	} catch {
+		return plain();
+	}
+}
+
+/**
+ * The pinned pairing of `text`, only when its real changes are exactly one edit of the pinned step: the guard that
+ * keeps a pin from deciding anything about any other step. Null otherwise (pair as `diffBlocks` does).
+ */
+export function pinnedOnly(base: Section[], text: string, pin: string): Change[] | null {
+	const pinned = diffPinned(base, text, pin);
+	const real = pinned.filter((c) => !(c.type === 'edit' && c.layoutOnly));
+	return real.length === 1 && real[0]!.type === 'edit' && real[0]!.id === pin ? pinned : null;
+}
+
+/**
  * What it takes to make `text` (already through checkText) the official text of a document whose
  * sections are `base`: edit → text and kind updated in place, same id; add → new id; remove → deleted;
  * then every position rewritten 0..n-1. Null when nothing changes but blank space.
@@ -89,9 +154,11 @@ export function rewrite(
 	doc: { id: string; version: number },
 	base: Section[],
 	text: string,
-	by: { organizationId: string; actorLabel: string; reason: string; at: Date }
+	by: { organizationId: string; actorLabel: string; reason: string; at: Date },
+	/** A step the new words always pair to (see `diffPinned`). */
+	pin?: string | null
 ): Rewrite | null {
-	const changes = diffBlocks(base, text);
+	const changes = diffPinned(base, text, pin);
 	if (changes.every((c) => c.type === 'edit' && c.layoutOnly)) return null;
 
 	const target = splitBlocks(text);
@@ -102,6 +169,13 @@ export function rewrite(
 		applyChanges(base, changes).join('') !== text
 	)
 		throw new Error('The changes do not give back the new text.');
+	// Sections whose words were added or edited: they count as reviewed now (ADR-0038 rule 5). A move, or an
+	// edit that only renumbers or changes blank space at the end, does not.
+	const reviewed = new Set(
+		changes
+			.filter((c) => c.type === 'edit' && wordsOf(c.before) !== wordsOf(c.after))
+			.map((c) => (c as { id: string }).id)
+	);
 	const added = new Map<number, string>(); // place in the new text -> new section id
 	order.forEach((o, i) => {
 		if (o.id === null) added.set(i, randomUUID());
@@ -172,13 +246,22 @@ export function rewrite(
 					documentId: doc.id,
 					position,
 					kind,
-					text: o.text
+					text: o.text,
+					reviewedAt: by.at
 				});
 				continue;
 			}
 			const was = before.get(o.id)!;
 			if (was.position !== position || was.text !== o.text || was.kind !== kind)
-				await tx.update(section).set({ position, kind, text: o.text }).where(eq(section.id, o.id));
+				await tx
+					.update(section)
+					.set({
+						position,
+						kind,
+						text: o.text,
+						...(reviewed.has(o.id) ? { reviewedAt: by.at } : {})
+					})
+					.where(eq(section.id, o.id));
 		}
 		await tx.update(document).set({ version }).where(eq(document.id, doc.id));
 	};

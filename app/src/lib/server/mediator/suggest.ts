@@ -36,6 +36,61 @@ const OTHER = /^\s*(?:\||>|<|#{1,6}(?:\s|$)|(?:[-*_]\s*){3,}$)/;
 /** End punctuation, ignoring closing marks such as `**`, `)` and quotes. */
 const ENDS = /[.!?:][*_`)"'\u2019\u201d]*$/;
 
+/** How many spaces end the line (a loop, for the same reason). */
+function endSpaces(line: string): number {
+	let end = line.length;
+	while (end > 0 && line[end - 1] === ' ') end--;
+	return line.length - end;
+}
+
+/**
+ * Replaces each code span with a placeholder and pushes the span onto `spans`. One pass over the runs
+ * of backticks, so a long run costs its length, not its square (a lazy regex did the latter). As in
+ * CommonMark, a span opens at a run of k backticks and closes at the next run of exactly k; a run with
+ * no such partner is plain text. (The old pattern closed at the first k backticks even inside a longer
+ * run, so "`a``b`" was two spans; now it is one. Ordinary text reads the same either way.)
+ */
+export function setCodeSpansAside(text: string, spans: string[]): string {
+	const starts: number[] = [];
+	const sizes: number[] = [];
+	for (let i = 0; i < text.length;) {
+		if (text[i] !== '`') {
+			i++;
+			continue;
+		}
+		let j = i;
+		while (j < text.length && text[j] === '`') j++;
+		starts.push(i);
+		sizes.push(j - i);
+		i = j;
+	}
+	const partner: number[] = new Array<number>(starts.length).fill(-1);
+	const later = new Map<number, number>();
+	for (let r = starts.length - 1; r >= 0; r--) {
+		partner[r] = later.get(sizes[r] ?? 0) ?? -1;
+		later.set(sizes[r] ?? 0, r);
+	}
+	let out = '';
+	let at = 0;
+	for (let r = 0; r < starts.length; r++) {
+		const close = partner[r] ?? -1;
+		if (close < 0) continue;
+		const from = starts[r] ?? 0;
+		const to = (starts[close] ?? 0) + (sizes[close] ?? 0);
+		out += text.slice(at, from) + `\uE000${spans.push(text.slice(from, to)) - 1}\uE000`;
+		at = to;
+		r = close;
+	}
+	return out + text.slice(at);
+}
+
+/** The text without its final line breaks. A loop, not /\n+$/, which costs the square of a long run inside. */
+function withoutEndBreaks(s: string): string {
+	let end = s.length;
+	while (end > 0 && s[end - 1] === '\n') end--;
+	return s.slice(0, end);
+}
+
 const columns = (s: string) =>
 	s.replace(/\t/g, '    ').length - s.replace(/\t/g, '    ').trimStart().length;
 
@@ -79,12 +134,10 @@ export function tidy(text: string): string {
 			}
 			const found = MARKER.exec(line)?.[1];
 			const marker = found ?? (i === 0 ? '' : (/^\s*/.exec(line)?.[0] ?? ''));
-			const hardBreak = / {2,}$/.test(line) && eol !== '';
+			const hardBreak = endSpaces(line) >= 2 && eol !== '';
 			// Code spans go aside so their spacing and case survive.
 			const spans: string[] = [];
-			const body = line
-				.slice(marker.length)
-				.replace(/(`+)[\s\S]*?\1/g, (s) => `\uE000${spans.push(s) - 1}\uE000`)
+			const body = setCodeSpansAside(line.slice(marker.length), spans)
 				.replace(/\s+/g, ' ')
 				.replace(/\s+([,.;:!?])/g, (m, c: string, at: number, whole: string) =>
 					c === ':' && /\d$/.test(whole.slice(0, at)) && /^\s*\d/.test(whole.slice(at + m.length))
@@ -120,7 +173,7 @@ export function practiceSuggester(): Suggester {
 			const marked = parts.map((v) => MARKER.exec(v)?.[1]);
 			const first = marked[0];
 			if (first && marked.every(Boolean)) {
-				const bodies = parts.map((v, i) => v.slice((marked[i] ?? '').length).replace(/\n+$/, ''));
+				const bodies = parts.map((v, i) => withoutEndBreaks(v.slice((marked[i] ?? '').length)));
 				if (bodies.every((b) => !b.includes('\n'))) {
 					return Promise.resolve(`${first}${bodies.join(' — or — ')}\n`);
 				}
@@ -134,9 +187,7 @@ export function practiceSuggester(): Suggester {
 			}
 			const blocks = parts.some((v) => v.includes('\n'));
 			return Promise.resolve(
-				blocks
-					? parts.map((v) => v.replace(/\n+$/, '')).join('\n\n— or —\n\n') + '\n'
-					: parts.join(' — or — ')
+				blocks ? parts.map(withoutEndBreaks).join('\n\n— or —\n\n') + '\n' : parts.join(' — or — ')
 			);
 		},
 		pass(steps) {

@@ -74,6 +74,8 @@ test('TSK-3C608F TSK-A57FB4 a new account owns a new team, and its owner manages
 	const fresh = page.getByRole('form', { name: 'New role' });
 	await fresh.getByLabel('Name').fill(role);
 	await fresh.getByLabel('Edit documents').check();
+	// The fifth permission is offered beside the others (ADR-0037).
+	await expect(fresh.getByLabel('Override objections')).toBeVisible();
 	await fresh.getByRole('button', { name: 'Create role' }).click();
 	await expect(page.getByRole('heading', { name: role })).toBeVisible();
 

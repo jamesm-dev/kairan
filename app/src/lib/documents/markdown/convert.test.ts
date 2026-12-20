@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromSections } from './convert.ts';
+import { fromSections, joinLines } from './convert.ts';
 import { render } from './render.ts';
 
 // The sections of the example document in app/src/lib/server/documents/demo.ts.
@@ -78,5 +78,45 @@ describe('fromSections (C2)', () => {
 			expect(unescape(heading)).toBe(text);
 		}
 		expect(render(fromSections([{ kind: 'heading', text: 'Rule ##' }]))).toContain('Rule ##');
+	});
+});
+
+describe('joinLines', () => {
+	const old = (t: string) => t.replace(/\s*[\r\n]+\s*/g, ' ');
+	const mixed = [
+		'',
+		'one line',
+		'a\nb',
+		'a \n b',
+		'a\r\nb',
+		'a \n \n b',
+		' \n ',
+		'\n\n\nstart',
+		'end\n\n',
+		'a\u2028\nb \u00a0\r\n c',
+		'a \u2028 b',
+		'tabs\t\n\t and   spaces \n x',
+		'  lead\nmid  \n  tail  ',
+		'a\n \u2029 \nb'
+	];
+
+	it('gives the same text as the old pattern on mixed inputs', () => {
+		for (const t of mixed) expect(joinLines(t), JSON.stringify(t)).toBe(old(t));
+		for (let n = 0; n < 500; n++) {
+			const t = Array.from(
+				{ length: 12 },
+				(_, k) => ' \n\r\ta\u2028'[(n * 7 + k * k * 3 + (n >> 2)) % 6]
+			).join('');
+			expect(joinLines(t), JSON.stringify(t)).toBe(old(t));
+		}
+	});
+
+	it('takes time in line with the length, not its square, on a long run of spaces', () => {
+		const t = `a${' '.repeat(100_000)}b`;
+		const start = performance.now();
+		expect(joinLines(t)).toBe(t);
+		expect(joinLines(`${t}\nc`)).toBe(`${t} c`);
+		expect(joinLines(`a${' '.repeat(100_000)}\n${' '.repeat(100_000)}b`)).toBe('a b');
+		expect(performance.now() - start).toBeLessThan(500);
 	});
 });

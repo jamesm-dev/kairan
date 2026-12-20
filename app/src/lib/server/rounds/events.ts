@@ -41,6 +41,32 @@ export const SUGGESTION_IGNORED = 'suggestion.ignored';
 export { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 
 /**
+ * Owners, sign-off, reopening and freshness (ADR-0037, ADR-0038). Each names the change it is about in
+ * `submissionId` where it has one. `before`/`after` are labels or words, never ids.
+ * - document.owner_set: `before` the old owner's label or '', `after` the new one or ''. A person's entry.
+ * - document.sign_off: `before`/`after` 'on' or 'off'.
+ * - document.freshness: `before`/`after` the window in words ("90 days").
+ * - change.owner_asked (quiet): Kairan's, when an agreed change begins to wait for the owner; `after` the owner's label.
+ * - change.owner_approved / change.owner_rejected: the owner's answer; a rejection needs a reason and is
+ *   followed by change.back with `after` 'rejected'.
+ * - change.overridden: an objection made official anyway, with its required reason.
+ * - line.reopened: `sectionId` the line; `after` the id of the entry it questions; `submissionId` the change, or
+ *   null when it became official at once.
+ * - section.freshness_asked (quiet): Kairan's; `sectionId` the section, `after` the asked person's label.
+ * - section.confirmed: someone reviewed the section as it stands; the reason is an optional note.
+ */
+export const DOCUMENT_OWNER_SET = 'document.owner_set';
+export const DOCUMENT_SIGN_OFF = 'document.sign_off';
+export const DOCUMENT_FRESHNESS = 'document.freshness';
+export const CHANGE_OWNER_ASKED = 'change.owner_asked';
+export const CHANGE_OWNER_APPROVED = 'change.owner_approved';
+export const CHANGE_OWNER_REJECTED = 'change.owner_rejected';
+export const CHANGE_OVERRIDDEN = 'change.overridden';
+export const LINE_REOPENED = 'line.reopened';
+export const SECTION_FRESHNESS_ASKED = 'section.freshness_asked';
+export const SECTION_CONFIRMED = 'section.confirmed';
+
+/**
  * In the record, but neither in a document's History nor a change to the document: what waits is in
  * Pending, and the outcome says the rest.
  */
@@ -53,6 +79,9 @@ export const QUIET_EVENTS = [
 	'change.left_out',
 	'change.taken_back',
 	'change.held',
+	// Kairan's own notes of a wait: the owner is told, and History shows the answer.
+	CHANGE_OWNER_ASKED,
+	SECTION_FRESHNESS_ASKED,
 	// What each author answered in a clash, and the version each gave up.
 	'clash.kept',
 	'clash.combined',

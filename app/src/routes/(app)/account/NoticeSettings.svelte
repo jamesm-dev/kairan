@@ -20,11 +20,16 @@
 
 	const WHAT: Record<KindSetting['kind'], string> = {
 		needs_answer: 'A change is waiting for your answer.',
+		owner_decision: 'A change to a document you own is waiting for your sign-off.',
 		clash_with_yours: 'Another change touches the same steps as yours.',
 		objected_to_yours: 'Someone objected to a change you sent in.',
 		returned_to_you: 'A change of yours was sent back to you.',
+		fresh_check:
+			'A section of a document has not been looked at for a while and you are asked to check it.',
+		overridden: 'An objection to a change was overridden.',
 		owner_edit: 'The team owner edited a document directly.',
 		official: 'A change was agreed to, so the document changed.',
+		draft_overtaken: 'A change touches steps your own draft also changes.',
 		submitted: 'Someone sent in a change.',
 		answered: 'Someone answered on a change.',
 		clash: 'A clash over a step was looked at or settled.',

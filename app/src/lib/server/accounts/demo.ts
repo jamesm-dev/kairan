@@ -3,8 +3,10 @@ import { eq } from 'drizzle-orm';
 import { fromSections, splitBlocks } from '#lib/documents/markdown/index.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
 import { record } from '#lib/server/db/record.ts';
-import { account, document, section } from '#lib/server/db/schema.ts';
+import { account, document, freshnessAsk, section } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
+import { askDue, setFreshness } from '#lib/server/freshness/index.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { advanceDocument, answerChange, waitingOn } from '#lib/server/rounds/index.ts';
@@ -63,6 +65,8 @@ type DemoDocument = {
 	/** Department names; none = the whole team. */
 	departments: string[];
 	share?: { email: string; role: string };
+	/** Whole days back it was made, through the same services at that time, so its steps lapse by themselves. */
+	madeDaysAgo?: number;
 };
 
 const DEMO_DOCUMENTS: DemoDocument[] = [
@@ -131,7 +135,10 @@ const DEMO_DOCUMENTS: DemoDocument[] = [
 			'Agree the hiring budget for next year',
 			'Keep these notes inside Leadership'
 		],
-		departments: ['Leadership']
+		departments: ['Leadership'],
+		// Made so long ago that its steps are past their window (the Fresh page). Never made by writing
+		// the review time afterwards: the services are given that earlier time.
+		madeDaysAgo: 150
 	}
 ];
 
@@ -426,7 +433,8 @@ async function makeDemoDocument(
 					documentId: spec.id,
 					position,
 					kind,
-					text
+					text,
+					reviewedAt: now
 				}))
 			);
 		}
@@ -448,7 +456,8 @@ async function seedDemoDocuments(db: Db, ownerId: string, now: Date): Promise<vo
 		overview = (await teamOverview(db, ownerId, now)) ?? overview;
 	}
 	for (const spec of DEMO_DOCUMENTS) {
-		if (!(await makeDemoDocument(db, me.organizationId, me.label, spec, now))) continue;
+		const made = new Date(now.getTime() - (spec.madeDaysAgo ?? 0) * 24 * 60 * 60 * 1000);
+		if (!(await makeDemoDocument(db, me.organizationId, me.label, spec, made))) continue;
 		const ids = spec.departments
 			.map((name) => overview.departments.find((d) => d.name === name)?.id)
 			.filter((id): id is string => id !== undefined);
@@ -458,7 +467,7 @@ async function seedDemoDocuments(db: Db, ownerId: string, now: Date): Promise<vo
 				ownerId,
 				spec.id,
 				{ departmentIds: ids, confirmed: true },
-				now
+				made
 			);
 		if (spec.share) {
 			const [who] = await db
@@ -697,6 +706,311 @@ async function seedOnboardingDocument(db: Db, ownerId: string, now: Date): Promi
 	);
 }
 
+/** Fay, who reopens a line in the demo: an editor in HR, made up like the rest. */
+export const PHASE4_PEOPLE = [
+	{ email: 'fay@kairan.test', role: 'Editor', departments: ['HR'] }
+] as const;
+
+/** Who approves on the Phase 4 documents: three people in a department of their own, with the gate on. */
+const HANDBOOK_APPROVERS = {
+	name: 'Handbook approvers',
+	role: 'Approver',
+	members: ['approver@kairan.test', 'lead@kairan.test', 'trainer@kairan.test']
+};
+
+/**
+ * A line approved in a December at least 30 days back, so Fay can ask to reopen it after reading why it
+ * says that (the roadmap's Phase 4 demo). Its second step was changed by the writer, with a reason, through
+ * a real round the three approvers answered.
+ */
+export const DECEMBER_DOCUMENT = { id: doc(109), title: 'Visitor sign-in' };
+export const DECEMBER_LINE = {
+	words: 'Give every visitor a badge and collect it at the door',
+	editor: 'writer@kairan.test',
+	reason: 'Badges kept going home with visitors.'
+};
+const DECEMBER_START: Part[] = [
+	heading('Visitors'),
+	step('Visitors sign in at reception'),
+	step('Give every visitor a badge'),
+	step('Walk visitors to their meeting, never leave them alone')
+];
+
+/**
+ * A document with an owner and sign-off on: one change agreed by the approvers and now waiting for its
+ * owner, and one sent back by an objection (ADR-0037).
+ */
+export const SIGNED_OFF_DOCUMENT = {
+	id: doc(110),
+	title: 'Equipment loans',
+	owner: 'approver@kairan.test'
+};
+const SIGNED_OFF_START: Part[] = [
+	heading('Borrowing equipment'),
+	step('Ask the office manager for the laptop or screen'),
+	step('Sign for it when you collect it'),
+	step('Bring it back within two weeks')
+];
+
+/** A document where one person's draft was overtaken by another's change that became official (ADR-0038). */
+export const OVERTAKEN_DOCUMENT = { id: doc(111), title: 'Parking', drafter: 'editor@kairan.test' };
+const OVERTAKEN_START: Part[] = [
+	heading('Where to park'),
+	step('Park in the yard behind the office'),
+	step('Visitors use the two spaces by the gate'),
+	step('Bikes go in the shed')
+];
+
+/** The first of the most recent December whose 10th is at least 30 days before `now`. */
+export function lastDecember(now: Date): Date {
+	const limit = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+	let year = new Date(limit).getUTCFullYear();
+	if (Date.UTC(year, 11, 10) > limit) year--;
+	return new Date(Date.UTC(year, 11, 1));
+}
+
+/** Makes a document of the Phase 4 demo, placed in HR and the approvers, at its own earlier time. */
+async function makePhase4Document(
+	db: Db,
+	ownerId: string,
+	spec: { id: string; title: string },
+	start: Part[],
+	departments: string[],
+	at: Date
+): Promise<boolean> {
+	const me = await memberOf(db, ownerId);
+	if (!me) return false;
+	const written = {
+		...spec,
+		heading: '',
+		steps: [],
+		departments: [],
+		markdown: fromSections(start)
+	};
+	if (!(await makeDemoDocument(db, me.organizationId, me.label, written, at))) return false;
+	await setDocumentPlacement(
+		db,
+		ownerId,
+		spec.id,
+		{ departmentIds: departments, confirmed: true },
+		at
+	);
+	return true;
+}
+
+/**
+ * Fay, the approvers' department and the four documents of the Phase 4 demo, each once, all through the
+ * services with the earlier time passed in. Stops quietly at the first thing that does not work; the tests
+ * say whether all of it did.
+ */
+async function seedPhase4(db: Db, ownerId: string, now: Date): Promise<void> {
+	for (const person of PHASE4_PEOPLE) await joinDemoPerson(db, ownerId, person, now);
+	const overview = await teamOverview(db, ownerId, now);
+	const hr = overview?.departments.find((d) => d.name === 'HR')?.id;
+	const approver = overview?.roles.find((r) => r.name === HANDBOOK_APPROVERS.role);
+	if (!hr || !approver) return;
+	const idOf = async (email: string) =>
+		(await db.select({ id: account.id }).from(account).where(eq(account.email, email)))[0]?.id;
+	const day = 24 * 60 * 60 * 1000;
+	const hour = 60 * 60 * 1000;
+	const ago = (days: number) => new Date(now.getTime() - days * day);
+	const by = (email: string, of: string, objects?: string) =>
+		({ hoursAgo: 0, email, of, objects }) as const;
+	const plain = (email: string, reason: string, change: (p: Part[]) => Part[]) =>
+		({ hoursAgo: 0, email, reason, change }) as const;
+	const ids = { ownerId };
+
+	let approvers: string | undefined;
+	const approversDepartment = async (): Promise<string | undefined> => {
+		if (approvers) return approvers;
+		const made = await createDepartment(
+			db,
+			ownerId,
+			{ name: HANDBOOK_APPROVERS.name, roleId: approver.id },
+			now
+		);
+		const found = made.ok
+			? made.departmentId
+			: (await teamOverview(db, ownerId, now))?.departments.find(
+					(d) => d.name === HANDBOOK_APPROVERS.name
+				)?.id;
+		if (!found) return undefined;
+		for (const email of HANDBOOK_APPROVERS.members) {
+			const who = await idOf(email);
+			if (!who) return undefined;
+			await addToDepartment(db, ownerId, found, who, now);
+		}
+		return (approvers = found);
+	};
+
+	// A line approved in December: made, then changed by the writer, asked of the approvers, agreed.
+	if ((await db.$count(document, eq(document.id, DECEMBER_DOCUMENT.id))) === 0) {
+		const team = await approversDepartment();
+		const writer = await idOf(DECEMBER_LINE.editor);
+		const people = await Promise.all(HANDBOOK_APPROVERS.members.map(idOf));
+		if (team && writer && people.every((p) => p !== undefined)) {
+			const december = lastDecember(now);
+			const on = (d: number, h: number) => new Date(december.getTime() + (d - 1) * day + h * hour);
+			if (
+				!(await makePhase4Document(
+					db,
+					ownerId,
+					DECEMBER_DOCUMENT,
+					DECEMBER_START,
+					[hr, team],
+					on(1, 10)
+				))
+			)
+				return;
+			// Steps of this document must have lapsed by `now` whatever the date: a December at least 30 days back can be
+			// only 33 days before the last review, which the default 90 days would not count. A 30-day window always does.
+			const window = await setFreshness(db, ownerId, DECEMBER_DOCUMENT.id, 30, on(1, 11));
+			if (!window.ok) return;
+			await setGate(db, ownerId, { departmentId: team, on: true }, on(2, 10));
+			const change = plain(DECEMBER_LINE.editor, DECEMBER_LINE.reason, (p) =>
+				reword(p, 'Give every visitor a badge', DECEMBER_LINE.words)
+			);
+			const id = DECEMBER_DOCUMENT.id;
+			if (!(await happens(db, { ...ids, who: writer, id, m: change }, on(3, 9)))) return;
+			// The round goes out at once, as the first change of a gated document does; the three answer the next day.
+			for (const [i, email] of HANDBOOK_APPROVERS.members.entries()) {
+				const m = by(email, DECEMBER_LINE.editor);
+				if (!(await happens(db, { ...ids, who: people[i]!, id, m }, on(4, 9 + i)))) return;
+			}
+			await advanceDocument(db, id, on(6, 12));
+		}
+	}
+
+	// A document with an owner and sign-off: a change waiting for its owner, one sent back.
+	if ((await db.$count(document, eq(document.id, SIGNED_OFF_DOCUMENT.id))) === 0) {
+		const team = await approversDepartment();
+		const owner = await idOf(SIGNED_OFF_DOCUMENT.owner);
+		const people = await Promise.all(HANDBOOK_APPROVERS.members.map(idOf));
+		const writer = await idOf('writer@kairan.test');
+		const trainer = await idOf('trainer@kairan.test');
+		if (team && owner && writer && trainer && people.every((p) => p !== undefined)) {
+			const id = SIGNED_OFF_DOCUMENT.id;
+			if (
+				!(await makePhase4Document(
+					db,
+					ownerId,
+					SIGNED_OFF_DOCUMENT,
+					SIGNED_OFF_START,
+					[hr, team],
+					ago(12)
+				))
+			)
+				return;
+			const named = await setOwner(db, ownerId, id, { ownerId: owner }, ago(11));
+			if (!named.ok) return;
+			const signed = await setSignOff(
+				db,
+				ownerId,
+				id,
+				{ on: true, reason: 'Loans need a named person to say yes.' },
+				new Date(ago(11).getTime() + hour)
+			);
+			if (!signed.ok) return;
+			const first = plain(
+				'writer@kairan.test',
+				'Two laptops went missing because nobody noted their numbers.',
+				(p) =>
+					reword(
+						p,
+						'Sign for it when you collect it',
+						'Sign for it, with the asset number, when you collect it'
+					)
+			);
+			const second = plain(
+				'trainer@kairan.test',
+				'Training laptops are needed every Monday.',
+				(p) => reword(p, 'Bring it back within two weeks', 'Bring it back within one week')
+			);
+			if (!(await happens(db, { ...ids, who: writer, id, m: first }, ago(6)))) return;
+			if (
+				!(await happens(
+					db,
+					{ ...ids, who: trainer, id, m: second },
+					new Date(ago(6).getTime() + hour)
+				))
+			)
+				return;
+			await advanceDocument(db, id, ago(5));
+			const answers: [string, string, string?][] = [
+				['approver@kairan.test', 'writer@kairan.test'],
+				['lead@kairan.test', 'writer@kairan.test'],
+				['trainer@kairan.test', 'writer@kairan.test'],
+				[
+					'approver@kairan.test',
+					'trainer@kairan.test',
+					'One week is too short for people who travel.'
+				],
+				['lead@kairan.test', 'trainer@kairan.test', 'People who are away cannot return it in time.']
+			];
+			for (const [i, [email, of, objects]] of answers.entries()) {
+				const who = await idOf(email);
+				const m = by(email, of, objects);
+				if (
+					!who ||
+					!(await happens(db, { ...ids, who, id, m }, new Date(ago(4.5).getTime() + i * hour)))
+				)
+					return;
+			}
+			await advanceDocument(db, id, ago(3));
+		}
+	}
+
+	// A draft overtaken: Ben starts on a step, then the writer's change to the same step becomes official.
+	if ((await db.$count(document, eq(document.id, OVERTAKEN_DOCUMENT.id))) === 0) {
+		const drafter = await idOf(OVERTAKEN_DOCUMENT.drafter);
+		const writer = await idOf('writer@kairan.test');
+		if (drafter && writer) {
+			const id = OVERTAKEN_DOCUMENT.id;
+			if (
+				!(await makePhase4Document(db, ownerId, OVERTAKEN_DOCUMENT, OVERTAKEN_START, [hr], ago(10)))
+			)
+				return;
+			const editor = await openEditor(db, drafter, id);
+			if (!editor) return;
+			const text = fromSections(
+				reword(
+					partsOf(editor.official),
+					'Visitors use the two spaces by the gate',
+					'Visitors use the two spaces by the gate, for one hour'
+				)
+			);
+			const started = { text, baseVersion: editor.document.version };
+			if (!(await saveDraft(db, drafter, id, started, ago(4))).ok) return;
+			const change = plain('writer@kairan.test', 'Visitors keep blocking the gate.', (p) =>
+				reword(
+					p,
+					'Visitors use the two spaces by the gate',
+					'Visitors use the two spaces by the gate, and tell reception their number plate'
+				)
+			);
+			await happens(db, { ...ids, who: writer, id, m: change }, ago(2));
+		}
+	}
+}
+
+/** The documents whose steps lapse in the demo, so the owner can try the Fresh page. Only the owner reads the first. */
+export const FRESHNESS_DOCUMENT = { id: doc(106), title: 'Board meeting notes' };
+
+/**
+ * Has the scheduled job's rule ask about the steps that passed their window, as it would (ADR-0038): the
+ * documents were made long enough ago through the services, so nothing is written to them here. Once: it
+ * does nothing while both lapsed documents already have an ask, whether open or confirmed since.
+ */
+async function seedFreshness(db: Db, now: Date): Promise<void> {
+	const lapsing = [FRESHNESS_DOCUMENT.id, DECEMBER_DOCUMENT.id];
+	let unasked = false;
+	for (const id of lapsing) {
+		if ((await db.$count(document, eq(document.id, id))) === 0) continue;
+		if ((await db.$count(freshnessAsk, eq(freshnessAsk.documentId, id))) === 0) unasked = true;
+	}
+	if (unasked) await askDue(db, now);
+}
+
 /** Gives the demo owner a team with three roles, four people and three departments, once. */
 async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	if (!(await memberOf(db, ownerId))) {
@@ -715,7 +1029,9 @@ async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	await seedDemoDocuments(db, ownerId, now);
 	await seedActivityDocument(db, ownerId, now);
 	await seedOnboardingDocument(db, ownerId, now);
+	await seedPhase4(db, ownerId, now);
 	await seedOtherTeam(db, now);
+	await seedFreshness(db, now);
 }
 
 /**

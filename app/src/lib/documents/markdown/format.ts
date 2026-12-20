@@ -43,6 +43,13 @@ export function format(text: string, start: number, end: number, action: Action)
 	}
 }
 
+/** How many stars end the text (a loop: /\**$/ costs the square of a long run of them). */
+export function endStars(text: string): number {
+	let end = text.length;
+	while (end > 0 && text[end - 1] === '*') end--;
+	return text.length - end;
+}
+
 /**
  * `**x**` around the selection, or taken off when it is already there, inside the selection or just
  * outside it. Stars are counted, so italic (`*`) never takes half of a bold (`**`); `***x***` is both.
@@ -52,14 +59,14 @@ function wrap(text: string, a: number, b: number, mark: string, placeholder: str
 	const has = (count: number) => count === n || count === 3;
 	const inner = text.slice(a, b);
 	const lead = /^\**/.exec(inner)![0].length;
-	const trail = /\**$/.exec(inner)![0].length;
+	const trail = endStars(inner);
 	// The marks are part of the selection: "**x**" selected.
 	if (inner.length > lead && lead === trail && has(lead)) {
 		const bare = inner.slice(n, -n);
 		return { from: a, to: b, insert: bare, select: [a, a + bare.length] };
 	}
 	// The marks are just outside it: "**" + selection + "**".
-	const before = /\**$/.exec(text.slice(0, a))![0].length;
+	const before = endStars(text.slice(0, a));
 	const after = /^\**/.exec(text.slice(b))![0].length;
 	if (before === after && has(before)) {
 		return { from: a - n, to: b + n, insert: inner, select: [a - n, b - n] };

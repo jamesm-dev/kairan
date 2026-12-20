@@ -7,6 +7,7 @@ import { openLocal } from '#lib/server/db/local.ts';
 import { department, event, organization } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { documentHistory, STEP_CHARACTERS, STEPS_SHOWN } from '#lib/server/documents/history.ts';
+import { setOwner, setSignOff } from '#lib/server/documents/owner.ts';
 import { saveDraft } from '#lib/server/editor/index.ts';
 import { ownerEdit } from '#lib/server/editor/owner.ts';
 import { createDepartment, NOT_FOUND, NOT_OWNER, setGate } from '#lib/server/team/index.ts';
@@ -470,5 +471,19 @@ describe('Pending beside a document, and what waits for each person', () => {
 				after: 'Documents open to the whole team: changes are official at once'
 			}
 		]);
+	});
+
+	it('counts a change that waits for the owner as waiting for the owner, not for an answer', async () => {
+		const s = await shop(['Editor', 'Approver'], { gated: false });
+		const [author, owner] = s.people as [string, string];
+		await setRounds(db(), s.owner, s.id, { everyHours: 0, answerHours: 48 }, T0);
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: owner }, T0)).toEqual({ ok: true });
+		expect(await setSignOff(db(), s.owner, s.id, { on: true }, T0)).toEqual({ ok: true });
+		await submit(s, author, COUNTED, WHY, T0);
+		// It waits for their decision: it counts for them, for nobody else, and is no answer.
+		expect((await documentPending(db(), owner, s.id, { now: at(2) }))!.forYou).toBe(1);
+		expect((await documentPending(db(), author, s.id, { now: at(2) }))!.forYou).toBe(0);
+		expect((await documentPending(db(), s.owner, s.id, { now: at(2) }))!.forYou).toBe(0);
+		expect((await waitingFor(db(), owner, at(2))).answer).toEqual([]);
 	});
 });

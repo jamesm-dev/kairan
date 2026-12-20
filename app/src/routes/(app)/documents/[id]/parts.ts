@@ -4,6 +4,7 @@ import type CheckNote from './CheckNote.svelte';
 import type Conflicts from './Conflicts.svelte';
 import type FoundClash from './FoundClash.svelte';
 import type Offers from './Offers.svelte';
+import type OwnerPanel from './OwnerPanel.svelte';
 
 /**
  * The parts of the activity lists that only some documents need. Each is loaded only when the data has
@@ -14,6 +15,8 @@ export type Parts = {
 	FoundClash: typeof FoundClash | null;
 	CheckNote: typeof CheckNote | null;
 	Offers: typeof Offers | null;
+	/** The owner's yes or no, and the override: only for a document with a change for one of them to decide. */
+	OwnerPanel: typeof OwnerPanel | null;
 };
 
 /** How long a failed load waits before it is tried again, as `hooks.client.ts` waits for a page being left. */
@@ -38,6 +41,15 @@ export async function lazy<T>(
 }
 
 /**
+ * Whether the reader has something only an owner sees here: a decision to make, a change to override, or (the
+ * team owner, on a document where changes wait for agreement) how its rounds run.
+ */
+export const needsOwnerPanel = (pending: DocumentPending, lists = true): boolean =>
+	pending.overridable.length > 0 ||
+	pending.waiting.some((c) => c.ownerWait?.mayDecide === true) ||
+	(lists && pending.gate.gated && pending.manages);
+
+/**
  * The parts for this document's lists. `lists: false` is the page of one change, which shows its check but
  * neither the clashes nor the offers.
  */
@@ -48,13 +60,22 @@ export async function loadParts(
 ): Promise<Parts> {
 	const none = Promise.resolve(null);
 	// Fetched side by side: one after another would add a round trip each on a slow phone.
-	const [conflicts, foundClash, checkNote, offers] = await Promise.all([
+	const [conflicts, foundClash, checkNote, offers, ownerPanel] = await Promise.all([
 		lists && pending.clashes.length > 0 ? lazy(() => import('./Conflicts.svelte')) : none,
 		lists && pending.clashes.some((c) => c.found)
 			? lazy(() => import('./FoundClash.svelte'))
 			: none,
 		checks.changes.length > 0 ? lazy(() => import('./CheckNote.svelte')) : none,
-		lists && (checks.lines.length > 0 || checks.pass) ? lazy(() => import('./Offers.svelte')) : none
+		lists && (checks.lines.length > 0 || checks.pass)
+			? lazy(() => import('./Offers.svelte'))
+			: none,
+		needsOwnerPanel(pending, lists) ? lazy(() => import('./OwnerPanel.svelte')) : none
 	]);
-	return { Conflicts: conflicts, FoundClash: foundClash, CheckNote: checkNote, Offers: offers };
+	return {
+		Conflicts: conflicts,
+		FoundClash: foundClash,
+		CheckNote: checkNote,
+		Offers: offers,
+		OwnerPanel: ownerPanel
+	};
 }

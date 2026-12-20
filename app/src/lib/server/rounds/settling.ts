@@ -7,13 +7,13 @@
  * `record()` call made holding the document's row lock, which looks again at what it decides on, and a
  * clash the actor is not shown, or is no part of, is "not found".
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { diffBlocks } from '#lib/documents/markdown/index.ts';
 import { asChanges } from '#lib/server/checks/changes.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { enqueueCheck } from '#lib/server/checks/line.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
-import { checkEntry, submission, submissionStep } from '#lib/server/db/schema.ts';
+import { checkEntry, foundClash, submission, submissionStep } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import {
 	arrange,
@@ -24,7 +24,17 @@ import {
 } from '#lib/server/editor/rewrite.ts';
 import { checkText } from '#lib/server/editor/text.ts';
 import { NOT_FOUND, problem, type Done, type Member } from '#lib/server/team/index.ts';
-import { breakerOf, clashesOn, keeps, seenOf, standingOn, type Clash, type Side } from './clash.ts';
+import type { TieBreaker } from '#lib/owners.ts';
+import {
+	breakerOf,
+	clashesOn,
+	keeps,
+	needsReason,
+	seenOf,
+	standingOn,
+	type Clash,
+	type Side
+} from './clash.ts';
 import { CLASH_ACCEPTED, CLASH_SETTLED } from './events.ts';
 import { letGoOfAll } from './leaving.ts';
 import { offerPass } from './pass.ts';
@@ -72,8 +82,8 @@ type Held = {
 	step: Section;
 	clash: Clash;
 	member: Member;
-	/** Who breaks ties here: the team owner, or the creator when the team has no owner. */
-	breaker: 'owner' | 'creator' | null;
+	/** Who breaks ties here: the team owner, the document's owner, or the creator when there is neither. */
+	breaker: TieBreaker | null;
 	events: NewEvent[];
 	/** Set when a pass was queued: `kick()` is called once the change has committed. */
 	later: { kick: boolean };
@@ -207,9 +217,9 @@ export function takeVersion(
 				: ownOf(clash, actorId).filter((s) => s !== taken);
 			if (!breaker && taken.change.accountId === actorId)
 				throw new Stop(problem('That is your own version.'));
-			// Said by a creator, it is a tie-break nobody else was asked for: everyone sees why.
+			// Said by the document's owner or a creator, it is a tie-break nobody else was asked for: everyone sees why.
 			const why = typeof input.reason === 'string' ? input.reason.trim() : '';
-			if (breaker === 'creator' && why === '')
+			if (needsReason(breaker) && why === '')
 				throw new Stop(problem('Say why you settle it this way: everyone sees it.'));
 			if (why.length > MAX_WHY)
 				throw new Stop(problem(`Keep the reason under ${MAX_WHY} characters.`));
@@ -286,10 +296,38 @@ export async function takeStepOut(
 	const written = rest.length > 0 ? writtenWith(sections, doc.version, rest) : null;
 	if (written) {
 		const { steps: kept, ...columns } = written;
-		await tx.update(submission).set(columns).where(eq(submission.id, change.id));
+		// One that waits for the owner is revised by this, so an owner looking at the page from before is
+		// refused rather than approving less than they saw (ADR-0037 rule 5).
+		const forOwner = change.ownerDueAt !== null;
+		// Only the number moves: the author's reason and the time they revised stay as they were.
+		const reason = change.revisionReason ?? change.reason;
+		const revision = forOwner ? change.revision + 1 : change.revision;
+		await tx
+			.update(submission)
+			.set({
+				...columns,
+				...(forOwner ? { revision } : {})
+			})
+			.where(eq(submission.id, change.id));
 		await keepSteps(tx, change.id, kept);
+		// A found clash is about one revision of its change: the ones on the steps kept go on to the new one, and
+		// the one on the step given up is over (ADR-0032).
+		if (forOwner)
+			await tx
+				.update(foundClash)
+				.set({ revision })
+				.where(
+					and(
+						eq(foundClash.submissionId, change.id),
+						eq(foundClash.status, 'open'),
+						inArray(
+							foundClash.sectionId,
+							kept.map((s) => s.sectionId)
+						)
+					)
+				);
 		// A check of the change that has not finished read the steps it had: it is replaced by one of the steps
-		// kept, at the same revision. One that finished read what is left, as far as it goes: nothing is queued.
+		// kept, at the revision it now is.
 		const unfinished = await tx
 			.select({ id: checkEntry.id, status: checkEntry.status })
 			.from(checkEntry)
@@ -300,7 +338,27 @@ export async function takeStepOut(
 					inArray(checkEntry.status, ['waiting', 'taken'])
 				)
 			);
-		if (unfinished.length === 0) return false;
+		if (unfinished.length === 0) {
+			// A check that finished read what is left, as far as it goes: nothing is queued (a second one would find
+			// the same clash twice). The newest follows the change to its new revision, so Pending still finds it.
+			if (forOwner) {
+				const [newest] = await tx
+					.select({ id: checkEntry.id })
+					.from(checkEntry)
+					.where(
+						and(
+							eq(checkEntry.kind, 'check'),
+							eq(checkEntry.submissionId, change.id),
+							eq(checkEntry.revision, change.revision)
+						)
+					)
+					.orderBy(desc(checkEntry.enqueuedAt), desc(checkEntry.id))
+					.limit(1);
+				if (newest)
+					await tx.update(checkEntry).set({ revision }).where(eq(checkEntry.id, newest.id));
+			}
+			return false;
+		}
 		// Only those that wait are closed. One a worker has taken is its own: it sees the snapshot is stale, finishes
 		// it quietly and keeps its checker and tokens, so pace and cost stay right.
 		const waiting = unfinished.filter((e) => e.status === 'waiting').map((e) => e.id);
@@ -313,8 +371,8 @@ export async function takeStepOut(
 			documentId: change.documentId,
 			organizationId: change.organizationId,
 			submissionId: change.id,
-			revision: change.revision,
-			changes: asChanges(kept, change.revisionReason ?? change.reason),
+			revision,
+			changes: asChanges(kept, reason),
 			now
 		});
 		return true;

@@ -13,6 +13,7 @@
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { mayDecideForOwner, type TieBreaker } from '#lib/owners.ts';
 import type { Permission } from '#lib/permissions.ts';
 import { MAX_DOCUMENT_BYTES } from '#lib/documents/markdown/index.ts';
 import { compareText, diffBudget, type DiffBudget } from '#lib/documents/diff.ts';
@@ -39,19 +40,41 @@ import {
 	words,
 	type HistoryStep
 } from '#lib/server/documents/history.ts';
+import { ownerStanding } from '#lib/server/documents/owner.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { isId, memberOf } from '#lib/server/team/index.ts';
 import { answersGiven, type AnswerShown } from './answers.ts';
-import { breakerOf, clashesOn, standingOn, waitsFor } from './clash.ts';
+import {
+	breakerOf,
+	clashesOn,
+	needsReason,
+	NO_STANDING,
+	settledByOf,
+	standingOn,
+	waitsFor
+} from './clash.ts';
 import { CLASHES_SHOWN, clashesShown, foundClashesShown, type ClashShown } from './conflicts.ts';
 import { foundViews, standingOfFound } from './found.ts';
+import { overridableOn } from './override.ts';
 import { answersOf, gateOf, labelsOf, lastRoundOf, waitingOn, type Gate } from './index.ts';
 import { fingerprints, stillFits } from './merge.ts';
 
 /** Who changed a step after this change to it was written: it will go back when its round closes. */
 type Since = 'owner' | 'other';
 export type PendingStep = HistoryStep & { since?: Since };
+
+/** Who a change waits for after it was agreed, and since when: shown to every reader (ADR-0037 rule 3). */
+export type OwnerWait = {
+	who: string;
+	/** The reader is the one it waits for. */
+	you: boolean;
+	since: Date;
+	/** The document's owner is gone, so the team owner decides (ADR-0037 rule 6). */
+	standingIn: boolean;
+	/** The reader may approve or reject it: only the one it waits for. */
+	mayDecide: boolean;
+};
 
 export type PendingChange = {
 	id: string;
@@ -74,6 +97,8 @@ export type PendingChange = {
 	since: Since | null;
 	/** Another waiting change says something else about a step of it: neither counts until that is settled. */
 	clashes: boolean;
+	/** Agreed to (or needing no round) and waiting for the owner's yes. Null when it waits for nobody. */
+	ownerWait: OwnerWait | null;
 	/** Agreed to already, and only its clash keeps it from being official. `late`: its time to answer is up. */
 	held: 'answered' | 'late' | null;
 	/** When it goes out, while it waits for its round; then until when people answer. One of the two. */
@@ -90,7 +115,7 @@ export type PendingChange = {
 export type BackChange = {
 	id: string;
 	at: Date;
-	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled' | 'left';
+	why: 'objected' | 'changed' | 'taken' | 'long' | 'settled' | 'left' | 'rejected';
 	wants: string;
 	reason: string;
 	steps: PendingStep[];
@@ -99,33 +124,60 @@ export type BackChange = {
 	answers: AnswerShown[];
 };
 
+/**
+ * A change sent back by objection that the reader may make official anyway (ADR-0037 rule 8): not picked up or
+ * let go by its author, its text still fitting. Pending shows what it would change and who objected.
+ */
+export type OverridableChange = {
+	id: string;
+	/** Its author. */
+	who: string;
+	you: boolean;
+	/** "change 2 steps and add 1 step", after "wants to". */
+	wants: string;
+	reason: string;
+	/** When it was sent back. */
+	at: Date;
+	steps: PendingStep[];
+	more: number;
+	renumbered: number;
+	/** What each person answered, objections first. */
+	answers: AnswerShown[];
+	/** On a document with owner sign-off the reader's override waits for this person's yes. Null: it is official at once. */
+	waitsFor: { who: string; you: boolean; standingIn: boolean } | null;
+};
+
 export type DocumentPending = {
 	/** The document's. */
 	title: string;
 	gate: Gate;
+	/** Its owner, or the team owner standing in for one who is gone, and whether sign-off is on. Null: no owner is named. */
+	owner: { who: string; you: boolean; signOff: boolean; standingIn: boolean } | null;
 	/** Whether anyone may approve here at all: without one, the gate asks nobody. */
 	approvers: number;
 	/** The team owner, who sets how rounds run. */
 	manages: boolean;
-	/** Those waiting for the reader's answer first, then by deadline, at most PENDING_SHOWN. */
+	/** Those waiting for the reader's answer or, as the owner, their decision first, at most PENDING_SHOWN. */
 	waiting: PendingChange[];
 	/** All that wait, shown or not, and how many of them wait for the reader's answer. */
 	count: number;
 	forYou: number;
 	back: BackChange[];
+	/** Changes sent back by objection that the reader may make official anyway, newest first. */
+	overridable: OverridableChange[];
 	/** Where waiting changes say different things about one step, the first CLASHES_SHOWN of them. */
 	clashes: ClashShown[];
 	/** All there are, and how many of them wait for the reader. */
 	clashCount: number;
 	clashesForYou: number;
 	/**
-	 * Who settles ties among these clashes, if it is the reader: the team owner, or the creator when the team
-	 * has no owner. Only worked out while a clash is open: null otherwise.
+	 * Who settles ties among these clashes, if it is the reader: the team owner, the document's owner, or the
+	 * creator when there is neither. Only worked out while a clash is open: null otherwise.
 	 */
-	tieBreaker: 'owner' | 'creator' | null;
-	/** Who settles a clash the sides cannot, for every reader: the team owner, or the creator when the team has none. */
-	settledBy: 'owner' | 'creator';
-	/** The reader breaks ties as the creator, so every one needs a reason everyone sees (ADR-0006 rule 9). */
+	tieBreaker: TieBreaker | null;
+	/** Who settles a clash the sides cannot, for every reader: the document's owner (with the team owner), the team owner, or the creator when there is neither. */
+	settledBy: TieBreaker;
+	/** The reader breaks ties as the document's owner or the creator, so every one needs a reason everyone sees (ADR-0006 rule 9, ADR-0037 rule 11). */
 	reasonRequired: boolean;
 	/** The reader may write here, so also a version that combines others. */
 	writes: boolean;
@@ -335,19 +387,40 @@ export async function documentPending(
 		.orderBy(sql`${submission.settledAt} desc`)
 		.limit(BACK_SHOWN);
 	const writes = permissions.has('doc:edit');
+	// Changes that went back by objection, for someone who may override them (their own included, if they may).
+	const over = await overridableOn(db, viewerId, documentId, permissions);
+	const overShown = (
+		over.ids.length === 0
+			? []
+			: await db
+					.select({
+						id: submission.id,
+						accountId: submission.accountId,
+						at: submission.settledAt,
+						reason: submission.reason,
+						writtenAt: submission.submittedAt,
+						renumbered: submission.renumbered
+					})
+					.from(submission)
+					.where(inArray(submission.id, over.ids))
+					.orderBy(sql`${submission.settledAt} desc`)
+	).filter((o) => only === undefined || o.id === only);
 	// Clashes the checker found are asked for first: two official lines can clash with nothing waiting.
 	const clashes = await clashesOn(db, documentId, waiting);
 	const found = await foundViews(db, documentId, waiting, clashes);
-	if (waiting.length === 0 && back.length === 0 && found.length === 0)
+	if (waiting.length === 0 && back.length === 0 && found.length === 0 && overShown.length === 0)
 		return {
 			title: doc.title,
 			gate,
+			// Nothing waits, so nothing to say about who decides: the owner's own page loads its own data.
+			owner: null,
 			approvers: approvers.size,
 			manages,
 			waiting: [],
 			count: 0,
 			forYou: 0,
 			back: [],
+			overridable: [],
 			clashes: [],
 			clashCount: 0,
 			clashesForYou: 0,
@@ -358,6 +431,8 @@ export async function documentPending(
 			archived: doc.archivedAt !== null
 		};
 
+	// Worked out only now: a document with nothing pending pays nothing for it.
+	const stand = await ownerStanding(db, documentId);
 	const answers = await answersOf(
 		db,
 		waiting.map((w) => w.id)
@@ -370,16 +445,22 @@ export async function documentPending(
 	// One that a clash holds past its time takes no answers any more.
 	const late = (w: { heldAt: Date | null; deadline: Date | null }) =>
 		w.heldAt !== null && w.deadline !== null && w.deadline <= now;
-	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !late(w);
+	// One that waits for the owner is agreed already: it takes no answers either.
+	const closed = (w: (typeof waiting)[number]) => w.ownerDueAt !== null || late(w);
+	const unanswered = (w: (typeof waiting)[number]) => mine.get(w.id)?.answer === null && !closed(w);
+	// The reader decides what waits for the owner, when they are the one it waits for: it waits for them too.
+	const mayDecide = mayDecideForOwner(stand?.effective ?? null, viewerId);
+	const forYouNow = (w: (typeof waiting)[number]) =>
+		unanswered(w) || (mayDecide && w.ownerDueAt !== null);
 	const shown = waiting
 		.filter((w) => only === undefined || w.id === only)
-		.sort((a, b) => Number(unanswered(b)) - Number(unanswered(a)))
+		.sort((a, b) => Number(forYouNow(b)) - Number(forYouNow(a)))
 		.slice(0, PENDING_SHOWN);
 	const clashing = new Set([
 		...clashes.flatMap((c) => c.sides.map((s) => s.change.id)),
 		...found.flatMap((v) => [v.change?.id, v.other?.id].filter((id): id is string => !!id))
 	]);
-	// Whoever settles ties: the team owner, or the creator when the team has no owner (ADR-0006 rule 9).
+	// Whoever settles ties: the team owner, the document's owner, or the creator when neither can (ADR-0006 rule 9).
 	const readerStanding =
 		clashes.length + found.length === 0 ? null : await standingOn(db, documentId, viewerId);
 	const breaker = readerStanding ? breakerOf(readerStanding) : null;
@@ -401,6 +482,8 @@ export async function documentPending(
 	const labels = await labelsOf(db, doc.organizationId, [
 		viewerId,
 		...shown.map((s) => s.accountId),
+		...overShown.map((o) => o.accountId),
+		...(stand?.effective ? [stand.effective.accountId] : []),
 		...clashes.flatMap((c) => c.sides.map((s) => s.change.accountId)),
 		...found.flatMap((v) => v.sides.flatMap((s) => (s.accountId ? [s.accountId] : [])))
 	]);
@@ -414,7 +497,8 @@ export async function documentPending(
 		documentId,
 		[
 			...shown.map((s) => ({ id: s.id, writtenAt: s.revisedAt ?? s.submittedAt })),
-			...back.map((b) => ({ id: b.id, writtenAt: b.writtenAt }))
+			...back.map((b) => ({ id: b.id, writtenAt: b.writtenAt })),
+			...overShown.map((o) => ({ id: o.id, writtenAt: o.writtenAt }))
 		],
 		current,
 		budget,
@@ -431,6 +515,12 @@ export async function documentPending(
 		db,
 		doc.organizationId,
 		back.map((b) => b.id),
+		name
+	);
+	const givenOver = await answersGiven(
+		db,
+		doc.organizationId,
+		overShown.map((o) => o.id),
 		name
 	);
 	const last = shown.some((s) => s.outAt === null) ? await lastRoundOf(db, documentId) : null;
@@ -454,8 +544,8 @@ export async function documentPending(
 						{
 							id: viewerId,
 							breaks,
-							creatorBreaks: breaker === 'creator',
-							standing: readerStanding ?? { owner: false, creator: false, ownerPresent: true },
+							reasonRequired: needsReason(breaker),
+							standing: readerStanding ?? NO_STANDING,
 							name: nameOf
 						},
 						sections,
@@ -466,21 +556,32 @@ export async function documentPending(
 					.slice(0, CLASHES_SHOWN)
 			: [];
 
+	const ownerOf = stand?.effective ? nameOf(stand.effective.accountId) : null;
+
 	return {
 		title: doc.title,
 		gate,
+		owner:
+			stand?.effective && ownerOf
+				? {
+						who: ownerOf.who,
+						you: ownerOf.you,
+						signOff: stand.signOff,
+						standingIn: stand.effective.standingIn
+					}
+				: null,
 		approvers: approvers.size,
 		manages,
 		count: waiting.length,
-		forYou: waiting.filter(unanswered).length,
+		forYou: waiting.filter(forYouNow).length,
 		clashes: conflicts,
 		clashCount: clashes.length + found.length,
 		clashesForYou:
 			clashes.filter((c) => waitsFor(c, viewerId, breaks)).length +
 			found.filter((v) => standingOfFound(v, viewerId, breaks).forYou).length,
 		tieBreaker: breaker,
-		settledBy: readerStanding && !readerStanding.ownerPresent ? 'creator' : 'owner',
-		reasonRequired: breaker === 'creator',
+		settledBy: readerStanding ? settledByOf(readerStanding) : 'owner',
+		reasonRequired: needsReason(breaker),
 		writes,
 		archived: doc.archivedAt !== null,
 		waiting: shown.map((s): PendingChange => {
@@ -499,8 +600,18 @@ export async function documentPending(
 				renumbered: s.renumbered,
 				since: read.since,
 				clashes: clashing.has(s.id),
+				ownerWait:
+					s.ownerDueAt !== null && stand?.effective && ownerOf
+						? {
+								who: ownerOf.who,
+								you: ownerOf.you,
+								since: s.ownerDueAt,
+								standingIn: stand.effective.standingIn,
+								mayDecide
+							}
+						: null,
 				held: late(s) ? 'late' : s.heldAt ? 'answered' : null,
-				goesOut: s.outAt ? null : goesOutAt(last, gate.everyHours, s.submittedAt),
+				goesOut: s.outAt || s.ownerDueAt ? null : goesOutAt(last, gate.everyHours, s.submittedAt),
 				deadline: s.deadline,
 				answers: given.get(s.id) ?? [],
 				standing: standing(
@@ -509,7 +620,24 @@ export async function documentPending(
 						.map((a) => a.answer),
 					approvers.has(s.accountId)
 				),
-				yours: late(s) ? undefined : yours && { answer: yours.answer, reason: yours.reason }
+				yours: closed(s) ? undefined : yours && { answer: yours.answer, reason: yours.reason }
+			};
+		}),
+		overridable: overShown.map((o): OverridableChange => {
+			const read = steps.get(o.id)!;
+			const decides = over.waitsFor ? nameOf(over.waitsFor.accountId) : null;
+			return {
+				id: o.id,
+				...nameOf(o.accountId),
+				wants: read.wants,
+				reason: o.reason,
+				at: o.at ?? o.writtenAt,
+				steps: read.steps,
+				more: read.more,
+				renumbered: o.renumbered,
+				answers: givenOver.get(o.id) ?? [],
+				waitsFor:
+					over.waitsFor && decides ? { ...decides, standingIn: over.waitsFor.standingIn } : null
 			};
 		}),
 		back: back.map((b): BackChange => {
@@ -559,6 +687,8 @@ export async function waitingFor(db: Db, accountId: string, now: Date): Promise<
 				isNull(submissionAnswer.answer),
 				isNull(document.archivedAt),
 				eq(submission.status, 'waiting'),
+				// One that waits for the owner is agreed already: it shows as a decision, not an answer.
+				isNull(submission.ownerDueAt),
 				gt(submission.deadline, now)
 			)
 		)
@@ -606,7 +736,8 @@ async function clashesFor(
 		.selectDistinct({
 			id: document.id,
 			title: document.title,
-			ownerId: organization.ownerAccountId
+			ownerId: organization.ownerAccountId,
+			namedId: document.ownerAccountId
 		})
 		.from(submission)
 		.innerJoin(document, eq(document.id, submission.documentId))
@@ -617,7 +748,7 @@ async function clashesFor(
 				isNull(document.archivedAt),
 				// Only where two people change the same step, so nothing else is looked at further.
 				sql`exists (select 1 from ${submissionStep} a join ${submission} o on o.document_id = ${submission.documentId} and o.status = 'waiting' and o.account_id <> ${submission.accountId} join ${submissionStep} b on b.submission_id = o.id and b.section_id = a.section_id and b.kind in ('edited', 'removed') where a.submission_id = ${submission.id} and a.kind in ('edited', 'removed'))`,
-				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId} or (${made} and ${document.organizationId} = ${member?.organizationId ?? null}))`
+				sql`(${submission.accountId} = ${accountId} or ${organization.ownerAccountId} = ${accountId} or ${document.ownerAccountId} = ${accountId} or (${made} and ${document.organizationId} = ${member?.organizationId ?? null}))`
 			)
 		)
 		.orderBy(asc(document.title))
@@ -632,14 +763,23 @@ async function clashesFor(
 	const add = (id: string, title: string, n: number) => {
 		if (n > 0) byDocument.set(id, { id, title, clashes: (byDocument.get(id)?.clashes ?? 0) + n });
 	};
-	for (const { id, title, ownerId } of found) {
+	for (const { id, title, ownerId, namedId } of found) {
 		if (!mayRead.has(id)) continue;
-		const breaks = ownerId === accountId || (mayCreate && creators.get(id) === member.label);
+		// The team owner, the document's owner, or, with neither to ask, the creator of a document with no owner.
+		const breaks =
+			ownerId === accountId ||
+			namedId === accountId ||
+			(mayCreate && creators.get(id) === member.label && !(await ownerActsOn(db, id, namedId)));
 		const clashes = await clashesOn(db, id, await waitingOn(db, id));
 		add(id, title, clashes.filter((c) => waitsFor(c, accountId, breaks)).length);
 	}
 	if (member) await addFound(db, accountId, member, ownerPresent, mayRead, add);
 	return [...byDocument.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Whether the document's named owner can act: a member who can still read it. None named: no. */
+async function ownerActsOn(db: Db, documentId: string, namedId: string | null): Promise<boolean> {
+	return namedId !== null && (await permissionsOn(db, namedId, documentId)).has('doc:read');
 }
 
 /** Whether the team's owner still belongs to it: their account is not deleted and they were not removed. */
@@ -700,15 +840,16 @@ async function addFound(
 	const answered = sql`not exists (select 1 from ${foundClashSide} s join ${membership} m on m.account_id = s.account_id and m.organization_id = ${orgId} and m.removed_at is null join ${account} a on a.id = s.account_id and a.deleted_at is null where s.clash_id = ${foundClash.id} and s.answer is null)`;
 	// The creator breaks ties only where the team has no owner: documents they made, as the first entry says.
 	const made = sql`exists (select 1 from ${event} e where e.document_id = ${document.id} and e.type = 'document.created' and e.actor_label = ${member.label})`;
+	const named = sql`(${answered} and ${document.ownerAccountId} = ${accountId})`;
 	const breaks = member.isOwner
 		? answered
 		: ownerPresent
-			? sql`false`
-			: sql`(${answered} and ${made})`;
+			? named
+			: sql`(${named} or (${answered} and ${made}))`;
 	const change = alias(submission, 'change_side');
 	const other = alias(submission, 'other_side');
 	const candidates = await db
-		.selectDistinct({ id: document.id, title: document.title })
+		.selectDistinct({ id: document.id, title: document.title, namedId: document.ownerAccountId })
 		.from(foundClash)
 		.innerJoin(document, eq(document.id, foundClash.documentId))
 		.leftJoin(change, eq(change.id, foundClash.submissionId))
@@ -742,10 +883,13 @@ async function addFound(
 			)
 		: new Map<string, string>();
 	let documents = 0;
-	for (const { id, title } of candidates) {
+	for (const { id, title, namedId } of candidates) {
 		if (documents >= CLASH_DOCUMENTS) break;
 		if (!mayRead.has(id)) continue;
-		const tie = member.isOwner || (mayBreak && creators.get(id) === member.label);
+		const tie =
+			member.isOwner ||
+			namedId === accountId ||
+			(mayBreak && creators.get(id) === member.label && !(await ownerActsOn(db, id, namedId)));
 		const views = await foundViews(db, id, await waitingOn(db, id));
 		const n = views.filter((v) => standingOfFound(v, accountId, tie).forYou).length;
 		if (n > 0) documents++;

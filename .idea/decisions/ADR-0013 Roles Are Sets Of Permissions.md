@@ -1,7 +1,7 @@
 ---
 title: ADR-0013 Roles Are Sets Of Permissions
 created: 2026-12-15
-updated: 2026-12-16
+updated: 2026-12-19
 tags: [adr, decision, access]
 status: accepted
 decision: Roles are named sets of permissions stored in tables
@@ -133,6 +133,7 @@ Filled in by Claude where the owner's choices were silent, to confirm or change:
 - Extended by: [[ADR-0016 Choosing Who Sees A New Document]] (a creator chooses departments and shares at creation)
 - Rule 11 amended by: [[ADR-0018 Activity Panel Approval Gate And Owner Edits]] (the team owner also edits any document directly, through owner edits, recorded)
 - Changes rule 1 of: [[ADR-0006 Rules The Spec Leaves Open]]
+- Overriding as its own permission, `doc:override`: [[ADR-0037 Document Owners Sign-Off And Overrides]]
 - Epics: [[Accounts And Document Access]], [[Departments And Document Sharing]]
 - Ideas: [[Roles Per Document]], [[Departments And Org-Wide Access]]
 - Sign-in and invites: [[ADR-0003 Password Sign-In And Invite Links]]

@@ -219,11 +219,12 @@ async function noticeCandidates(db: Db, now: Date): Promise<Map<string, Candidat
 				gt(since, new Date(now.getTime() - EMAIL_WINDOW_HOURS * 60 * MINUTE)),
 				isNull(account.deletedAt),
 				sql`${account.email} <> ''`,
-				// No setting is the default, which is on; "needs your answer" is on whatever was saved.
+				// No setting is the default, which is on; "needs your answer" and the owner's sign-off are on
+				// whatever was saved.
 				or(
 					isNull(noticeSetting.email),
 					eq(noticeSetting.email, true),
-					eq(notice.kind, 'needs_answer')
+					inArray(notice.kind, ['needs_answer', 'owner_decision'])
 				)
 			)
 		)

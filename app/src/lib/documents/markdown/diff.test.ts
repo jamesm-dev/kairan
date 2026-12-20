@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitBlocks } from './blocks.ts';
-import { applyChanges, diffBlocks } from './diff.ts';
+import { applyChanges, closestEach, diffBlocks, similarity } from './diff.ts';
 
 const base = (md: string) => splitBlocks(md).map((b, i) => ({ id: `b${i}`, text: b.text }));
 
@@ -205,5 +205,53 @@ describe('diffBlocks (tsk-2cdc25)', () => {
 			])
 		).toThrow();
 		expect(() => applyChanges(b, [{ type: 'move', id: 'b0', from: 0, to: 5 }])).toThrow();
+	});
+});
+
+describe('closestEach', () => {
+	it('gives each text the most alike one at or above the threshold, each taken once, and -1 when none is', () => {
+		const among = [
+			'2. Count the till twice\n',
+			'3. Lock the back door\n',
+			'Something else entirely\n'
+		];
+		const picks = closestEach(
+			[
+				'1. Count the till twice\n',
+				'- Count the till twice\n',
+				'4. Lock the back door at six\n',
+				'Zebra'
+			],
+			among
+		);
+		// Numbers and list marks are not words; the second wanted finds its twin already taken.
+		expect(picks).toEqual([0, -1, 1, -1]);
+		expect(similarity('4. Lock the back door at six', among[1]!)).toBeGreaterThanOrEqual(0.5);
+	});
+
+	it('takes time that grows with the texts, not their product: one long text among many short ones', () => {
+		const long = Array.from({ length: 190_000 }, (_, i) =>
+			String.fromCharCode(0x4e00 + ((i * 7919) % 20_000))
+		).join('');
+		const short = Array.from({ length: 2_000 }, (_, i) => `${i + 1}. Step ${i} of the list\n`);
+		const started = performance.now();
+		expect(closestEach([long], short)).toEqual([-1]);
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
+
+	it('stops at a fixed amount of work when many texts of one size are alike in length', () => {
+		const text = (salt: number, i: number) =>
+			Array.from({ length: 1_000 }, (_, k) =>
+				String.fromCharCode(0x4e00 + ((k * 7919 + salt * 104_729 + i * 31) % 20_000))
+			).join('');
+		const wanted = Array.from({ length: 200 }, (_, i) => text(1, i));
+		const among = Array.from({ length: 1_800 }, (_, i) => text(2, i));
+		const started = performance.now();
+		const picks = closestEach(wanted, among);
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(picks).toHaveLength(200);
+		// Out of work, the rest are not matched rather than matched on half a look.
+		expect(closestEach(['Count the till twice'], ['Count the till twice!'], 10)).toEqual([-1]);
+		expect(closestEach(['Count the till twice'], ['Count the till twice!'])).toEqual([0]);
 	});
 });

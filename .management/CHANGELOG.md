@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,20 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-20
+
+Phase 4 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+
+- A document can have an owner. The team owner, or its creator while they can read it, names one and turns sign-off on or off with a reason, on the document's Owner page; every reader sees who owns it — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md), [ADR-0037](../.idea/decisions/ADR-0037%20Document%20Owners%20Sign-Off%20And%20Overrides.md)
+- With sign-off on, an agreed change, the team owner's own edit and a settled clash wait for the owner, who approves or turns them down with a reason the author reads. Every reader sees whom a change waits for and since when, and the Dashboard lists the decisions waiting for you; assistants answer through `respond` with the person's own words — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md)
+- The document owner, the team owner or anyone given the override permission can make a change official over objections, with a reason every reader sees in History, and everyone asked is told. On a document with sign-off, someone else's override waits for the owner. Overriding stays on the web — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md)
+- The document owner settles a clash on their document, and breaks a tie, with a reason everyone sees — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md)
+- Anyone who can edit can ask to reopen an approved line: its record comes first, then new words and a reason, and the ask goes through a round like any change, naming the entry it questions. Assistants do the same through `request_reopen` — [Reopening Approved Lines](../.idea/epics/Reopening%20Approved%20Lines.md), [ADR-0038](../.idea/decisions/ADR-0038%20Reopening%20Freshness%20And%20Draft%20Warnings.md)
+- Each document has a freshness window, 90 days unless changed. Once a step passes it, the scheduled job asks one person, the last editor first, to confirm or update it, on the Fresh page or through `confirm_section`, and the answer goes in the record — [Freshness And Draft Warnings](../.idea/epics/Freshness%20And%20Draft%20Warnings.md)
+- A draft remembers the text it started from. Its author is told when a change to one of its steps is sent in or made official, without the draft being read, and a stale draft lists what became official since and is put on the new version with a choice for each step both changed — [Freshness And Draft Warnings](../.idea/epics/Freshness%20And%20Draft%20Warnings.md)
+- The demo gains Fay, a line approved in December to reopen, a document with sign-off that has a change waiting for its owner and one sent back, an overtaken draft and steps past their time; app/README.md says how to try them
+- Migrations 0017 and 0018 add owners, sign-off, freshness windows and a draft's starting point. They are not on Supabase yet: that needs the owner's yes before any release
 
 ## 2026-12-19
 

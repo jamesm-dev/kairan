@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [moc]
 status: active
 ---
@@ -10,8 +10,9 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 153 tasks, 124 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
-> merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is being built on its branch.
+> 22 epics in 6 phases · 153 tasks, 135 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built on its branch, in a pull
+> request into develop.
 
 ## Themes
 
@@ -137,6 +138,8 @@ themes, at `seed` or `exploring`.
 - [[ADR-0034 Assistants Work Through Personal Keys]]
 - [[ADR-0035 Live Notices And Email On A Laptop]]
 - [[ADR-0036 Published Live Signals Through Supabase Realtime]]
+- [[ADR-0037 Document Owners Sign-Off And Overrides]]
+- [[ADR-0038 Reopening Freshness And Draft Warnings]]
 
 ## Sessions
 

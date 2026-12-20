@@ -92,7 +92,13 @@ export const actions = {
 				baseTitle: result.title ?? input.baseTitle,
 				movedOn: result.version !== undefined
 			});
-		redirect(303, resolve('/(app)/documents/[id]', { id: event.params.id }));
+		// On a document with owner sign-off the edit waits for the owner: the activity page says so, with who and since when.
+		redirect(
+			303,
+			resolve(result.waiting ? '/(app)/documents/[id]/activity' : '/(app)/documents/[id]', {
+				id: event.params.id
+			})
+		);
 	},
 
 	/** Someone holding doc:delete takes the document out of every list (TSK-20EB87). */

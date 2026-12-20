@@ -19,7 +19,8 @@ import { kick } from '#lib/server/checks/kick.ts';
 import { record } from '#lib/server/db/record.ts';
 import { document } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { advanceDocument } from '#lib/server/rounds/index.ts';
+import { ownerWait } from '#lib/server/documents/owner.ts';
+import { advanceDocument, submitForAgreement } from '#lib/server/rounds/index.ts';
 import { enqueueDirectCheck } from '#lib/server/rounds/pass.ts';
 import {
 	foreignKeyViolation,
@@ -39,6 +40,8 @@ import { RENAMED, titleTaken } from './titles.ts';
 export const OWNER_EDITED = 'document.owner_edited';
 /** What the record says when the owner gives no reason. */
 export const NO_REASON_GIVEN = 'Edited directly by the owner';
+/** ... and for a change that waits for the document's owner instead (ADR-0037 rule 3). */
+const NO_REASON_WAITING = 'Edited by the team owner';
 const MAX_REASON = 500;
 const MOVED_ON =
 	'This document changed while you were editing. Saving again puts your text in place of what changed.';
@@ -105,7 +108,9 @@ export async function ownerEdit(
 		reason?: string;
 	},
 	now: Date
-): Promise<{ ok: true; version: number } | (Problem & { version?: number; title?: string })> {
+): Promise<
+	{ ok: true; version: number; waiting?: true } | (Problem & { version?: number; title?: string })
+> {
 	let found = await owned(db, actorId, documentId);
 	if (!found) return problem(NOT_FOUND);
 	// A waiting change whose time was up before this edit comes before it in the record.
@@ -152,39 +157,78 @@ export async function ownerEdit(
 	const base = await sectionsOf(db, doc.id);
 	const change = rewrite(doc, base, checked.text, by);
 	if (!change && !renamed) return problem('Nothing has changed.');
+	// With owner sign-off on, the team owner's text waits for the document's owner unless they are it (ADR-0037
+	// rule 3): no direct write to the sections. A new title is not a step and stays immediate.
+	const waits = change ? await ownerWait(db, doc.id, actorId) : null;
+	const edit = waits ? null : change;
 	const entry = { ...by, documentId: doc.id, viaAgent: false };
 	try {
-		await record(
-			db,
-			[
-				{ ...entry, type: OWNER_EDITED },
-				...(renamed ? [{ ...entry, type: RENAMED, before: doc.title, after: title }] : []),
-				...(change?.events ?? [])
-			],
-			async (tx) => {
-				// Take the lock, then ask again: another change, or a new owner, may have got in first.
-				const [locked] = await lockDocument(tx, doc.id);
-				if (!locked || !(await owned(tx, actorId, doc.id))) throw new Stop(problem(NOT_FOUND));
-				if (locked.version !== doc.version || locked.title !== doc.title)
-					throw new Stop(problem(STALE));
-				if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
-				await change?.write(tx);
-				// Official at once, and checked all the same (ADR-0032 rule 1).
-				if (change)
-					await enqueueDirectCheck(tx, {
-						documentId: doc.id,
-						organizationId: member.organizationId,
-						version: change.version,
-						changes: asChangesFromEvents(
-							change.events,
-							by.reason,
-							(id) => base.find((b) => b.id === id)?.text ?? null
-						),
-						now
-					});
-			}
-		);
-		if (change) void kick();
+		// A save that renames and waits for the owner is ONE record, made by submitForAgreement below.
+		if (edit || (renamed && !waits))
+			await record(
+				db,
+				[
+					{ ...entry, type: OWNER_EDITED },
+					...(renamed ? [{ ...entry, type: RENAMED, before: doc.title, after: title }] : []),
+					...(edit?.events ?? [])
+				],
+				async (tx) => {
+					// Take the lock, then ask again: another change, or a new owner, may have got in first.
+					const [locked] = await lockDocument(tx, doc.id);
+					if (!locked || !(await owned(tx, actorId, doc.id))) throw new Stop(problem(NOT_FOUND));
+					if (locked.version !== doc.version || locked.title !== doc.title)
+						throw new Stop(problem(STALE));
+					if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
+					// Signed off since it was looked at: nothing reaches the sections without the owner's yes.
+					if (edit && (await ownerWait(tx, doc.id, actorId))) throw new Stop(problem('Try again.'));
+					await edit?.write(tx);
+					// Official at once, and checked all the same (ADR-0032 rule 1).
+					if (edit)
+						await enqueueDirectCheck(tx, {
+							documentId: doc.id,
+							organizationId: member.organizationId,
+							version: edit.version,
+							changes: asChangesFromEvents(
+								edit.events,
+								by.reason,
+								(id) => base.find((b) => b.id === id)?.text ?? null
+							),
+							now
+						});
+				}
+			);
+		if (edit) void kick();
+		if (waits && change) {
+			await submitForAgreement(
+				db,
+				{
+					member,
+					accountId: actorId,
+					document: doc,
+					draft: { text: checked.text, submissionId: null },
+					reason: typed || NO_REASON_WAITING,
+					// The team owner's edit has no round: it waits for the document's owner at once.
+					signOffNow: true
+				},
+				async (tx) => {
+					const [locked] = await lockDocument(tx, doc.id);
+					if (!locked || !(await owned(tx, actorId, doc.id))) throw new Stop(problem(NOT_FOUND));
+					if (locked.version !== doc.version || locked.title !== doc.title)
+						throw new Stop(problem(STALE));
+					// The new title is made with the waiting text, in the same transaction, or not at all.
+					if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
+				},
+				now,
+				// Named for no change (null): they are the owner's edit of the title, not of the waiting text.
+				renamed
+					? [
+							{ ...entry, type: OWNER_EDITED, submissionId: null },
+							{ ...entry, type: RENAMED, before: doc.title, after: title, submissionId: null }
+						]
+					: []
+			);
+			return { ok: true, version: doc.version, waiting: true };
+		}
 	} catch (error) {
 		if (error instanceof Stop) {
 			if (error.answer.problem !== STALE) return error.answer;

@@ -6,6 +6,7 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { account, event, membership } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { wordsOf } from '#lib/server/editor/rewrite.ts';
 
 /** The person in the team who goes by this label, if they are still in it and have not deleted their account. */
 export async function accountOfLabel(
@@ -28,18 +29,30 @@ export async function accountOfLabel(
 	return who?.accountId ?? null;
 }
 
+const WORDS_LOOKED_AT = 50;
+
 /**
  * `accountId` is null when that person has left the team or deleted their account. Null result: nothing is
  * known of the step. `at`: when they last wrote it.
+ * `wordsOnly`: only an entry that added the step, removed it or changed its words counts, not a move or an
+ * edit of a list number or of blank space at the end (the freshness check asks about words, ADR-0038 rule 5).
+ * Of the newest WORDS_LOOKED_AT entries; none of them counts: null.
  */
 export async function lastEditorOf(
 	db: Db,
 	documentId: string,
 	organizationId: string,
-	sectionId: string
+	sectionId: string,
+	{ wordsOnly = false }: { wordsOnly?: boolean } = {}
 ): Promise<{ accountId: string | null; at: Date } | null> {
-	const [last] = await db
-		.select({ label: event.actorLabel, at: event.at })
+	const rows = await db
+		.select({
+			label: event.actorLabel,
+			at: event.at,
+			type: event.type,
+			before: event.before,
+			after: event.after
+		})
 		.from(event)
 		.where(
 			and(
@@ -49,7 +62,14 @@ export async function lastEditorOf(
 			)
 		)
 		.orderBy(desc(event.id))
-		.limit(1);
+		.limit(wordsOnly ? WORDS_LOOKED_AT : 1);
+	const last = wordsOnly
+		? rows.find(
+				(r) =>
+					r.type !== 'section.moved' &&
+					(r.type !== 'section.edited' || wordsOf(r.before ?? '') !== wordsOf(r.after ?? ''))
+			)
+		: rows[0];
 	if (!last) return null;
 	return { accountId: await accountOfLabel(db, organizationId, last.label), at: last.at };
 }

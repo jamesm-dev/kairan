@@ -45,7 +45,22 @@ export { at, T0, TEXT };
 export const CHANGED = TEXT.replace('Count the till', 'Count the till twice');
 /** The moment every action of a test is done at. */
 export const NOW = at(2);
-export const ALL: Permission[] = ['doc:read', 'doc:edit', 'doc:approve', 'doc:delete'];
+export const ALL: Permission[] = [
+	'doc:read',
+	'doc:edit',
+	'doc:approve',
+	'doc:delete',
+	'doc:override'
+];
+
+/** What one slice of a phase classifies, in `access/classified/<slice>.ts` (see actions.test.ts). */
+export type Classified = {
+	modules?: Record<string, () => Promise<unknown>>;
+	ACTIONS?: string[];
+	READS?: string[];
+	BOOKKEEPING?: Record<string, string>;
+	NOT_ACTION_MODULES?: Record<string, string>;
+};
 
 /** What a scene is made for. */
 export type Kind =

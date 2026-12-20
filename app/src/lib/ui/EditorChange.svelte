@@ -3,11 +3,16 @@
 	import { badge, panel } from '#lib/ui/styles.ts';
 
 	/** One change in the review: the Markdown before and after, as source, so nothing is hidden by styling. */
-	let { change, movedText = '' }: { change: ReviewChange; movedText?: string } = $props();
+	let {
+		change,
+		movedText = '',
+		note = ''
+	}: { change: ReviewChange; movedText?: string; note?: string } = $props();
 
 	const code =
 		'whitespace-pre-wrap break-words rounded-lg px-3 py-2 font-mono text-sm leading-relaxed';
-	const tidy = (s: string) => s.replace(/\s+$/, '');
+	// trimEnd, not /\s+$/: that search costs the square of a long run of blank space inside the text.
+	const tidy = (s: string) => s.trimEnd();
 </script>
 
 {#snippet before(text: string)}
@@ -24,6 +29,7 @@
 {/snippet}
 
 <li class="{panel} space-y-3 p-4 sm:p-5">
+	{#if note}<p class="text-sm font-medium">{note}</p>{/if}
 	{#if change.type === 'edit'}
 		<span class={badge}>Edited</span>
 		{@render before(change.before)}

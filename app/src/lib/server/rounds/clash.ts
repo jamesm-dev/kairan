@@ -7,6 +7,8 @@
  * It only reads, and asks nothing about access: the callers have.
  */
 import { and, asc, eq, isNull } from 'drizzle-orm';
+import { effectiveOwner, tieBreakerOf, type TieBreaker } from '#lib/owners.ts';
+import { permissionsOn } from '#lib/server/access/index.ts';
 import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { clashesOn, type Clash, type Side } from './clash-core.ts';
@@ -39,22 +41,64 @@ export function waitsFor(clash: Clash, accountId: string, isOwner: boolean): boo
 	);
 }
 
-/** What a person is to a document's clashes besides an author: the team's owner, or the document's creator. */
-export type Standing = { owner: boolean; creator: boolean; ownerPresent: boolean };
+/**
+ * What a person is to a document's clashes besides an author: the team's owner, the document's effective
+ * owner (ADR-0037), or its creator.
+ */
+export type Standing = {
+	owner: boolean;
+	creator: boolean;
+	ownerPresent: boolean;
+	/** The person is the document's effective owner: the named owner while they can read it, else the team owner. */
+	documentOwner: boolean;
+	/** The document's own owner (not the team owner standing in) is the one who can settle: for the words on a page. */
+	ownerActs: boolean;
+};
 
-/** Who breaks a tie: the team owner, or, when the team has no owner left to ask, the creator (ADR-0006 rule 9). */
-export const breakerOf = (s: Standing): 'owner' | 'creator' | null =>
-	s.owner ? 'owner' : s.creator && !s.ownerPresent ? 'creator' : null;
+/** Nothing: for a reader who is shown no clash. */
+export const NO_STANDING: Standing = {
+	owner: false,
+	creator: false,
+	ownerPresent: true,
+	documentOwner: false,
+	ownerActs: false
+};
 
 /**
- * Whether this person owns the document's team, created the document, and whether the team has an owner
- * who still belongs to it (their account is not deleted and they were not removed). The creator is who the
+ * Who breaks a tie: the team owner, the document's owner, or, where there is neither a document owner nor a
+ * team owner left to ask, the creator (ADR-0006 rule 9, ADR-0037 rule 11). The rule is `tieBreakerOf`; the
+ * callers have checked that the person can read the document, which the creator's power needs.
+ */
+export const breakerOf = (s: Standing): TieBreaker | null =>
+	tieBreakerOf({
+		teamOwner: s.owner,
+		documentOwner: s.documentOwner,
+		creator: s.creator,
+		teamOwnerPresent: s.ownerPresent,
+		ownerActs: s.ownerActs
+	});
+
+/** The document's owner and the creator settle a tie with a reason everyone sees; the team owner may leave it out. */
+export const needsReason = (breaker: TieBreaker | null): boolean =>
+	breaker === 'document' || breaker === 'creator';
+
+/** Who settles ties here, for everyone's page: the document's owner (with the team owner), the team owner, or the creator. */
+export const settledByOf = (s: Standing): TieBreaker =>
+	s.ownerActs ? 'document' : s.ownerPresent ? 'owner' : 'creator';
+
+/**
+ * Whether this person owns the document's team, is its effective owner, created the document, whether it names
+ * an owner, and whether the team has an owner who still belongs to it (their account is not deleted and they were not removed). The creator is who the
  * 'document.created' entry names, by label. It only reads, and asks nothing about access.
  */
 export async function standingOn(db: Db, documentId: string, accountId: string): Promise<Standing> {
-	const none = { owner: false, creator: false, ownerPresent: true };
+	const none = NO_STANDING;
 	const [doc] = await db
-		.select({ organizationId: document.organizationId, ownerId: organization.ownerAccountId })
+		.select({
+			organizationId: document.organizationId,
+			ownerId: organization.ownerAccountId,
+			namedId: document.ownerAccountId
+		})
 		.from(document)
 		.innerJoin(organization, eq(organization.id, document.organizationId))
 		.where(eq(document.id, documentId));
@@ -88,9 +132,19 @@ export async function standingOn(db: Db, documentId: string, accountId: string):
 		.where(and(eq(event.documentId, documentId), eq(event.type, 'document.created')))
 		.orderBy(asc(event.id))
 		.limit(1);
+	// The same rule as `ownerStanding`: the named owner while they can read the document, else the team owner.
+	const named =
+		doc.namedId !== null && (await permissionsOn(db, doc.namedId, documentId)).has('doc:read');
+	const effective = effectiveOwner(
+		{ ownerAccountId: doc.namedId, signOff: false },
+		named,
+		doc.ownerId
+	);
 	return {
 		owner: doc.ownerId === accountId,
 		creator: !!mine && made?.label === mine.label,
-		ownerPresent: !!present
+		ownerPresent: !!present,
+		documentOwner: effective?.accountId === accountId,
+		ownerActs: effective !== null && !effective.standingIn
 	};
 }

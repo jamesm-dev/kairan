@@ -39,10 +39,18 @@ export const document = kairan.table(
 		roundEveryHours: integer('round_every_hours').notNull().default(24),
 		answerHours: integer('answer_hours').notNull().default(48),
 		// When someone with doc:delete archived it; null while it is in use. The record keeps everything.
-		archivedAt: instant('archived_at')
+		archivedAt: instant('archived_at'),
+		// The one person whose sign-off is the last step (ADR-0037), and whether it is asked for. Null and false
+		// by default: nothing waits for an owner unless the creator or the team owner says so.
+		ownerAccountId: uuid('owner_account_id').references((): AnyPgColumn => account.id),
+		signOff: boolean('sign_off').notNull().default(false),
+		// How many days a section stays fresh before someone is asked to confirm it (ADR-0038).
+		freshDays: integer('fresh_days').notNull().default(90)
 	},
 	(t) => [
 		index('document_organization').on(t.organizationId),
+		check('document_sign_off', sql`not ${t.signOff} or ${t.ownerAccountId} is not null`),
+		check('document_fresh_days', sql`${t.freshDays} > 0`),
 		check('document_round_hours', sql`${t.roundEveryHours} >= 0 and ${t.answerHours} > 0`),
 		// Two documents of a team never share a title, whatever the case.
 		uniqueIndex('document_team_title')
@@ -66,10 +74,14 @@ export const section = kairan.table(
 		kind: text('kind', {
 			enum: ['heading', 'step', 'paragraph', 'code', 'quote', 'callout', 'table', 'rule']
 		}).notNull(),
-		text: text('text').notNull()
+		text: text('text').notNull(),
+		// When it was last reviewed (ADR-0038): added or edited officially, or confirmed. The database's own
+		// clock fills it for a writer that does not say; the ones that matter pass the entry's time.
+		reviewedAt: instant('reviewed_at').notNull().defaultNow()
 	},
 	(t) => [
 		index('section_document_position').on(t.documentId, t.position),
+		index('section_document_reviewed').on(t.documentId, t.reviewedAt),
 		check(
 			'section_kind',
 			sql`${t.kind} in ('heading', 'step', 'paragraph', 'code', 'quote', 'callout', 'table', 'rule')`
@@ -430,6 +442,17 @@ export const draft = kairan.table(
 		baseVersion: integer('base_version').notNull(),
 		text: text('text').notNull(),
 		savedAt: instant('saved_at').notNull(),
+		// The official text it was written against, kept at its first save, and the steps it changes against
+		// that text (space-separated step ids, like kept_against). Warnings read only `touched` (ADR-0038).
+		// Null for a draft saved before this.
+		baseText: text('base_text'),
+		touched: text('touched'),
+		// The document's newest event when the base was taken, so every look at what happened since starts after it.
+		// Null for a draft saved before this: its lookups are not bounded.
+		baseEventId: bigint('base_event_id', { mode: 'number' }),
+		// Space-separated ids of the steps the author kept over newer words, and, for a step someone took out that they
+		// put back, the id of the removed section. Null for none and for a draft saved before this.
+		kept: text('kept'),
 		// The waiting change of theirs it revises (ADR-0018): submitting it replaces that change. Null for
 		// a change of its own.
 		submissionId: uuid('submission_id').references(() => submission.id)
@@ -475,12 +498,15 @@ export const submission = kairan.table(
 		deadline: instant('deadline'),
 		// Since when it would be official, were it not for a clash with another waiting change (ADR-0020).
 		heldAt: instant('held_at'),
+		// Since when it is agreed but waits for the document's owner to sign it off (ADR-0037). The status stays
+		// 'waiting', as with heldAt. Null when it waits for nobody.
+		ownerDueAt: instant('owner_due_at'),
 		settledAt: instant('settled_at'),
 		// Why it went back: more than half objected, a step it changes is not what it was, its author took
 		// it back, it makes the document too long, a clash over all it changes was settled for another, or its
-		// author left the team (ADR-0026). Plain text in the database: a new reason needs no migration.
+		// author left the team (ADR-0026), or the document's owner turned it down (ADR-0037). Plain text in the database: a new reason needs no migration.
 		backWhy: text('back_why', {
-			enum: ['objected', 'changed', 'taken', 'long', 'settled', 'left']
+			enum: ['objected', 'changed', 'taken', 'long', 'settled', 'left', 'rejected']
 		}),
 		// When its author picked up a change that went back, or let it go.
 		handledAt: instant('handled_at')
@@ -872,12 +898,40 @@ export const noticeSetting = kairan.table(
 	(t) => [
 		primaryKey({ columns: [t.accountId, t.kind] }),
 		check('notice_setting_kind', sql`${t.kind} in (${kindList})`),
-		// "Needs your answer" and "a clash with your change" always come live, and the first always by email.
+		// "Needs your answer", "needs your decision" and "a clash with your change" always come live, and the
+		// first two always by email.
 		check(
 			'notice_setting_live',
-			sql`not ${t.daily} or ${t.kind} not in ('needs_answer', 'clash_with_yours')`
+			sql`not ${t.daily} or ${t.kind} not in ('needs_answer', 'owner_decision', 'clash_with_yours')`
 		),
-		check('notice_setting_email', sql`${t.email} or ${t.kind} <> 'needs_answer'`)
+		check(
+			'notice_setting_email',
+			sql`${t.email} or ${t.kind} not in ('needs_answer', 'owner_decision')`
+		)
+	]
+);
+
+/**
+ * A section past its freshness window that Kairan asked one person to confirm (ADR-0038). Written by
+ * `record()` with its `section.freshness_asked` entry; closed, in effect, when a later entry for the section
+ * (a confirmation or an official change) is newer: an ask is open while the section's `reviewed_at` is not after
+ * `asked_at`. It holds no event id, because `record()` writes the entries after the change. Not foreign keys, as with notice: it holds nothing of the text.
+ */
+export const freshnessAsk = kairan.table(
+	'freshness_ask',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		documentId: uuid('document_id').notNull(),
+		organizationId: uuid('organization_id').notNull(),
+		sectionId: uuid('section_id').notNull(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		askedAt: instant('asked_at').notNull()
+	},
+	(t) => [
+		index('freshness_ask_section').on(t.sectionId, t.askedAt),
+		index('freshness_ask_account').on(t.accountId, t.documentId)
 	]
 );
 

@@ -2,6 +2,8 @@ import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
 import { answerChange, letGo, openAsDraft, setRounds, takeBack } from '#lib/server/rounds/index.ts';
+import { ownerApprove, ownerReject } from '#lib/server/rounds/owner.ts';
+import { overrideChange } from '#lib/server/rounds/override.ts';
 import {
 	editSuggestion,
 	ignoreSuggestion,
@@ -67,6 +69,80 @@ export const pendingActions = {
 			: fail(400, {
 					where: `change:${change}`,
 					problem: result.problem,
+					...(reason ? { reason } : {})
+				});
+	},
+
+	/** The document's owner says yes to a change that waits for them, with a reason if they like. */
+	ownerApprove: async (event: Event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const change = text(data, 'change');
+		const reason = text(data, 'reason');
+		const result = await ownerApprove(
+			await getDb(),
+			actor,
+			event.params.id,
+			{ submissionId: change, revision: Number(text(data, 'revision')), reason },
+			new Date()
+		);
+		// Refused, the reason they typed comes back.
+		return result.ok
+			? answer(`change:${change}`, result)
+			: fail(400, {
+					where: `change:${change}`,
+					problem: result.problem,
+					which: 'ownerApprove',
+					...(reason ? { reason } : {})
+				});
+	},
+
+	/** ... or turns it down, which needs a reason: it goes back to its author. */
+	ownerReject: async (event: Event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const change = text(data, 'change');
+		const reason = text(data, 'reason');
+		const result = await ownerReject(
+			await getDb(),
+			actor,
+			event.params.id,
+			{ submissionId: change, revision: Number(text(data, 'revision')), reason },
+			new Date()
+		);
+		return result.ok
+			? answer(`change:${change}`, result)
+			: fail(400, {
+					where: `change:${change}`,
+					problem: result.problem,
+					which: 'ownerReject',
+					...(reason ? { reason } : {})
+				});
+	},
+
+	/**
+	 * Makes a change that was sent back by objection official anyway, with a reason everyone sees. Who may is the
+	 * server's to say: the document's owner, the team owner, or a holder of the override permission.
+	 */
+	override: async (event: Event) => {
+		const actor = actorOf(event);
+		const data = await event.request.formData();
+		const change = text(data, 'change');
+		const reason = text(data, 'reason');
+		const result = await overrideChange(
+			await getDb(),
+			actor,
+			event.params.id,
+			{ submissionId: change, reason },
+			new Date()
+		);
+		// Refused, the reason they typed comes back.
+		return result.ok
+			? answer(`change:${change}`, result)
+			: fail(400, {
+					where: `change:${change}`,
+					problem: result.problem,
+					which: 'override',
 					...(reason ? { reason } : {})
 				});
 	},

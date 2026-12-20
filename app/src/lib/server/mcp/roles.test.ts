@@ -316,7 +316,7 @@ describe('TSK-9D2A4C every action of Phase 1, through the agent endpoint', () =>
 		});
 	});
 
-	it('has no tool for what only a person may do: leaving a team, deleting an account, roles, invites, archiving', async () => {
+	it('has no tool for what only a person may do: leaving a team, deleting an account, roles, invites, archiving, overriding, owners, sign-off, freshness windows', async () => {
 		const s = await world.scene('doc:read', 'placed');
 		for (const name of [
 			'delete_account',
@@ -326,7 +326,11 @@ describe('TSK-9D2A4C every action of Phase 1, through the agent endpoint', () =>
 			'create_role',
 			'archive_document',
 			'share_document',
-			'ask_for_a_combined_version'
+			'ask_for_a_combined_version',
+			'override_change',
+			'set_owner',
+			'set_sign_off',
+			'set_freshness'
 		]) {
 			const before = await world.state();
 			const out = await tool(s.owner, name, { documentId: s.id });

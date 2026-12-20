@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAccount, readSession } from '#lib/server/accounts/index.ts';
 import { DEMO_ACCOUNT, seedDemoAccount } from '#lib/server/accounts/demo.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
+import { PERMISSIONS } from '#lib/permissions.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import {
 	account,
@@ -106,6 +107,35 @@ describe('teams', () => {
 			documentId: null,
 			actorLabel: 'Member 1'
 		});
+	});
+
+	it('doc:override is the fifth permission, in the table, in no built-in role, and a made role may hold it', async () => {
+		expect(PERMISSIONS).toEqual([
+			'doc:read',
+			'doc:edit',
+			'doc:approve',
+			'doc:delete',
+			'doc:override'
+		]);
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+		const rows = (await db().execute(
+			sql`select name from kairan.permission order by name`
+		)) as unknown as { rows: { name: string }[] };
+		expect(rows.rows.map((r) => r.name)).toEqual([...PERMISSIONS].sort());
+		const t = await team('Overrides');
+		for (const r of (await t.look()).roles.filter((r) => r.builtIn))
+			expect(r.permissions).not.toContain('doc:override');
+		const made = await createRole(
+			db(),
+			t.owner,
+			{ name: 'Referee', permissions: ['doc:override'] },
+			T0
+		);
+		expect(made.ok).toBe(true);
+		expect((await t.look()).roles.find((r) => r.name === 'Referee')?.permissions).toEqual([
+			'doc:read',
+			'doc:override'
+		]);
 	});
 
 	it('createTeam refuses an account already in a team, and defaults an empty name', async () => {
@@ -765,6 +795,7 @@ describe('teams', () => {
 				'approver@kairan.test',
 				'demo@kairan.test',
 				'editor@kairan.test',
+				'fay@kairan.test',
 				'lead@kairan.test',
 				'trainer@kairan.test',
 				'viewer@kairan.test',
@@ -779,6 +810,7 @@ describe('teams', () => {
 			expect(roleName(byEmail('editor@kairan.test').roleId)).toBe('Editor');
 			expect(overview.departments.map((x) => [x.name, roleName(x.roleId)]).sort()).toEqual([
 				['HR', 'Editor'],
+				['Handbook approvers', 'Approver'],
 				['Leadership', 'Approver'],
 				['Onboarding', 'Approver'],
 				['People leads', 'Approver'],
@@ -786,7 +818,18 @@ describe('teams', () => {
 			]);
 			expect(overview.departments.map((x) => [x.name, x.documents.map((y) => y.title)])).toEqual(
 				expect.arrayContaining([
-					['HR', ['New starter checklist', 'Holiday requests', 'Expense claims']],
+					[
+						'HR',
+						[
+							'Visitor sign-in',
+							'New starter checklist',
+							'Equipment loans',
+							'Parking',
+							'Holiday requests',
+							'Expense claims'
+						]
+					],
+					['Handbook approvers', ['Visitor sign-in', 'Equipment loans']],
 					['Sales', ['Price list', 'Expense claims', 'Discount approvals']],
 					['Leadership', ['Board meeting notes']],
 					['Onboarding', ['Day one handover']]
@@ -796,12 +839,12 @@ describe('teams', () => {
 			const otherTeam = (await teamOverview(d, other!.id, T0))!;
 			expect(otherTeam.name).toBe('Other team');
 			expect(otherTeam.id).not.toBe(overview.id);
-			expect(await d.$count(document)).toBe(9);
+			expect(await d.$count(document)).toBe(12);
 			expect(await d.$count(documentShare)).toBe(1);
 			const entriesNow = await d.$count(event);
 			expect(await seedDemoAccount(d, later(2000))).toBe(false);
 			expect(await d.$count(event)).toBe(entriesNow);
-			expect(await d.$count(document)).toBe(9);
+			expect(await d.$count(document)).toBe(12);
 			expect(dept('Leadership').memberIds).toEqual([]);
 			expect(dept('HR').memberIds).toContain(byEmail('editor@kairan.test').accountId);
 			expect(dept('HR').memberIds).not.toContain(byEmail('viewer@kairan.test').accountId);
@@ -812,7 +855,10 @@ describe('teams', () => {
 				expect(roleName(byEmail(email).roleId)).toBe('Editor');
 				expect(dept('HR').memberIds).toContain(byEmail(email).accountId);
 			}
-			expect(await d.$count(membership)).toBe(8);
+			// Fay, the Phase 4 demo's editor, is in HR as an Editor too.
+			expect(roleName(byEmail('fay@kairan.test').roleId)).toBe('Editor');
+			expect(dept('HR').memberIds).toContain(byEmail('fay@kairan.test').accountId);
+			expect(await d.$count(membership)).toBe(9);
 			expect(await d.$count(event, isNotNull(event.organizationId))).toBeGreaterThan(4);
 			// No sessions are left behind by seeding.
 			expect(await readSession(d, 'x', T0)).toBeNull();

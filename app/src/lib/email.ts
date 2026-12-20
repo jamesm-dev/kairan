@@ -4,7 +4,7 @@
  * a step's text or anyone's reason: an item has no place to put them, so no caller can add one by accident.
  * Everything a person typed (a name, a document's title, a key's name) is escaped in the HTML.
  */
-import { noticeTitle, type NoticeKind } from '#lib/notices.ts';
+import { noticePath, noticeTitle, type NoticeKind } from '#lib/notices.ts';
 
 /** One thing the email is about. */
 export type EmailItem = {
@@ -59,7 +59,9 @@ export function renderEmail(items: EmailItem[], base: string): Email {
 	if (items.length === 0) throw new Error('An email needs at least one thing to say.');
 	const root = base.replace(/\/+$/, '');
 	const settings = `${root}/account#notices`;
-	const link = (item: EmailItem) => `${root}/documents/${item.documentId}`;
+	// A freshness check opens on its own page, every other kind on the document (`noticePath`).
+	const link = (item: EmailItem) =>
+		`${root}${(item.about === 'reminder' ? null : noticePath(item.about, item.documentId)) ?? `/documents/${item.documentId}`}`;
 	const first = items[0]!;
 	const subject = (
 		items.length === 1

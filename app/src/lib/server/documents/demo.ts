@@ -88,7 +88,8 @@ export async function seedDemo(db: Db, now: Date): Promise<boolean> {
 					documentId: DEMO_DOCUMENT_ID,
 					position,
 					kind,
-					text
+					text,
+					reviewedAt: now
 				}))
 			);
 		}

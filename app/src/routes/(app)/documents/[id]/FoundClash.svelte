@@ -183,7 +183,9 @@
 				? 'It is up to you.'
 				: found.settledBy === 'creator'
 					? "The document's creator settles it."
-					: 'The team owner settles it.'}
+					: found.settledBy === 'document'
+						? "The document's owner or the team owner settles it."
+						: 'The team owner settles it.'}
 		</p>
 	{:else if found.waitsFor.length > 0}
 		<p class="text-sm leading-relaxed text-mute">Waiting for {found.waitsFor.join(' and ')}.</p>

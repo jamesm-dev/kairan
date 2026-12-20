@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [progress, management]
 status: active
 ---
@@ -19,15 +19,15 @@ Dashboard: /management, dev only
 | 1 | Agree on one SOP | 76/76 | verified |
 | 2 | Settle clashes | 13/16 | in-progress |
 | 3 | Agents join in | 26/29 | in-progress |
-| 4 | Owners and upkeep | 0/11 | planned |
+| 4 | Owners and upkeep | 11/11 | verified |
 | 5 | Ready for a real team | 1/10 | planned |
 
 ## Deployment readiness — Phase 0
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 1,565 unit and 479 browser tests ran on the owner's laptop on the Phase 3 code at 70b46df, at its push on 2026-12-19: every unit test and 426 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 3 code, 2026-12-19
+- [x] **Tests** — 1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code, 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 4 code, 2026-12-20
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -81,13 +81,13 @@ Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outsi
 
 ## Phase 4 — Owners and upkeep
 
-- [ ] On a gated document nothing becomes official without the owner, proven across the web and the tools.
-- [ ] Every override has a reason, and everyone involved can see it.
-- [ ] Reopening a line shows its record before it accepts a reason.
-- [ ] A section past its freshness window asks one person, and their answer is in the record.
-- [ ] A draft on changed text cannot overwrite the newer version without saying so.
+- [x] On a gated document nothing becomes official without the owner, proven across the web and the tools. — verified by rounds/owner.test.ts (every path waits for the owner), owner-signoff.e2e.ts and parity-owner.test.ts (one signed-off scenario through the pages and through the tools leaves the same events, apart from "via agent"), f255c7a, 27c354c and 99270b1, 2026-12-20
+- [x] Every override has a reason, and everyone involved can see it. — verified by override.test.ts (refused without a reason; every reader sees it in History), upkeep.test.ts (the author, those asked and the owner are told) and owner-signoff.e2e.ts, e726722 and 99270b1, 2026-12-20
+- [x] Reopening a line shows its record before it accepts a reason. — verified by reopen.test.ts, reopen.e2e.ts, tools.test.ts (`request_reopen`) and owners-demo.e2e.ts, 0e6282b, 27c354c and 770b03c, 2026-12-20
+- [x] A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20
+- [x] A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20
 
-Not started.
+Built on its branch on 2026-12-20: every task done and every exit criterion met on this computer, with the demo people. What remains is migrations 0017 and 0018 on Supabase, which need the owner's yes, and the release.
 
 ## Phase 5 — Ready for a real team
 

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { noticePath } from '#lib/notices.ts';
 import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor } from '#lib/server/access/index.ts';
@@ -10,6 +11,7 @@ import {
 	markRead,
 	noticesFor
 } from '#lib/server/notices/read.ts';
+import { ownerDecisions } from '#lib/server/rounds/owner-decisions.ts';
 import { waitingFor } from '#lib/server/rounds/pending.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -27,6 +29,8 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	// One query after another: each process holds one connection.
 	const documents = await listDocumentsFor(db, locals.account.id);
 	const waiting = await waitingFor(db, locals.account.id, now);
+	// Changes that wait for this person's yes or no as an owner: the same bounded lookup get_pending uses.
+	const decide = await ownerDecisions(db, locals.account.id);
 	const { items, unread, more } = await noticesFor(db, locals.account.id, { limit: READ, now });
 	const mine = await documentsWorkedOn(
 		db,
@@ -39,7 +43,8 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	const covered = (n: (typeof items)[number]) =>
 		(n.kind === 'needs_answer' && waiting.answer.some((d) => d.id === n.documentId)) ||
 		(n.kind === 'clash_with_yours' && waiting.settle.some((d) => d.id === n.documentId)) ||
-		(n.kind === 'returned_to_you' && waiting.back.some((d) => d.id === n.documentId));
+		(n.kind === 'returned_to_you' && waiting.back.some((d) => d.id === n.documentId)) ||
+		(n.kind === 'owner_decision' && decide.some((d) => d.id === n.documentId));
 	const needing = items.filter((n) => n.needsYou && n.stillWaits);
 	const needs = needing.filter((n) => !covered(n));
 	const rest = items.filter((n) => !(n.needsYou && n.stillWaits));
@@ -68,6 +73,7 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	return {
 		documents,
 		waiting,
+		decide,
 		codesLeft: await recoveryCodesLeft(db, locals.account.id),
 		notices: {
 			needs,
@@ -92,6 +98,16 @@ export const actions: Actions = {
 		if (!found) return fail(404, { problem: 'That notice is not here any more.' });
 		if (!found.readable)
 			return fail(404, { problem: 'That document is gone, or you can no longer read it.' });
+		// Some kinds are best opened on a page of their own (a freshness check goes to the Fresh page).
+		const { items } = await noticesFor(await getDb(), locals.account.id, {
+			after: id - 1,
+			oldestFirst: true,
+			limit: 1,
+			withWaiting: false
+		});
+		const kind = items[0]?.id === id ? items[0].kind : undefined;
+		const own = kind ? noticePath(kind, found.documentId) : null;
+		if (own) redirect(303, own);
 		redirect(303, resolve('/(app)/documents/[id]/activity', { id: found.documentId }));
 	}
 };
