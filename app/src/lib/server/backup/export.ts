@@ -147,15 +147,37 @@ function belongsTo(db: Db, copy: TableCopy, organizationId: string): SQL {
 	)!;
 }
 
+/** The rows of one table the copy holds: the team's own, and only the values it names where it filters. */
+function whereOf(db: Db, copy: TableCopy, organizationId: string): SQL {
+	const where = belongsTo(db, copy, organizationId);
+	if (!copy.only) return where;
+	return and(where, inArray(columnsOf(copy.table).get(copy.only.column)!, copy.only.values))!;
+}
+
+/**
+ * About how many bytes the copied columns of a table's rows hold, read before the rows themselves, so that a
+ * team too large for a copy is refused before its rows fill the server's memory.
+ */
+export async function sizeOf(db: Db, copy: TableCopy, organizationId: string): Promise<number> {
+	const columns = columnsOf(copy.table);
+	const parts = copy.columns.map(
+		(name) => sql`coalesce(octet_length(${columns.get(name)!}::text), 0)`
+	);
+	const [row] = await db
+		.select({
+			bytes: sql<number>`coalesce(sum(${sql.join(parts, sql` + `)}), 0)::bigint`.mapWith(Number)
+		})
+		.from(tableOf(copy.table))
+		.where(whereOf(db, copy, organizationId));
+	return row?.bytes ?? 0;
+}
+
 /** The rows of one table, as the file holds them, in key order. */
 export async function rowsOf(db: Db, copy: TableCopy, organizationId: string): Promise<Row[]> {
 	const columns = columnsOf(copy.table);
 	const selection: Record<string, SQL> = {};
 	for (const name of copy.columns) selection[name] = valueOf(columns.get(name)!);
-	let where = belongsTo(db, copy, organizationId);
-	if (copy.never) {
-		where = and(where, sql`${columns.get(copy.never.column)!} <> ${copy.never.value}`)!;
-	}
+	const where = whereOf(db, copy, organizationId);
 	const rows = (await db
 		.select(selection)
 		.from(tableOf(copy.table))
@@ -222,6 +244,8 @@ export async function makeFullCopy(
 			const counts: Record<string, number> = {};
 			let total = 0;
 			for (const copy of COPIED) {
+				// Measured first: a table that cannot fit is never read whole into memory.
+				if (total + (await sizeOf(tx, copy, owner.organizationId)) > limits.textBytes) return null;
 				const rows = await rowsOf(tx, copy, owner.organizationId);
 				const text = encodeRows(rows, copy.columns);
 				const bytes = Buffer.byteLength(text);

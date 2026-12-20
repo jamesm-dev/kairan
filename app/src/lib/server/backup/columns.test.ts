@@ -44,10 +44,27 @@ describe('TSK-0CCC77 every table and column is in the written list of the full c
 				Object.keys(copy.restoredAs ?? {}).every((k) => left.includes(k)),
 				copy.table
 			).toBe(true);
-			if (copy.never) expect(copy.columns).toContain(copy.never.column);
+			if (copy.only) expect(copy.columns).toContain(copy.only.column);
 			const scope = copy.scope;
 			if ('org' in scope) expect(copy.columns).toContain(scope.org);
 			if ('via' in scope) expect(copy.columns).toContain(scope.via);
+		}
+	});
+
+	it('copies only the values it names of a column it filters on, and gives a reason for every other value', () => {
+		for (const copy of COPIED) {
+			if (!copy.only) continue;
+			const column = tables
+				.find((t) => t.name === copy.table)!
+				.columns.find((c) => c.name === copy.only!.column)!;
+			// Every value the database allows is either copied or left out with a reason, never neither.
+			expect(column.enumValues, copy.table).toBeDefined();
+			expect([...copy.only.values, ...Object.keys(copy.only.leftOut)].sort(), copy.table).toEqual(
+				[...column.enumValues!].sort()
+			);
+			expect(copy.only.values.filter((v) => v in copy.only!.leftOut)).toEqual([]);
+			for (const [value, why] of Object.entries(copy.only.leftOut))
+				expect(why.length, value).toBeGreaterThan(10);
 		}
 	});
 

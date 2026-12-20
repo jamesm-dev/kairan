@@ -38,6 +38,11 @@ if (!flags.has('--link') && rest.length !== 1) stop('Use: pnpm restore <file> [-
 const url = process.env.DATABASE_URL?.trim();
 // Never repeat a value: an address holds a password.
 if (!url) stop('Refusing to run: DATABASE_URL is not set.');
+// A real address typed wrong would otherwise open as a folder on this computer named after it, password and all.
+if (!isPostgresUrl(url) && /@|:\/\//.test(url))
+	stop(
+		'Refusing to run: DATABASE_URL looks like an address but does not start with postgres:// or postgresql://.'
+	);
 const secret = process.env.TEAM_KEY_SECRET?.trim() || undefined;
 // No stand-in: a copy is signed under the secret of the site that made it, and only that secret checks it.
 if (!flags.has('--link') && !secret)

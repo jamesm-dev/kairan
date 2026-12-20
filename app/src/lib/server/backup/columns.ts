@@ -34,8 +34,13 @@ export type TableCopy = {
 	restoredAs?: Record<string, string>;
 	/** Written empty on restore and set after every table is there: the column points at a later table. */
 	later?: string[];
-	/** A row of the copy never has this value in this column (the rows are left out, not only their words). */
-	never?: { column: string; value: string };
+	/**
+	 * Only rows with one of these values in this column are copied; the rows with any other value are left out
+	 * whole, not only their words. `leftOut` gives each value the database allows and the copy leaves out, with
+	 * its reason, and `columns.test.ts` checks the two lists against the schema, so a value the database gains
+	 * later is left out until someone decides here.
+	 */
+	only?: { column: string; values: string[]; leftOut: Record<string, string> };
 };
 
 /** The tables are listed in the order a restore can write them: every row's references come first. */
@@ -292,7 +297,11 @@ export const COPIED: TableCopy[] = [
 			'at'
 		],
 		leftOut: {},
-		never: { column: 'kind', value: 'wording' }
+		only: {
+			column: 'kind',
+			values: ['combined', 'pass'],
+			leftOut: { wording: 'a wording suggestion is made for one person, and holds their words' }
+		}
 	},
 	{
 		table: 'freshness_ask',

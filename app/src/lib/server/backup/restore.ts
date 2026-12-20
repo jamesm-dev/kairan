@@ -124,7 +124,7 @@ function validate(teamId: string, files: Map<string, Row[]>) {
 				)
 					throw wrong('has an entry with words that are left out of a copy');
 			}
-			if (copy.never && row[copy.never.column] === copy.never.value)
+			if (copy.only && !copy.only.values.includes(row[copy.only.column] as string))
 				throw wrong('has a row that is left out of a copy');
 		}
 	}

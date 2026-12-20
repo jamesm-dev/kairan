@@ -10,6 +10,12 @@ import JSZip from 'jszip';
 import journal from '../../../../drizzle/meta/_journal.json' with { type: 'json' };
 import { COPIED } from './columns.ts';
 
+/** A value from the file, shown in a refusal: no hidden or control characters, and not long. */
+const shown = (value: unknown): string =>
+	String(value)
+		.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '')
+		.slice(0, 80);
+
 export const FORMAT = 1;
 export const MANIFEST = 'manifest.json';
 
@@ -226,11 +232,11 @@ export async function readCopy(
 		);
 	if (manifest.format !== FORMAT)
 		throw new Refusal(
-			`This file is in format ${String(manifest.format)}; this version reads format ${FORMAT}.`
+			`This file is in format ${shown(manifest.format)}; this version reads format ${FORMAT}.`
 		);
 	if (manifest.migration !== lastMigration())
 		throw new Refusal(
-			`This copy was made at migration ${String(manifest.migration)}, and this version of Kairan is at ${lastMigration()}. Restore it with the version that made it.`
+			`This copy was made at migration ${shown(manifest.migration)}, and this version of Kairan is at ${lastMigration()}. Restore it with the version that made it.`
 		);
 	const tables = COPIED.map((c) => c.table);
 	const named = Object.keys(manifest.files ?? {});

@@ -855,6 +855,15 @@ describe('TSK-0CCC77 the full copy and its restore', () => {
 			expect(run(['a.zip', '--force'], { DATABASE_URL: 'x' }).said).toMatch(
 				/Unknown option --force/
 			);
+			// A real address typed wrong is refused, not opened as a folder named after it, and never printed.
+			for (const typo of [
+				'postgress://someone@db.example.com/postgres',
+				'someone@db.example.com'
+			]) {
+				const said = run(['a.zip'], { DATABASE_URL: typo, TEAM_KEY_SECRET: SECRET }).said;
+				expect(said).toMatch(/does not start with postgres:\/\//);
+				expect(said).not.toContain('db.example.com');
+			}
 		});
 	});
 
