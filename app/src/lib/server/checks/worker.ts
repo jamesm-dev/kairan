@@ -222,8 +222,9 @@ async function take(
 			offered
 		});
 		const looksAtTeamKeys = usesTeamKey(deps.setting, deps.hosted);
-		// A team's own key is opened only for an entry that is really taken, and once per take. Null: it does not open
-		// (no secret, another secret, a changed value), and the team's entries wait, never on Kairan's key.
+		// A team's own key is opened only for an entry of that team that is due and in the window, once per take, and
+		// stays in this worker. The entry can still be left for its payer's pace after the key opens. Null: it does not
+		// open (no secret, another secret, a changed value), and the team's entries wait, never on Kairan's key.
 		const opened = new Map<string, Used | null>();
 		const savedAt = new Map<string, Date>();
 		const openKey = async (organizationId: string): Promise<Used | null> => {

@@ -48,7 +48,7 @@ describe('TSK-BF6306 the cap and the team’s own key', () => {
 		expect(await ownKeys(w.db, [shop.orgId])).toEqual(new Map());
 	});
 
-	it('lets the cap pass the ceiling on a key that is used, up to the most, and not on a key that fails or is absent', async () => {
+	it('lets the cap pass the ceiling on a key that is used or failing, up to the most, and not with no key or where team keys do not run', async () => {
 		offered.list = [PASSED];
 		const keyless = await w.shop(['Editor']);
 		expect(await setCheckCap(w.db, keyless.owner, 5000, day, CEILINGS)).toMatchObject({
@@ -180,6 +180,10 @@ describe('TSK-BF6306 which checker a team is on, for the words on its pages', ()
 		// No model offered: the saved key is not used, and the page says what is true.
 		offered.list = [];
 		expect(await checkerFor(w.db, own.id, hosted)).toBe('off');
+		// An address that is not a document id: the setting's checker, with no lookup to fail.
+		offered.list = [PASSED];
+		expect(await checkerFor(w.db, 'abc', hosted)).toBe('off');
+		expect(await checkerFor(w.db, own.id.toUpperCase(), hosted)).toBe('claude');
 	});
 });
 

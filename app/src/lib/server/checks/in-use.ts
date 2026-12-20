@@ -7,6 +7,7 @@
 import { eq } from 'drizzle-orm';
 import { document } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { isId } from '#lib/server/team/index.ts';
 import { chooseMediator, type MediatorSetting } from '../mediator/choose.ts';
 import { ownKeys } from './costs.ts';
 
@@ -26,7 +27,8 @@ export async function checkerFor(
 		hosted: settings.hosted,
 		ownerKey: settings.ownerKey
 	}).kind;
-	if (plain === 'claude' || !settings.teamKeys) return plain;
+	// An address that is not a document id finds no team: the page says 404, never a database error.
+	if (plain === 'claude' || !settings.teamKeys || !isId(documentId)) return plain;
 	const [found] = await db
 		.select({ organizationId: document.organizationId })
 		.from(document)
