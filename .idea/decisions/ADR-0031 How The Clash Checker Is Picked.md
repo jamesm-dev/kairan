@@ -1,7 +1,7 @@
 ---
 title: ADR-0031 How The Clash Checker Is Picked
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [adr, decision, mediator, cost]
 status: accepted
 decision: One function picks the clash checker from MEDIATOR, where Kairan runs and the keys it has; on a laptop it is a free practice checker unless MEDIATOR=claude, a team's own key waits until a model passes the clash test, practice findings are marked practice everywhere, and the laptop runs the worker inside the dev server
@@ -85,3 +85,5 @@ The practice checker was taken on 2026-12-18, the owner's choice among these whe
   [[ADR-0002 Claude As The V1 Mediator]] · [[ADR-0008 The Mediator Runs After Submit And Only Advises]]
 - Idea: [[Free Number And Day Check]]
 - Epics: [[Clash Check On Submit]] · [[Wording And Combined Versions]]
+- Rule 1 amended by: [[ADR-0040 Check Costs The Monthly Cap And The Team Key]] (a recorded passing score in
+  `app/evals/mediator/scores.json`, not the `TEAM_KEYS_ALLOWED` switch, lets a team's key be used)

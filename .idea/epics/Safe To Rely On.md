@@ -1,7 +1,7 @@
 ---
 title: Safe To Rely On
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-20
 tags: [epic, knowing-why]
 status: planned
 theme: Knowing Why
@@ -40,4 +40,5 @@ The free database plan has no automatic backups, so the download is the backup u
 
 - Theme: [[Knowing Why]]
 - From: [[Append-Only Event Log]] · [[Accounts And Invite Links]]
+- Decisions: [[ADR-0039 A Full Copy Of A Team And Its Restore]] · [[ADR-0040 Check Costs The Monthly Cap And The Team Key]] · [[ADR-0041 Access Reset Links]]
 - Phase: 5, in [[ROADMAP]]

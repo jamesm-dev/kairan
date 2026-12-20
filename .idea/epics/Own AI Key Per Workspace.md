@@ -1,7 +1,7 @@
 ---
 title: Own AI Key Per Workspace
 created: 2026-12-15
-updated: 2026-12-17
+updated: 2026-12-20
 tags: [epic, access]
 status: in-progress
 theme: People And Agents
@@ -47,4 +47,5 @@ Encryption as Payday does it: AES-256-GCM from `node:crypto` under a server secr
 
 - Theme: [[People And Agents]]
 - From: [[Bring Your Own AI Key]]
+- Decisions: [[ADR-0021 Password Changes Account Deletion And The Team Key]] · [[ADR-0022 A Team AI Key From Six Companies]] · [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]
 - Phase: 5, in [[ROADMAP]]

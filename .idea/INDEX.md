@@ -12,7 +12,7 @@ status: active
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
 > 22 epics in 6 phases · 153 tasks, 135 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built on its branch, in a pull
-> request into develop.
+> request into develop; Phase 5 is being built.
 
 ## Themes
 
@@ -140,6 +140,9 @@ themes, at `seed` or `exploring`.
 - [[ADR-0036 Published Live Signals Through Supabase Realtime]]
 - [[ADR-0037 Document Owners Sign-Off And Overrides]]
 - [[ADR-0038 Reopening Freshness And Draft Warnings]]
+- [[ADR-0039 A Full Copy Of A Team And Its Restore]]
+- [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]
+- [[ADR-0041 Access Reset Links]]
 
 ## Sessions
 
