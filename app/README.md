@@ -229,11 +229,20 @@ The proof is `src/lib/server/backup/backup.test.ts`; the download is `tests/back
 
 A person who lost their password and their recovery codes gets back in through a link the team owner makes. No email is sent.
 
-1. As the team owner, open Team and press "Reset access" beside a member. The link is shown once: copy it and give it to them yourself. It works once, for 24 hours. A new link withdraws the older one; "Withdraw" ends it.
+1. As the team owner, open Team and press "Reset access" beside a member. The link is shown once: copy it and give it to them yourself, not in a chat where a preview robot opens links (opening it does not use it, but the page shows their email and team). It works once, for 24 hours. A new link withdraws the older one; "Withdraw" ends it.
 2. They open it signed out (`/reset/<link>`), see whose access it is, choose a new password (the sign-up rules) and whether to withdraw their assistants' keys, and then see ten new recovery codes once. Every session of that account ends and the old codes stop working.
 3. Their Account page says when the access was last reset and by whom. The record holds who it was for and by whom, never the link.
 
 Only a SHA-256 of the link is stored. Leaving or being removed withdraws an open link, and using one checks again that the person is still in the team. The code is in `src/lib/server/accounts/reset.ts`; `makeRestoreLink` is what the restore of a full copy calls for the team owner.
+
+### The privacy page
+
+`/privacy` is a public page, in `src/routes/privacy/`, linked from the sign-in page and the
+Account page. It is plain text with no script (`csr = false`). Every sentence on it has to stay true of the code
+and the decision records: when you change what is stored, what goes to the AI company, a cookie, or what
+a full copy holds, change the page in the same piece of work. `privacy.test.ts` pins the cookies it
+lists and that it names no AI company the app does not call; `tests/privacy.e2e.ts` walks it with script
+off.
 
 ## Where things are
 

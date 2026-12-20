@@ -194,6 +194,13 @@
 		</TileRow>
 	</section>
 
+	<section class="space-y-3" aria-labelledby="privacy-heading">
+		<h2 id="privacy-heading" class={panelTitle}>Privacy</h2>
+		<TileRow icon="document" title="How Kairan treats your data" href={resolve('/privacy')}>
+			What is kept, what goes to an AI company, and for how long.
+		</TileRow>
+	</section>
+
 	<section class="space-y-3" aria-labelledby="danger-heading">
 		<h2 id="danger-heading" class="{panelTitle} text-red">Danger zone</h2>
 		<div class="rounded-2xl bg-red/6 px-4 ring-1 ring-red/25 ring-inset sm:px-5">

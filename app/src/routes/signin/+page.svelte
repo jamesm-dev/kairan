@@ -373,4 +373,7 @@
 			{/if}
 		</div>
 	{/key}
+	<p class="text-sm text-mute">
+		<a class={quiet} href={resolve('/privacy')}>How Kairan treats your data</a>
+	</p>
 </div>
