@@ -78,6 +78,8 @@ test('signed in, the Account page leads to it', async ({ page }) => {
 	await signIn(page);
 
 	await page.goto('/account');
+	// Safari: leaving while the page's scripts still load cuts them off, and it reports that as an error.
+	await page.waitForLoadState('networkidle');
 	await page
 		.getByRole('main')
 		.getByRole('link', { name: /How Kairan treats your data/ })
