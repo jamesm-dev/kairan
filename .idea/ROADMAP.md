@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [roadmap, project]
 status: active
 ---
@@ -148,8 +148,7 @@ keeps the clash visible until they settle it.
 > [!note] Built on 2026-12-19, merged into develop in #48
 > Every exit criterion this computer can check is met, with the free practice checker. What remains
 > are the two that need the real model: the spec's demo and the scores on the labelled set. Each is a
-> paid run that waits for the owner's yes. Migration 0014 is not on Supabase yet, which needs the
-> owner's yes too.
+> paid run that waits for the owner's yes. Migration 0014 is on Supabase since 2026-12-21, with the owner's yes.
 
 **Demo.** "Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and
 she agrees. Here is the record of it."
@@ -191,7 +190,7 @@ them live, through their agent when it is running and by email when nothing is
 > needs the owner: one run inside Claude Code itself (the first exit criterion and TSK-BAE3A1, and with
 > it Ana told within seconds), the Supabase spike for published live signals (TSK-B9F038), and an email
 > service with a sending address (TSK-2B288C), which the last criterion needs. Migrations 0015 and 0016
-> are not on Supabase yet, which needs the owner's yes too.
+> are on Supabase since 2026-12-21, with the owner's yes.
 
 **Demo.** "I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds
 later, Ana's Claude tells her it needs her answer, and it is at the top of her Dashboard."
@@ -225,7 +224,7 @@ properly, and old sections do not rot unnoticed.
 > [!note] Built on 2026-12-20, merged into develop in #52
 > Every exit criterion is met on this computer, and the demo runs as owners-demo.e2e.ts with the demo
 > people. Overriding and the owner's settings stay on the web, as ADR-0037 rule 12 says. Migrations 0017
-> and 0018 are not on Supabase yet, which needs the owner's yes. Nothing is deployed.
+> and 0018 are on Supabase since 2026-12-21, with the owner's yes. Nothing is deployed.
 
 **Demo.** "This line was approved in December. Fay asks to reopen it, sees why it says that, and gives
 her reason."
@@ -255,7 +254,7 @@ her reason."
 > Every exit criterion this computer can check is met, with the demo people, and the security review has no
 > open serious finding. What remains needs the owner: a paid scoring run on the held-back set, so a model can be
 > offered for a team's own key (TSK-1AA277), and the month with a real team, at release. Migrations 0019 and
-> 0020 are not on Supabase yet, which needs the owner's yes. Nothing is deployed.
+> 0020 are on Supabase since 2026-12-21, with the owner's yes. Nothing is deployed.
 
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
 day 3, and found out."

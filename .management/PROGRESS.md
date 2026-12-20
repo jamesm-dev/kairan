@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [progress, management]
 status: active
 ---
@@ -56,7 +56,7 @@ What remains: the model scores, which wait for the owner, and the release.
 - [x] Selecting a line shows its author, answers, silent answers and reason. — 2026-12-19, line.test.ts and line-record.e2e.ts (a tap, the keyboard and no scripts), 03632db
 - [x] The performance budget still holds with 100 steps, 20 members and 5,000 events. — 2026-12-19, pnpm perf on this computer with 100 steps, 20 members and 5,000 events: server p95 76.4 ms of 200, readable on a slow-4G phone in 1.24 s of 2.5, 79.6 KB of scripts of 80, 03632db
 
-Verified on this computer on 2026-12-19: every task done and every exit criterion met. What remains is the release, and before it migration 0013 on Supabase, which needs the owner's yes.
+Verified on this computer on 2026-12-19: every task done and every exit criterion met. What remains is the release. Migration 0013 is on Supabase since 2026-12-21.
 
 ## Phase 2 — Settle clashes
 
@@ -66,7 +66,7 @@ Verified on this computer on 2026-12-19: every task done and every exit criterio
 - [x] No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19
 - [x] An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19
 
-Built on 2026-12-19 and merged into develop in #48, with the free practice checker. What remains: the spec's demo with the real model and the scores on the labelled set, each a paid run that waits for the owner's yes, then migration 0014 on Supabase and the release.
+Built on 2026-12-19 and merged into develop in #48, with the free practice checker. What remains: the spec's demo with the real model and the scores on the labelled set, each a paid run that waits for the owner's yes, then the release. Migration 0014 is on Supabase since 2026-12-21.
 
 ## Phase 3 — Agents join in
 
@@ -77,7 +77,7 @@ Built on 2026-12-19 and merged into develop in #48, with the free practice check
 - [ ] Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.
 - [ ] Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.
 
-Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outside services: a scripted assistant over a real server, an in-process live signal and an outbox page for email. What remains needs the owner: one run inside Claude Code itself, the Supabase test for published live signals, and an email service; then migrations 0015 and 0016 on Supabase and the release.
+Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outside services: a scripted assistant over a real server, an in-process live signal and an outbox page for email. What remains needs the owner: one run inside Claude Code itself, the Supabase test for published live signals, and an email service; then the release. Migrations 0015 and 0016 are on Supabase since 2026-12-21.
 
 ## Phase 4 — Owners and upkeep
 
@@ -87,7 +87,7 @@ Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outsi
 - [x] A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20
 - [x] A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20
 
-Built on 2026-12-20 and merged into develop in #52: every task done and every exit criterion met on this computer, with the demo people. What remains is migrations 0017 and 0018 on Supabase, which need the owner's yes, and the release.
+Built on 2026-12-20 and merged into develop in #52: every task done and every exit criterion met on this computer, with the demo people. What remains is the release. Migrations 0017 and 0018 are on Supabase since 2026-12-21.
 
 ## Phase 5 — Ready for a real team
 
@@ -97,4 +97,4 @@ Built on 2026-12-20 and merged into develop in #52: every task done and every ex
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
-Built on 2026-12-20 and merged into develop in #54: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes, all on this computer with the demo people. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes); migrations 0019 and 0020 on Supabase, which need the owner's yes; and the month with a real team, at release.
+Built on 2026-12-20 and merged into develop in #54: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes, all on this computer with the demo people. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes), and the month with a real team, at release. Migrations 0019 and 0020 are on Supabase since 2026-12-21.
