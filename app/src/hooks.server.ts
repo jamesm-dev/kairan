@@ -3,6 +3,8 @@ import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks'
 import { building } from '$app/env';
 import {
 	ANTHROPIC_API_KEY,
+	CHECKS_SITE_CEILING,
+	CHECKS_TEAM_CEILING,
 	JOB_SECRET,
 	LIVE_SIGNING_KEY,
 	LIVE_WSS_URL,
@@ -11,6 +13,7 @@ import {
 } from '$app/env/private';
 import { resolve as routeTo } from '$app/paths';
 import { settleKicks } from '#lib/server/checks/kick.ts';
+import { ceilingsOf } from '#lib/server/checks/settings.ts';
 import {
 	registerPublishedRunner,
 	settingOf,
@@ -45,7 +48,11 @@ export const init: ServerInit = () => {
 			setting: settingOf(MEDIATOR),
 			hosted: false,
 			ownerKey: ANTHROPIC_API_KEY,
-			lock: await keyLock()
+			lock: await keyLock(),
+			ceilings: ceilingsOf({
+				CHECKS_TEAM_CEILING: CHECKS_TEAM_CEILING?.toString(),
+				CHECKS_SITE_CEILING: CHECKS_SITE_CEILING?.toString()
+			})
 		})
 	});
 	// The schedule's own run, every minute: rounds, emails to the outbox, reminders and the daily summary. Only
@@ -103,7 +110,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	// The time spent here, without the network: what `pnpm perf` reads on the live site.
 	response.headers.set('server-timing', `app;dur=${(performance.now() - started).toFixed(1)}`);
-	if (event.locals.account && !response.headers.has('cache-control'))
+	// An access reset link's page and its answer, whether it came as a page or as JSON, are never stored: the
+	// JSON answer skips the page's load, which sets the header for the page.
+	if (
+		(event.locals.account || event.route.id === '/reset/[token]') &&
+		!response.headers.has('cache-control')
+	)
 		response.headers.set('cache-control', 'private, no-store');
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	response.headers.set('x-request-id', event.locals.requestId);

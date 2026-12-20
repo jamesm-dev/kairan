@@ -189,7 +189,9 @@ export type Signed = { ok: true; acting: Acting };
 const UNKNOWN = 'This key is not valid. It may have been withdrawn.';
 
 const clientKey = (address: string) => `mcp-fail:${sha256(clientNetwork(address))}`;
-const counterOf = (prefix: 'mcp-key' | 'mcp-account', id: string) => `${prefix}:${sha256(id)}`;
+/** Which count a request goes on: a key's, a person's keys together, or a person's heavy downloads (B1). */
+export type CounterPrefix = 'mcp-key' | 'mcp-account' | 'download';
+const counterOf = (prefix: CounterPrefix, id: string) => `${prefix}:${sha256(id)}`;
 
 /**
  * Counts one request on the key, in the database, and says how long to wait in milliseconds: 0 allows it.
@@ -200,7 +202,7 @@ export async function claimRequest(
 	tokenId: string,
 	now: Date,
 	limit = REQUESTS_PER_WINDOW,
-	prefix: 'mcp-key' | 'mcp-account' = 'mcp-key'
+	prefix: CounterPrefix = 'mcp-key'
 ): Promise<number> {
 	const key = counterOf(prefix, tokenId);
 	const at = sql`${now.toISOString()}::timestamptz`;
@@ -224,11 +226,7 @@ export async function claimRequest(
 }
 
 /** Takes a claimed request back off a count (the other count refused it). */
-export async function releaseRequest(
-	db: Db,
-	id: string,
-	prefix: 'mcp-key' | 'mcp-account'
-): Promise<void> {
+export async function releaseRequest(db: Db, id: string, prefix: CounterPrefix): Promise<void> {
 	await db
 		.update(attemptCounter)
 		.set({ count: sql`greatest(${attemptCounter.count} - 1, 0)` })

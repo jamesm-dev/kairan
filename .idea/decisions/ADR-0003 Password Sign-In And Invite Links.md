@@ -1,7 +1,7 @@
 ---
 title: ADR-0003 Password Sign-In And Invite Links
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-20
 tags: [adr, decision]
 status: accepted
 decision: Email and password; invite links copied by hand
@@ -41,4 +41,5 @@ sign-up.
 
 ## Related
 
+- Amended by: [[ADR-0042 The Phase 5 Security Review]] (sign-in's email step shows whether an address has an account, slowed per client; a sign-in under way gets no session once the password has changed)
 - Epic: [[Accounts And Document Access]]

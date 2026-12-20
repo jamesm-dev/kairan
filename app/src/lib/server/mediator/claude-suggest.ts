@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { ANSWER_TOKENS, callClaude, counter, readAnswer } from './answer.ts';
 import type { Effort } from './claude.ts';
 import type { Step, SuggestContext, Suggester } from './suggest.ts';
 
@@ -46,21 +47,18 @@ export function claudeSuggester(
 	client: Anthropic,
 	{ model, effort }: { model: string; effort: Effort }
 ): Suggester {
-	const used = { tokensIn: 0, tokensOut: 0 };
+	const count = counter();
 	async function ask<T extends z.ZodType>(system: string, schema: T, data: unknown) {
-		const response = await client.messages.parse({
+		const format = zodOutputFormat(schema);
+		// `create()`, not `parse()`: the SDK's parse throws before `usage` can be read when the answer is not whole.
+		const response = await callClaude(client, count, {
 			model,
-			max_tokens: 16_000,
+			max_tokens: ANSWER_TOKENS,
 			system,
 			messages: [{ role: 'user', content: JSON.stringify(data) }],
-			output_config: { effort, format: zodOutputFormat(schema) }
+			output_config: { effort, format: { type: format.type, schema: format.schema } }
 		});
-		used.tokensIn += response.usage?.input_tokens ?? 0;
-		used.tokensOut += response.usage?.output_tokens ?? 0;
-		if (!response.parsed_output) {
-			throw new Error(`The suggester gave no usable answer (${response.stop_reason}).`);
-		}
-		return response.parsed_output as z.infer<T>;
+		return readAnswer(response, format);
 	}
 	const around = (context: SuggestContext) => ({
 		title: context.title,
@@ -70,7 +68,7 @@ export function claudeSuggester(
 	return {
 		name: CLAUDE_SUGGESTER,
 		practice: false,
-		usage: () => ({ ...used }),
+		usage: count.usage,
 		async wording(stepText, context) {
 			const a = await ask(WORDING_PROMPT, WordingAnswer, { ...around(context), step: stepText });
 			// The text is the block's exact Markdown: its final line break is part of it.

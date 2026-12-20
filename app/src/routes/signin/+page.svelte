@@ -355,6 +355,14 @@
 							</div>
 							{@render error('confirm')}
 						</div>
+						<input type="hidden" name="shown" value="1" />
+						<p class="flex items-start gap-3">
+							<input class="mt-1 size-5" id="withdraw" name="withdraw" type="checkbox" checked />
+							<label for="withdraw">
+								Withdraw any assistant keys on this account, so nobody who made one can still use
+								it.
+							</label>
+						</p>
 						<button class={solid} type="submit">Sign in</button>
 					</fieldset>
 				</form>
@@ -373,4 +381,7 @@
 			{/if}
 		</div>
 	{/key}
+	<p class="text-sm text-mute">
+		<a class={quiet} href={resolve('/privacy')}>How Kairan treats your data</a>
+	</p>
 </div>

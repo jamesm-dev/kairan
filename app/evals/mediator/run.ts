@@ -5,12 +5,15 @@
  *   pnpm eval:mediator --mediator claude --model claude-opus-5-5     PAID: only when the owner says yes
  *   pnpm eval:mediator --mediator claude --set holdout --runs 3      PAID
  *   pnpm eval:mediator --mediator practice --task wording            do suggestions keep the meaning?
+ *   pnpm eval:mediator --mediator claude --model claude-opus-5-5 --set holdout --runs 3 --record   PAID: also writes scores.json
  *
  * `claude` needs ANTHROPIC_API_KEY (app/.env is read) or an earlier `ant auth login`, and costs money; `practice` never touches the
  * network and is saved as model kairan-practice at $0. On the holdout set it prints totals and no case.
  * `--task wording` always uses cases/wording.json: the suggester proposes, the checker judges.
+ * `--record` adds the scored model to scores.json (the models a team's key may be used for, ADR-0040 rule 9): a clash
+ * run of the claude checker over the whole held-back set (--set holdout), at the app's effort, with --runs 3 or more. The change to that file goes in through a reviewed pull request.
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { CLAUDE_EFFORT, CLAUDE_MODEL, chooseMediator } from '#lib/server/mediator/choose.ts';
@@ -19,6 +22,7 @@ import { claudeSuggester } from '#lib/server/mediator/claude-suggest.ts';
 import type { Mediator } from '#lib/server/mediator/mediator.ts';
 import { PRACTICE_MODEL, practiceMediator } from '#lib/server/mediator/practice.ts';
 import { practiceSuggester, type Suggester } from '#lib/server/mediator/suggest.ts';
+import { appendEntry, entryFrom, offeredAfter, recordProblem } from './record.ts';
 import { type Case, CATEGORIES, loadCases, loadWordingCases, type SetName, SETS } from './cases.ts';
 import {
 	BAR,
@@ -47,7 +51,8 @@ const { values } = parseArgs({
 		set: { type: 'string', default: 'dev' },
 		runs: { type: 'string', default: '1' },
 		effort: { type: 'string' },
-		limit: { type: 'string' }
+		limit: { type: 'string' },
+		record: { type: 'boolean', default: false }
 	}
 });
 const kind = values.mediator;
@@ -114,6 +119,18 @@ function save(name: string, result: unknown) {
 	console.log(`Saved to evals/mediator/results/${name}`);
 }
 
+// Refused before any paid call: a run that could not be recorded is not started for the record.
+if (values.record) {
+	const problem = recordProblem({
+		mediator: kind,
+		task,
+		limited: limit !== undefined,
+		set,
+		effort: values.effort ?? CLAUDE_EFFORT,
+		runs
+	});
+	if (problem) fail(`--record: ${problem}`);
+}
 if (task === 'wording') await runWording();
 else await runClash();
 
@@ -205,6 +222,7 @@ async function runClash() {
 			`Per check: $${total.costPerCheck.toFixed(4)}.` +
 			(kind === 'practice' ? ' (The practice checker is not held to the bar.)' : '')
 	);
+	if (values.record) recordScores(scores, cases.length);
 	save(`${stamp}-${model}-${effort}-${set}.json`, {
 		when,
 		model,
@@ -217,6 +235,30 @@ async function runClash() {
 		runs: scores,
 		byCategory
 	});
+}
+
+/** Adds this scoring to `scores.json`, the file a team's key reads which models to use from. */
+function recordScores(runsScored: ReturnType<typeof score>[], cases: number) {
+	const made = entryFrom({
+		mediator: kind as 'claude' | 'practice',
+		task: task as 'clash' | 'wording',
+		limited: limit !== undefined,
+		set,
+		effort,
+		model,
+		company: 'anthropic',
+		runs: runsScored,
+		cases,
+		when: new Date(when)
+	});
+	if ('refused' in made) return console.log(made.refused);
+	const path = new URL('./scores.json', import.meta.url);
+	const text = appendEntry(readFileSync(path, 'utf8'), made.entry);
+	writeFileSync(path, text);
+	const offered = offeredAfter(text).some((m) => m.model === model);
+	console.log(
+		`Recorded in evals/mediator/scores.json: ${model} ${offered ? 'is offered to teams' : 'did not meet the bar and is not offered'}. Review it in a pull request.`
+	);
 }
 
 function* mistakes(outcomes: Outcome[]) {

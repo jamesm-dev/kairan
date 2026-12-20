@@ -12,7 +12,7 @@ import { check } from '#lib/server/jobs/check.ts';
 import { mayStartJob } from '#lib/server/jobs/jobs.ts';
 import { lockFrom } from '#lib/server/team/key.ts';
 import { setKicker } from './kick.ts';
-import { postToBackground, settingOf } from './settings.ts';
+import { ceilingsOf, postToBackground, settingOf } from './settings.ts';
 import { drainAll, type Deps } from './worker.ts';
 
 export { postToBackground, settingOf };
@@ -25,7 +25,9 @@ export function depsFromEnv(env: Env): Deps {
 		setting: settingOf(env.MEDIATOR),
 		hosted: true,
 		ownerKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
-		lock: lockFrom(env.TEAM_KEY_SECRET?.trim())
+		lock: lockFrom(env.TEAM_KEY_SECRET?.trim()),
+		// Not a whole number of dollars: the function stops rather than guess (ADR-0040 rule 6).
+		ceilings: ceilingsOf(env)
 	};
 }
 

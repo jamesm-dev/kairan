@@ -224,7 +224,13 @@ describe('TSK-78D964 the team owner’s key', () => {
 			await setTeamKey(db(), t.owner, { provider: 'anthropic', key: first }, LOCK, later(1000))
 		).toEqual({ ok: true });
 		expect(await teamKeyStatus(db(), t.owner)).toEqual({
-			status: { provider: 'anthropic', lastFour: 'AbC1', setAt: later(1000) }
+			status: {
+				provider: 'anthropic',
+				lastFour: 'AbC1',
+				setAt: later(1000),
+				failedAt: null,
+				failure: null
+			}
 		});
 		const stored = async () =>
 			(await db().select().from(teamKey).where(eq(teamKey.organizationId, t.organizationId)))[0]!;
@@ -236,7 +242,13 @@ describe('TSK-78D964 the team owner’s key', () => {
 			await setTeamKey(db(), t.owner, { provider: 'openai', key: second }, LOCK, later(2000))
 		).toEqual({ ok: true });
 		expect(await teamKeyStatus(db(), t.owner)).toEqual({
-			status: { provider: 'openai', lastFour: 'dEf2', setAt: later(2000) }
+			status: {
+				provider: 'openai',
+				lastFour: 'dEf2',
+				setAt: later(2000),
+				failedAt: null,
+				failure: null
+			}
 		});
 		expect(unseal(LOCK, t.organizationId, 'openai', (await stored()).sealed)).toBe(second);
 		expect(unseal(LOCK, t.organizationId, 'anthropic', (await stored()).sealed)).toBeNull();
@@ -310,7 +322,7 @@ describe('TSK-F61FD0 the key the clash checker opens', () => {
 			expect(await teamKeyFor(opened.db, LOCK, organizationId)).toBeNull();
 			const key = fakeKey('Chk1');
 			await setTeamKey(opened.db, made.account.id, { provider: 'anthropic', key }, LOCK, T0);
-			expect(await teamKeyFor(opened.db, LOCK, organizationId)).toEqual({
+			expect(await teamKeyFor(opened.db, LOCK, organizationId)).toMatchObject({
 				provider: 'anthropic',
 				key
 			});

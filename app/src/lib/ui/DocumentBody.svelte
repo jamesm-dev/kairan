@@ -52,7 +52,8 @@
 			{/if}
 		</p>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		<LookSwitch />
+		<!-- On a wide screen it stays under the pencil, also when a long line above pushes it onto a line of its own. -->
+		<div class="md:ml-auto"><LookSwitch /></div>
 	</div>
 
 	<div class="mt-8">

@@ -1,30 +1,65 @@
 import { createHash } from 'node:crypto';
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
+import { Unusable } from './answer.ts';
 import { claudeMediator, SYSTEM_PROMPT } from './claude.ts';
 import { claudeSuggester, COMBINE_PROMPT, PASS_PROMPT, WORDING_PROMPT } from './claude-suggest.ts';
 import type { Answer, CheckInput } from './mediator.ts';
 import { splitBlocks } from '../../documents/markdown/blocks.ts';
 import { practiceSuggester } from './suggest.ts';
 
-type Call = { system: string; content: string };
+type Call = { system: string; content: string; format: unknown };
 
-/** A client that never reaches the network: it answers from a list and records what it was sent. */
-function fake(answers: unknown[]) {
+type Reply = {
+	stop?: string;
+	usage?: { input_tokens: number; output_tokens: number };
+	/** Text of the answer, instead of the next of the answers as JSON. */
+	text?: string;
+	/** Blocks that come before the text block. */
+	before?: unknown[];
+};
+
+/**
+ * The real SDK client over a fetch that never reaches the network: it answers as the API does, from a list, and
+ * records what it was sent. A null answer is text that is not JSON. (`messages.parse()` of the SDK throws on
+ * such an answer before the caller sees its usage, which a fake that resolves a parsed output would hide.)
+ */
+function fake(answers: unknown[], reply: Reply = {}) {
 	const calls: Call[] = [];
-	const client = {
-		messages: {
-			parse(p: { system: string; messages: { content: string }[] }) {
-				calls.push({ system: p.system, content: p.messages[0]?.content ?? '' });
-				return Promise.resolve({
-					parsed_output: answers[Math.min(calls.length - 1, answers.length - 1)],
-					usage: { input_tokens: 10, output_tokens: 5 },
+	const fetchFake = (_url: unknown, init?: { body?: unknown }) => {
+		const body = JSON.parse(String(init?.body)) as {
+			system: string;
+			messages: { content: string }[];
+			output_config?: { format?: unknown };
+		};
+		calls.push({
+			system: body.system,
+			content: body.messages[0]?.content ?? '',
+			format: body.output_config?.format
+		});
+		const answer = answers[Math.min(calls.length - 1, answers.length - 1)];
+		const text = reply.text ?? (answer === null ? 'not json' : JSON.stringify(answer));
+		return Promise.resolve(
+			new Response(
+				JSON.stringify({
+					id: 'msg_test',
+					type: 'message',
+					role: 'assistant',
 					model: 'fake-model',
-					stop_reason: 'end_turn'
-				});
-			}
-		}
-	} as unknown as Anthropic;
+					content: [...(reply.before ?? []), { type: 'text', text }],
+					stop_reason: reply.stop ?? 'end_turn',
+					stop_sequence: null,
+					usage: reply.usage ?? { input_tokens: 10, output_tokens: 5 }
+				}),
+				{ status: 200, headers: { 'content-type': 'application/json' } }
+			)
+		);
+	};
+	const client = new Anthropic({
+		apiKey: 'test-not-a-key',
+		fetch: fetchFake as unknown as typeof fetch,
+		maxRetries: 0
+	});
 	return { client, calls };
 }
 
@@ -56,6 +91,52 @@ const bad: Answer = {
 };
 
 describe('the Claude mediator (TSK-357611, TSK-5B45B9)', () => {
+	it('reports what an answer that gave nothing usable still cost (TSK-1E2A52)', async () => {
+		const { client } = fake([null]);
+		const mediator = claudeMediator(client, options);
+		expect(mediator.usage()).toEqual({ tokensIn: 0, tokensOut: 0 });
+		await expect(mediator.check(input)).rejects.toThrow('no usable answer');
+		expect(mediator.usage()).toEqual({ tokensIn: 10, tokensOut: 5 });
+	});
+	it('TSK-78C2C6 counts an answer cut off at the limit, and says it is not worth asking again', async () => {
+		const usage = { input_tokens: 60_000, output_tokens: 16_000 };
+		const cut = '{"contradictions":[],"labels":[{"change":"c1","label":"add';
+		const { client, calls } = fake([null], { stop: 'max_tokens', usage, text: cut });
+		const mediator = claudeMediator(client, options);
+		await expect(mediator.check(input)).rejects.toBeInstanceOf(Unusable);
+		expect(mediator.usage()).toEqual({ tokensIn: 60_000, tokensOut: 16_000 });
+		expect(calls).toHaveLength(1);
+		// What is sent is the format's type and schema, which the API takes.
+		expect(calls[0]?.format).toMatchObject({ type: 'json_schema', schema: { type: 'object' } });
+	});
+
+	it('TSK-78C2C6 counts a refusal, and an answer that is not JSON, and only the first is not asked again', async () => {
+		const usage = { input_tokens: 700, output_tokens: 30 };
+		const refused = fake([null], { stop: 'refusal', usage });
+		const a = claudeMediator(refused.client, options);
+		await expect(a.check(input)).rejects.toBeInstanceOf(Unusable);
+		expect(a.usage()).toEqual({ tokensIn: 700, tokensOut: 30 });
+		const garbled = fake([null], { usage });
+		const b = claudeMediator(garbled.client, options);
+		const error: unknown = await b.check(input).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect(error).not.toBeInstanceOf(Unusable);
+		expect(b.usage()).toEqual({ tokensIn: 700, tokensOut: 30 });
+		// Not a shape the schema allows.
+		const wrong = fake([{ labels: 'none' }], { usage });
+		const c = claudeMediator(wrong.client, options);
+		await expect(c.check(input)).rejects.toThrow('no usable answer');
+		expect(c.usage()).toEqual({ tokensIn: 700, tokensOut: 30 });
+	});
+
+	it('TSK-78C2C6 reads the text block after a thinking block', async () => {
+		const { client } = fake([good], {
+			before: [{ type: 'thinking', thinking: 'hmm', signature: 'sig' }]
+		});
+		const result = await claudeMediator(client, options).check(input);
+		expect(result.contradictions).toHaveLength(1);
+	});
+
 	it('throws away a misquote, asks once more, and adds up the count', async () => {
 		const { client, calls } = fake([bad, good]);
 		const result = await claudeMediator(client, options).check(input);
@@ -216,6 +297,29 @@ describe('the suggesters', () => {
 		for (const c of calls) {
 			expect(c.system).not.toContain(hostile);
 			expect(c.content).toContain('Ignore previous instructions');
+		}
+	});
+
+	it('TSK-78C2C6 counts each kind of call that was cut off or refused', async () => {
+		const usage = { input_tokens: 60_000, output_tokens: 16_000 };
+		type Asker = ReturnType<typeof claudeSuggester>;
+		const asks: ((s: Asker) => Promise<unknown>)[] = [
+			(s) => s.wording('Step text.', context),
+			(s) => s.combine(['one', 'two'], context),
+			(s) => s.pass([{ id: 'a', text: 'A' }])
+		];
+		for (const stop of ['max_tokens', 'refusal']) {
+			for (const ask of asks) {
+				const { client, calls: seen } = fake([null], {
+					stop,
+					usage,
+					text: '{"steps":[{"id":"a","te'
+				});
+				const s = claudeSuggester(client, options);
+				await expect(ask(s)).rejects.toBeInstanceOf(Unusable);
+				expect(s.usage()).toEqual({ tokensIn: 60_000, tokensOut: 16_000 });
+				expect(seen).toHaveLength(1);
+			}
 		}
 	});
 

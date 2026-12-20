@@ -102,7 +102,10 @@ describe('TSK-735E13 scoring wording', () => {
 		const outcome = await suggestAndJudge(
 			cases[0]!,
 			{ ...practiceSuggester(), wording: () => Promise.resolve('Better wording.') },
-			{ check: () => Promise.reject(new Error('boom')) },
+			{
+				usage: () => ({ tokensIn: 0, tokensOut: 0 }),
+				check: () => Promise.reject(new Error('boom'))
+			},
 			(e) => seen.push(e)
 		);
 		expect(outcome).toMatchObject({ suggestion: 'Better wording.', result: null });

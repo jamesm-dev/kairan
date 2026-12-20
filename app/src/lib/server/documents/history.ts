@@ -25,7 +25,8 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
-import { PRACTICE_CHECKER_LABEL, statusWords, type Checker } from '#lib/clashes.ts';
+import { PRACTICE_CHECKER_LABEL, statusWords, type Checker, type HeldBy } from '#lib/clashes.ts';
+import { heldFor, type Limits } from '#lib/server/checks/costs.ts';
 import { compareText, diffBudget, type DiffBudget, type DiffLine } from '#lib/documents/diff.ts';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import type { Permission } from '#lib/permissions.ts';
@@ -454,6 +455,8 @@ export async function documentHistory(
 		 * the checker; left out, History says nothing about it.
 		 */
 		checker?: 'off' | Checker;
+		/** Kairan's ceilings and the time: given, a change a monthly limit holds says so (ADR-0040). */
+		limits?: Limits;
 	} = {}
 ): Promise<DocumentHistory | null> {
 	const permissions = options.permissions ?? (await permissionsOn(db, viewerId, documentId));
@@ -572,14 +575,25 @@ export async function documentHistory(
 	// (a move or a renumbering is checked too); whether an entry exists decides.
 	const checks = new Map<
 		number,
-		{ entry: 'unchecked' | 'checking' | 'checked'; checker: Checker | null }
+		{
+			entry: 'unchecked' | 'checking' | 'checked';
+			checker: Checker | null;
+			held: boolean;
+			failure: 'tooLarge' | 'unusable' | null;
+		}
 	>();
 	const isDirect = (g: Row[]) =>
 		g[0]!.submissionId === null && !g.some((r) => r.type === 'document.created');
 	const checkedAts = options.checker ? found.filter(isDirect).map((g) => g[0]!.at) : [];
 	if (checkedAts.length > 0) {
 		const entries = await db
-			.select({ at: checkEntry.enqueuedAt, status: checkEntry.status, checker: checkEntry.checker })
+			.select({
+				at: checkEntry.enqueuedAt,
+				status: checkEntry.status,
+				checker: checkEntry.checker,
+				takenUntil: checkEntry.takenUntil,
+				error: checkEntry.error
+			})
 			.from(checkEntry)
 			.where(
 				and(
@@ -592,20 +606,49 @@ export async function documentHistory(
 			.orderBy(desc(checkEntry.revision), desc(checkEntry.enqueuedAt));
 		for (const e of entries) {
 			if (checks.get(e.at.getTime())?.entry === 'checked') continue;
+			// Taken, but its worker's time ran out: it waits for the next worker like any other.
+			const lapsed =
+				e.status === 'taken' &&
+				!!options.limits &&
+				(e.takenUntil?.getTime() ?? 0) <= options.limits.now.getTime();
 			checks.set(e.at.getTime(), {
 				entry:
 					e.status === 'done' && e.checker
 						? 'checked'
-						: e.status === 'taken'
-							? 'checking'
-							: 'unchecked',
-				checker: e.checker
+						: lapsed
+							? 'unchecked'
+							: e.status === 'taken'
+								? 'checking'
+								: 'unchecked',
+				checker: e.checker,
+				held: e.status === 'waiting' || lapsed,
+				// Ended for good without a result (TSK-78C2C6): said, as on the document page, so it is not waited for.
+				failure:
+					e.status !== 'failed'
+						? null
+						: e.error === 'too_large'
+							? 'tooLarge'
+							: e.error === 'answer_unusable'
+								? 'unusable'
+								: null
 			});
 		}
 	}
+	const heldBy: HeldBy | null =
+		options.limits && options.checker !== 'off' && [...checks.values()].some((c) => c.held)
+			? await heldFor(db, doc.organizationId, options.limits)
+			: null;
 	const checkOf = (at: Date): string | null => {
 		const c = checks.get(at.getTime());
-		return c ? statusWords({ ...c, mediatorOff: options.checker === 'off' }) : null;
+		return c
+			? statusWords({
+					entry: c.entry,
+					checker: c.checker,
+					mediatorOff: options.checker === 'off',
+					heldBy: c.held ? heldBy : null,
+					failure: c.failure
+				})
+			: null;
 	};
 
 	// Which of them the team owner made directly. Asked for, not looked for among the rows read: the mark

@@ -2,6 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { noticePath } from '#lib/notices.ts';
 import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
+import { limitOn } from '#lib/server/checks/costs.ts';
+import { limitsNow } from '#lib/server/limits-now.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listDocumentsFor } from '#lib/server/access/index.ts';
 import {
@@ -11,6 +13,10 @@ import {
 	markRead,
 	noticesFor
 } from '#lib/server/notices/read.ts';
+import { ownerOf } from '#lib/server/team/index.ts';
+import { checkedInScores } from '#lib/server/mediator/scores.ts';
+import { keyView } from '#lib/server/team/key-view.ts';
+import { teamKeyStatus } from '#lib/server/team/key.ts';
 import { ownerDecisions } from '#lib/server/rounds/owner-decisions.ts';
 import { waitingFor } from '#lib/server/rounds/pending.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -70,9 +76,20 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 		above.filter((n) => n.unread).map((n) => n.id),
 		now
 	);
+	// A team's limit on checks is shown to its owner, not sent: a notice always belongs to a document (ADR-0040 rule 7).
+	const owner = await ownerOf(db, locals.account.id);
+	const { ceilings, teamKeys } = limitsNow();
+	const checksHeld = owner
+		? await limitOn(db, owner.organizationId, now, ceilings, teamKeys)
+		: null;
+	// A team key that failed is shown to its owner the same way: a fixed sentence and the time (ADR-0040 rule 10).
+	const keyStatus = owner ? (await teamKeyStatus(db, locals.account.id))?.status : null;
+	const keyFailing = keyView(checkedInScores, keyStatus ?? null).failing;
 	return {
 		documents,
 		waiting,
+		checksHeld,
+		keyFailing,
 		decide,
 		codesLeft: await recoveryCodesLeft(db, locals.account.id),
 		notices: {

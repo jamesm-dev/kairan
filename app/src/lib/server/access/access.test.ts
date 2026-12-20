@@ -483,6 +483,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			const all = [
 				'Visitor sign-in',
 				'Board meeting notes',
+				'Customer promises',
 				'New starter checklist',
 				'Day one handover',
 				'Equipment loans',
@@ -502,6 +503,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			]);
 			expect(await titles('editor@kairan.test')).toEqual([
 				'Visitor sign-in',
+				'Customer promises',
 				'New starter checklist',
 				'Day one handover',
 				'Equipment loans',
@@ -514,6 +516,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			// Fay is only in HR: no Onboarding, Sales or Leadership document, and none the approvers alone reach.
 			expect(await titles('fay@kairan.test')).toEqual([
 				'Visitor sign-in',
+				'Customer promises',
 				'New starter checklist',
 				'Equipment loans',
 				'Parking',
@@ -523,6 +526,7 @@ describe('TSK-D158DB who may do what with a document', () => {
 			]);
 			expect(await titles('approver@kairan.test')).toEqual([
 				'Visitor sign-in',
+				'Customer promises',
 				'New starter checklist',
 				'Day one handover',
 				'Equipment loans',

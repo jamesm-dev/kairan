@@ -20,14 +20,14 @@ Dashboard: /management, dev only
 | 2 | Settle clashes | 13/16 | in-progress |
 | 3 | Agents join in | 26/29 | in-progress |
 | 4 | Owners and upkeep | 11/11 | verified |
-| 5 | Ready for a real team | 1/10 | planned |
+| 5 | Ready for a real team | 9/10 | in-progress |
 
 ## Deployment readiness — Phase 0
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code at 54c000d, at its push on 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. The first try at that push lost 10 iPhone tests to the computer being busy with other work; the second, with nothing else running, passed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 4 code, 2026-12-20
+- [x] **Tests** — 2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at 443ae7d, 2026-12-20: every unit test and 519 browser tests passed, 59 skipped, 3 failed. Two were iPhone pages cut off by a page loading itself again and one a laptop layout check, where a draft another test had left pushed the Kairan style switch onto a line of its own, out from under the pencil; all three passed alone. The Costs test now lets each page settle (c9e0622), and the switch stays under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 5 code, 2026-12-20
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -91,10 +91,10 @@ Built on 2026-12-20 and merged into develop in #52: every task done and every ex
 
 ## Phase 5 — Ready for a real team
 
-- [ ] A full copy downloads, and restoring it into an empty database gives the same documents and record.
-- [ ] The security review has no open serious finding.
+- [x] A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20
+- [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
-- [ ] A monthly cost cap pauses checks and says so.
+- [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
-Started early: the team owner saves the team's own AI key on the Account page, brought forward on 2026-12-17. Nothing uses the key yet, and the rest of this phase is not started.
+Built on its branch on 2026-12-20: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes, all on this computer with the demo people. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes); migrations 0019 and 0020 on Supabase, which need the owner's yes; and the month with a real team, at release.

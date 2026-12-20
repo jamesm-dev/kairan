@@ -312,8 +312,10 @@ export async function setOwner(
 	const { member, doc } = found;
 	const typed = reasonOf(input?.reason);
 	if ('problem' in typed) return problem(typed.problem);
-	const next = input?.ownerId ?? null;
-	if (next !== null && !isId(next)) return problem(NOT_A_PERSON);
+	const typedId = input?.ownerId ?? null;
+	if (typedId !== null && !isId(typedId)) return problem(NOT_A_PERSON);
+	// A typed id may be in capitals: compare it in lower case, as ids are stored.
+	const next = typedId === null ? null : typedId.toLowerCase();
 	if (next === doc.ownerAccountId) return { ok: true };
 
 	// The person named is a current member of this team, not deleted, who can read this document.

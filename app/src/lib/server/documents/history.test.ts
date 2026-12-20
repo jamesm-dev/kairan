@@ -19,7 +19,7 @@ import type { Db, Opened } from '#lib/server/db/types.ts';
 import { openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
 import { seedDemo } from './demo.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
-import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
+import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL, STATUS } from '#lib/clashes.ts';
 import { ownerEdit } from '#lib/server/editor/owner.ts';
 import { advanceDocument, labelsOf } from '#lib/server/rounds/index.ts';
 import { CLASH_NOT_A_CLASH } from '#lib/server/rounds/events.ts';
@@ -525,6 +525,25 @@ describe('TSK-C47CB4 the checker in History', () => {
 		expect((await first('practice')).check).toBe('Checked by the practice checker');
 		await db().update(checkEntry).set({ checker: 'claude' }).where(eq(checkEntry.documentId, s.id));
 		expect((await first('claude')).check).toBe('Checked for clashes');
+	});
+
+	it('TSK-78C2C6 says why a direct change was never checked, once its check ended for good', async () => {
+		const { s, when } = await direct();
+		const first = async () =>
+			(await documentHistory(db(), s.owner, s.id, { checker: 'claude' }))!.entries[0]!;
+		await checked(s, when);
+		const ended = (error: string) =>
+			db()
+				.update(checkEntry)
+				.set({ status: 'failed', error, finishedAt: when })
+				.where(eq(checkEntry.documentId, s.id));
+		await ended('too_large');
+		expect((await first()).check).toBe(STATUS.tooLarge);
+		await ended('answer_unusable');
+		expect((await first()).check).toBe(STATUS.unusable);
+		// Any other failure says what it said before.
+		await ended('checker_failed');
+		expect((await first()).check).toBe('Not checked for clashes yet');
 	});
 
 	it('says nothing about the creation, and a moved step is looked up like any direct change', async () => {

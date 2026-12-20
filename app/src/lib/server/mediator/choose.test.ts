@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import {
-	CLAUDE_EFFORT,
-	CLAUDE_MODEL,
-	TEAM_KEYS_ALLOWED,
-	chooseMediator,
-	type ChooseInput
-} from './choose.ts';
+import { currentPrompt, type ScoredModel } from './scores.ts';
+import { CLAUDE_EFFORT, CLAUDE_MODEL, chooseMediator, type ChooseInput } from './choose.ts';
 
 const team = { provider: 'anthropic', key: 'team-key' };
+const passed: ScoredModel = {
+	company: 'anthropic',
+	model: 'claude-sonnet-5-5',
+	caught: 0.97,
+	correct: 0.93,
+	failed: 0,
+	cases: 60,
+	date: '2027-01-05',
+	set: 'holdout',
+	effort: 'medium',
+	runs: 3,
+	prompt: currentPrompt()
+};
 const claude = (key: string, paidBy: 'team' | 'owner') => ({
 	kind: 'claude',
 	key,
 	paidBy,
-	model: CLAUDE_MODEL,
+	model: paidBy === 'team' ? passed.model : CLAUDE_MODEL,
 	effort: CLAUDE_EFFORT
 });
 
@@ -25,8 +33,8 @@ const rows: [string, ChooseInput, unknown][] = [
 	['unset, laptop, owner key ignored', { hosted: false, ownerKey: 'o' }, { kind: 'practice' }],
 	['unset, laptop, team key ignored', { hosted: false, teamKey: team }, { kind: 'practice' }],
 	[
-		'unset, hosted, team key once allowed',
-		{ hosted: true, teamKey: team, ownerKey: 'o', teamKeysAllowed: true },
+		'unset, hosted, team key for an offered model',
+		{ hosted: true, teamKey: team, ownerKey: 'o', offered: [passed] },
 		claude('team-key', 'team')
 	],
 	['unset, hosted, owner key', { hosted: true, ownerKey: 'o' }, claude('o', 'owner')],
@@ -42,8 +50,8 @@ const rows: [string, ChooseInput, unknown][] = [
 		{ kind: 'off' }
 	],
 	[
-		'claude, laptop, team key once allowed',
-		{ setting: 'claude', hosted: false, teamKey: team, teamKeysAllowed: true },
+		'claude, laptop, team key for an offered model',
+		{ setting: 'claude', hosted: false, teamKey: team, offered: [passed] },
 		claude('team-key', 'team')
 	],
 	[
@@ -53,12 +61,12 @@ const rows: [string, ChooseInput, unknown][] = [
 	],
 	['claude, laptop, no key', { setting: 'claude', hosted: false }, { kind: 'practice' }],
 	[
-		'claude, hosted, team key once allowed, trimmed',
+		'claude, hosted, team key for an offered model, trimmed',
 		{
 			setting: 'claude',
 			hosted: true,
 			teamKey: { provider: 'anthropic', key: '  team-key\n' },
-			teamKeysAllowed: true
+			offered: [passed]
 		},
 		claude('team-key', 'team')
 	],
@@ -73,7 +81,7 @@ const rows: [string, ChooseInput, unknown][] = [
 		{ setting: 'claude', hosted: true, ownerKey: ' ' },
 		{ kind: 'off' }
 	],
-	// Until a model passes the clash test (ADR-0022 rule 5), a team's key is never used.
+	// With no model offered (scores.json lists none today), a team's key is never used (ADR-0040 rule 9).
 	[
 		'unset, hosted, team key waits for the clash test',
 		{ hosted: true, teamKey: team, ownerKey: 'o' },
@@ -92,8 +100,38 @@ describe('chooseMediator', () => {
 		expect(chooseMediator(input)).toEqual(expected);
 	});
 
-	it('uses no team key until a model passes the clash test', () => {
-		expect(TEAM_KEYS_ALLOWED).toBe(false);
+	it('uses no team key while the checked-in scores offer no model', () => {
+		expect(chooseMediator({ hosted: true, teamKey: team, ownerKey: 'o' })).toEqual(
+			claude('o', 'owner')
+		);
+		expect(chooseMediator({ hosted: true, teamKey: team })).toEqual({ kind: 'off' });
+	});
+
+	it('runs a team key on the first offered model of its company, in file order', () => {
+		const other = { ...passed, model: 'claude-haiku-5-5' };
+		const elsewhere: ScoredModel = { ...passed, company: 'openai', model: 'gpt-x' };
+		expect(
+			chooseMediator({
+				hosted: true,
+				teamKey: team,
+				ownerKey: 'o',
+				offered: [elsewhere, other, passed]
+			})
+		).toMatchObject({ paidBy: 'team', model: 'claude-haiku-5-5' });
+		// A company with no offered model has its key ignored, even when another company has one.
+		expect(
+			chooseMediator({
+				hosted: true,
+				teamKey: { provider: 'openai', key: 'x' },
+				ownerKey: 'o',
+				offered: [passed]
+			})
+		).toEqual(claude('o', 'owner'));
+		// Kairan's own key never takes a team key's model.
+		expect(chooseMediator({ hosted: true, ownerKey: 'o', offered: [passed] })).toMatchObject({
+			paidBy: 'owner',
+			model: CLAUDE_MODEL
+		});
 	});
 
 	it('uses Opus 5.5 at medium effort', () => {

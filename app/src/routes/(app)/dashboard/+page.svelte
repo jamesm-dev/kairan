@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { keyFailureWords } from '#lib/key-failure.ts';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import DocumentList from '#lib/ui/DocumentList.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -47,10 +48,30 @@
 		</section>
 	{/if}
 
-	{#if answer.length > 0 || decide.length > 0 || settle.length > 0 || back.length > 0}
+	{#if answer.length > 0 || decide.length > 0 || settle.length > 0 || back.length > 0 || data.checksHeld || data.keyFailing}
 		<section class="space-y-3" aria-labelledby="waiting-heading">
 			<h2 id="waiting-heading" class={panelTitle}>Waiting for you</h2>
 			<ul role="list" class="space-y-1">
+				{#if data.checksHeld}
+					<li>
+						<TileRow icon="activity" title="Checks are waiting" href={resolve('/(app)/team/costs')}>
+							{data.checksHeld === 'site'
+								? "Kairan's monthly limit for checks is reached"
+								: "This team's monthly limit for checks is reached"}
+						</TileRow>
+					</li>
+				{/if}
+				{#if data.keyFailing}
+					<li>
+						<TileRow
+							icon="key"
+							title="Your team’s AI key is not working"
+							href={resolve('/(app)/account')}
+						>
+							{keyFailureWords(data.keyFailing.failure)} Since <Moment at={data.keyFailing.at} />.
+						</TileRow>
+					</li>
+				{/if}
 				{#each answer as doc (doc.id)}
 					<li>
 						<TileRow

@@ -269,7 +269,12 @@ describe('TSK-FD6E81 status words and backoff', () => {
 			checking: 'Checking',
 			off: 'The clash checker is off',
 			practice: 'Checked by the practice checker',
-			checked: 'Checked for clashes'
+			checked: 'Checked for clashes',
+			teamLimit: "Not checked yet: this team's monthly limit for checks is reached",
+			siteLimit: "Not checked yet: Kairan's monthly limit for checks is reached",
+			tooLarge:
+				'Not checked: too large for the clash checker in one go. Split it into smaller changes.',
+			unusable: 'Not checked: the clash checker could not give a usable answer.'
 		});
 		expect(s('unchecked', null)).toBe('Not checked for clashes yet');
 		expect(s('checking', 'claude')).toBe('Checking');
@@ -277,6 +282,23 @@ describe('TSK-FD6E81 status words and backoff', () => {
 		expect(s('checked', 'practice')).toBe('Checked by the practice checker');
 		expect(s('checked', 'claude')).toBe('Checked for clashes');
 		expect(s('checked', 'claude', true)).toBe('Checked for clashes');
+		// A monthly limit holds only a check that is waiting; a checked change and an off checker keep their words.
+		const held = (
+			heldBy: 'team' | 'site' | null,
+			entry: 'unchecked' | 'checked' = 'unchecked',
+			off = false
+		) =>
+			statusWords({
+				entry,
+				checker: entry === 'checked' ? 'claude' : null,
+				mediatorOff: off,
+				heldBy
+			});
+		expect(held('team')).toBe(STATUS.teamLimit);
+		expect(held('site')).toBe(STATUS.siteLimit);
+		expect(held(null)).toBe(STATUS.notChecked);
+		expect(held('team', 'checked')).toBe(STATUS.checked);
+		expect(held('team', 'unchecked', true)).toBe(STATUS.off);
 	});
 	it('backs off 1, 2, 4, 8 minutes, then stops after the last try', () => {
 		const now = new Date('2026-12-18T10:00:00Z');
@@ -287,5 +309,16 @@ describe('TSK-FD6E81 status words and backoff', () => {
 		expect(nextTryAt(5, now)).toBeNull();
 		expect(nextTryAt(6, now)).toBeNull();
 		expect(nextTryAt(100, now)).toBeNull();
+	});
+});
+
+describe('TSK-78C2C6 a check that ended for good says why', () => {
+	it('a too large check and an unusable answer have their own words, after the checker being off', () => {
+		const base = { entry: 'unchecked' as const, checker: null, mediatorOff: false };
+		expect(statusWords({ ...base, failure: 'tooLarge' })).toBe(STATUS.tooLarge);
+		expect(statusWords({ ...base, failure: 'unusable' })).toBe(STATUS.unusable);
+		expect(STATUS.tooLarge).toContain('Split it into smaller changes');
+		expect(statusWords({ ...base, mediatorOff: true, failure: 'tooLarge' })).toBe(STATUS.off);
+		expect(statusWords({ ...base, failure: null })).toBe(STATUS.notChecked);
 	});
 });

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T03:53:41Z",
+  "generatedAt": "2026-12-20T11:52:05Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -197,25 +197,25 @@
     {
       "n": 5,
       "name": "Ready for a real team",
-      "status": "planned",
+      "status": "in-progress",
       "goal": "A team outside the project runs a real SOP on Kairan for a month and trusts it.",
       "demo": "\"This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on day 3, and found out.\"",
       "exitCriteria": [
         {
-          "text": "A full copy downloads, and restoring it into an empty database gives the same documents and record.",
-          "done": false
+          "text": "A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20",
+          "done": true
         },
         {
-          "text": "The security review has no open serious finding.",
-          "done": false
+          "text": "The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20",
+          "done": true
         },
         {
           "text": "An organization runs the mediator on its own key, on a model that met the bar.",
           "done": false
         },
         {
-          "text": "A monthly cost cap pauses checks and says so.",
-          "done": false
+          "text": "A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20",
+          "done": true
         },
         {
           "text": "One team runs a real SOP for 30 days, and at least half its members open the decision record — at release",
@@ -1621,8 +1621,8 @@
         {
           "id": "TSK-BF6306",
           "text": "Only models that met the bar on the labelled set are offered, each with its score and date",
-          "description": "",
-          "done": false,
+          "description": "verified by scores.test.ts (offered only for a held-back run at the app's effort with 3 or more runs, no failed checks, the bar met and the current instructions), record.test.ts (`--record` refuses anything else before a paid call), key-view.test.ts (Account lists each with its score and date) and worker.teamkey.test.ts (a team key runs only an offered model, and none while the list is empty), 5c83fe9 and 711e2bc, 2026-12-20. None is offered yet: no paid scoring run has been made",
+          "done": true,
           "priority": "low",
           "points": 2
         },
@@ -1637,8 +1637,8 @@
         {
           "id": "TSK-E91020",
           "text": "A key that fails says so to the Admin, and checks wait rather than switching to the owner's key",
-          "description": "",
-          "done": false,
+          "description": "verified by worker.teamkey.test.ts (401, 402, a credit-balance 400, 403 and 404 mark the key once with a fixed code and none of the company's words; its checks wait and never use Kairan's key; a key that will not open waits and gives up after 7 days; a key saved since is not blamed), key-failure.test.ts and key-view.test.ts (the team owner sees the reason and since when), 5c83fe9 and 711e2bc, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         }
@@ -1647,7 +1647,7 @@
     {
       "title": "Safe To Rely On",
       "phase": 5,
-      "status": "planned",
+      "status": "in-progress",
       "theme": "Knowing Why",
       "sources": [
         "Append-Only Event Log",
@@ -1657,48 +1657,48 @@
         {
           "id": "TSK-0CCC77",
           "text": "An Admin downloads a full copy of the organization's documents and record, and a restore from it is tested",
-          "description": "",
-          "done": false,
+          "description": "verified by backup.test.ts (only the team owner, with their password, gets a signed zip holding exactly the team's rows and no secret; a restore puts every row back and the pages read the same; it refuses an edited file, another migration, another team's rows and a database that already holds the team), columns.test.ts (every column is copied or left out on purpose), backup.e2e.ts and phase5-demo.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 5
         },
         {
           "id": "TSK-B58243",
           "text": "A creator can reset a member's access with a one-time link, since no email is sent in v1",
-          "description": "",
-          "done": false,
+          "description": "verified by reset.test.ts (only the team owner makes one, never for themselves in any letter case; 32 random bytes kept as SHA-256 only, 24 hours, one use even when two arrive at once, withdrawn by a new link, by leaving or by removal; using it sets a password, ends sessions and replaces the recovery codes), empty-password.test.ts (an account with no password is refused outright), backup.test.ts (the restore command's link for the team owner), reset.e2e.ts and phase5-demo.e2e.ts, 62d3d42 and 76fed29, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-AA9A8B",
           "text": "A privacy page says what is sent to the AI, what is stored, and what an erasure request does",
-          "description": "",
-          "done": false,
+          "description": "verified by privacy.test.ts (it names the one AI company the app calls, lists exactly the cookies the code sets, and sends no script), team-key-claim.test.ts (what it says about a team's own key stays true while no model is offered) and privacy.e2e.ts (there signed out, linked from sign-in and the Account page), 4364679 and 5c83fe9, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-78C2C6",
           "text": "A security review of sign-in, invites, tokens and access has no open serious finding",
-          "description": "",
-          "done": false,
+          "description": "verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc in three parts; the one serious finding, Claude answers that were never counted, and every moderate one fixed), worker.cost.test.ts and claude.test.ts (every call counted whatever its answer, a timeout at the most it could cost), audit-accounts.test.ts and forms.test.ts (no session or password change survives a reset made meanwhile; keys and open links withdrawn), limit.test.ts (heavy downloads limited before anything is read), backup.test.ts and backup.e2e.ts (copies throttled), 7402ba2, cda4fed and 443ae7d, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         },
         {
           "id": "TSK-8A16AE",
           "text": "The main screens pass automated accessibility checks and a keyboard walk-through",
-          "description": "",
-          "done": false,
+          "description": "verified by a11y.e2e.ts (axe finds no serious or critical problem on the main screens, signed out and signed in, and the keyboard alone goes from sign-in to another member agreeing), c85039f, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 2
         },
         {
           "id": "TSK-1E2A52",
           "text": "Costs are visible: checks run, tokens used and the estimate for the month, with a cap that pauses checks visibly",
-          "description": "",
-          "done": false,
+          "description": "verified by costs.test.ts (this month and last by payer and model; the team cap and Kairan's ceilings hold checks, passed by at most one batch; failed and lost calls counted; held teams cannot starve the others), prices.test.ts, costs.e2e.ts (a low limit holds the check and says so, raising it lets it run; only the team owner sees Costs), demo.test.ts and phase5-demo.e2e.ts, 6a52a63, 76fed29 and d3bb3de, 2026-12-20",
+          "done": true,
           "priority": "low",
           "points": 3
         }
@@ -1717,7 +1717,7 @@
   ],
   "metrics": {
     "tasksTotal": 153,
-    "tasksDone": 135,
+    "tasksDone": 143,
     "epicsTotal": 22,
     "epicsDone": 13,
     "phasesTotal": 6,
@@ -1737,12 +1737,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code at 54c000d, at its push on 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. The first try at that push lost 10 iPhone tests to the computer being busy with other work; the second, with nothing else running, passed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at 443ae7d, 2026-12-20: every unit test and 519 browser tests passed, 59 skipped, 3 failed. Two were iPhone pages cut off by a page loading itself again and one a laptop layout check, where a draft another test had left pushed the Kairan style switch onto a line of its own, out from under the pencil; all three passed alone. The Costs test now lets each page settle (c9e0622), and the switch stays under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 4 code, 2026-12-20"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 5 code, 2026-12-20"
     },
     {
       "name": "Pull requests",

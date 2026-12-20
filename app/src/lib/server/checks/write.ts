@@ -5,7 +5,7 @@
  * is signed with the checker's own label, never a person's. Nothing here touches a section, a submission or
  * an answer: the checker only advises.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { checkerName, type Checker } from '#lib/clashes.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
@@ -39,12 +39,37 @@ export class Requeue extends Error {}
 export type Outcome = {
 	checker: Checker;
 	model: string;
+	/** What THIS run's calls used, not a total: it is added to what the entry already carries (ADR-0040). */
 	tokensIn: number;
 	tokensOut: number;
 	ms: number;
 	misquoted: number | null;
 	now: Date;
 };
+
+/** A token count raised by `n` in the database itself, so what another worker added meanwhile is never overwritten. */
+const plus = (column: typeof checkEntry.tokensIn | typeof checkEntry.tokensOut, n: number) =>
+	sql`least(${column}::bigint + ${n}, 2000000000)`;
+
+/** The columns that add a run's tokens to the entry's own. */
+export const addedTokens = (tokensIn: number, tokensOut: number) => ({
+	tokensIn: plus(checkEntry.tokensIn, tokensIn),
+	tokensOut: plus(checkEntry.tokensOut, tokensOut)
+});
+
+/** Adds tokens a call spent to the entry whoever holds it now (this worker lost it): the limits count them. */
+export async function addTokens(
+	db: Db,
+	entryId: string,
+	tokensIn: number,
+	tokensOut: number
+): Promise<void> {
+	if (!(tokensIn > 0) && !(tokensOut > 0)) return;
+	await db
+		.update(checkEntry)
+		.set(addedTokens(tokensIn, tokensOut))
+		.where(eq(checkEntry.id, entryId));
+}
 
 /** The entry's `taken_until`, which is how a worker proves the entry is still its own. */
 export type Lease = { entry: CheckEntry; lease: Date };
@@ -62,12 +87,15 @@ async function finish(tx: Db, { entry, lease }: Lease, o: Outcome | null, now: D
 				? {
 						checker: o.checker,
 						model: o.model,
-						tokensIn: o.tokensIn,
-						tokensOut: o.tokensOut,
+						...addedTokens(o.tokensIn, o.tokensOut),
 						ms: o.ms,
 						misquoted: o.misquoted
 					}
-				: { checker: null, paidBy: null })
+				: {
+						checker: null,
+						// What a call cost stays with whoever paid it: an entry with tokens keeps its payer.
+						paidBy: sql`case when ${checkEntry.tokensIn} + ${checkEntry.tokensOut} > 0 then ${checkEntry.paidBy} end`
+					})
 		})
 		.where(
 			and(
@@ -109,6 +137,8 @@ export async function finishQuietly(
 		await finish(db, l, paid, now);
 	} catch (error) {
 		if (!(error instanceof Lost)) throw error;
+		// Another worker has the entry: what this call cost is still added to it.
+		if (paid) await addTokens(db, l.entry.id, paid.tokensIn, paid.tokensOut);
 	}
 }
 
@@ -386,11 +416,8 @@ export async function writeSuggestions(
 ): Promise<void> {
 	if (w.suggestions.length === 0) {
 		// Nothing to offer: nothing changed that a record could tell of. The entry is still finished.
-		try {
-			await finish(db, l, w.outcome, w.ctx.now);
-		} catch (error) {
-			if (!(error instanceof Lost)) throw error;
-		}
+		// Lost is left to the caller, which adds what the call cost to the entry.
+		await finish(db, l, w.outcome, w.ctx.now);
 		return;
 	}
 	await record(

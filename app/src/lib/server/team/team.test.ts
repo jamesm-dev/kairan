@@ -822,6 +822,7 @@ describe('teams', () => {
 						'HR',
 						[
 							'Visitor sign-in',
+							'Customer promises',
 							'New starter checklist',
 							'Equipment loans',
 							'Parking',
@@ -839,12 +840,12 @@ describe('teams', () => {
 			const otherTeam = (await teamOverview(d, other!.id, T0))!;
 			expect(otherTeam.name).toBe('Other team');
 			expect(otherTeam.id).not.toBe(overview.id);
-			expect(await d.$count(document)).toBe(12);
+			expect(await d.$count(document)).toBe(13);
 			expect(await d.$count(documentShare)).toBe(1);
 			const entriesNow = await d.$count(event);
 			expect(await seedDemoAccount(d, later(2000))).toBe(false);
 			expect(await d.$count(event)).toBe(entriesNow);
-			expect(await d.$count(document)).toBe(12);
+			expect(await d.$count(document)).toBe(13);
 			expect(dept('Leadership').memberIds).toEqual([]);
 			expect(dept('HR').memberIds).toContain(byEmail('editor@kairan.test').accountId);
 			expect(dept('HR').memberIds).not.toContain(byEmail('viewer@kairan.test').accountId);

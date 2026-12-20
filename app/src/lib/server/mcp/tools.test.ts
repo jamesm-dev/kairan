@@ -3,7 +3,7 @@
  * /mcp, and what the record says about it afterwards.
  */
 import { asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
 import { document, event, notice, section } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -290,6 +290,21 @@ describe('the tools an assistant has', () => {
 		expect(kept.text).toBe(CHANGED + 'More.\n');
 		expect(await discardIfUnchanged(db(), ben, s.id, kept)).toBe(true);
 		expect((await openEditor(db(), ben, s.id))!.draft).toBeNull();
+	});
+
+	it('TSK-78C2C6 B3 a line that is no id is not found, and nothing typed reaches the database or the log', async () => {
+		const { s, keys } = await team();
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			for (const line of ['x', 'MARKER typed by a helper\nforged log line', '', ' '.repeat(40)]) {
+				expect(
+					await call(db(), keys.ben.token, 'get_decision_record', { documentId: s.id, line })
+				).toMatchObject({ ok: false, problem: NOT_FOUND, isError: true });
+			}
+			expect(logged).not.toHaveBeenCalled();
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('answers an outsider, a stranger and an unknown document with one and the same not found', async () => {

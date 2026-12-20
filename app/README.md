@@ -69,7 +69,8 @@ One place picks it: `src/lib/server/mediator/choose.ts`, from `MEDIATOR`, where 
 - `MEDIATOR=off` turns checking off. Everything else in Kairan works the same, and each change reads "The clash
   checker is off".
 - On the published site, with nothing set, it is Claude on Kairan's own key, or off when there is no key.
-  ADR-0031 has the whole table. Teams' own saved keys stay unused until a model passes the clash test.
+  ADR-0031 has the whole table, amended by ADR-0040: a team's own saved key is used only for a model with a passing
+  score in `evals/mediator/scores.json` (see "A team's own key" under Phase 5), and none is recorded yet.
 - The browser tests always use the practice checker (the `ai-off` project turns it off), whatever `.env` says,
   so running them never costs money.
 
@@ -89,6 +90,140 @@ The demo is only in a local copy. Sign-in shows the demo account; the others use
 4. Sign out and sign in as `writer@kairan.test`. The clash is waiting for you, with the other person's words and
    reason quoted. Keep your line, accept theirs, or say it is not a clash.
 5. Start again by deleting `.pglite/`. `demo@kairan.test` is the team owner and sees everything.
+
+## Phase 5: ready for a real team
+
+### Try Phase 5 on your computer
+
+Phase 5 adds what a real team needs: what checks cost and a monthly limit, a full copy of the team to keep, access reset links for someone who lost their password, and a privacy page. Run `pnpm dev` in `app/`. The demo is only in a local copy; everyone uses the password `demo-password`, and you sign in as `demo@kairan.test`, the team owner, for steps 1 to 3.
+
+The demo has a document, **Customer promises**, that the owner changed four times last month and three times this month. The free practice checker checked each change at the time, so Costs has both months. The limit is set $5 above this month's estimate, room for a few hundred practice checks, and `viewer@kairan.test` has an open access reset link.
+
+1. **Costs and the limit.** Open Team, then Costs. This month and last month show by who paid and by model, with a row marked "practice, no money spent". Set the limit to 0, change any document (for example, edit one of your own), and open its Activity: the change says "Not checked yet: this team's monthly limit for checks is reached", and the Dashboard says checks are waiting. Put the limit back (the page showed the old value first) and the check runs within a minute.
+2. **A full copy.** Open Team, then Full copy, give your password, and download the zip. A team makes one copy every ten minutes and ten a day, so a second try straight away says to wait. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
+3. **A reset link, end to end.** On Team, a member shows "Access reset link open until …" with Withdraw: that is the link the demo made for `viewer@kairan.test` (it lasts 24 hours from when the demo was made; its address was never kept). To try one, press "Reset access" beside `lead@kairan.test`, copy the link (it shows once), and open it in a private window. Choose a new password, see the ten new recovery codes, and sign in with it. This changes that person's demo password: delete `.pglite/` to start again.
+4. **The privacy page.** Open `/privacy` signed out: what Kairan keeps, what goes to the AI company, the cookies, and how long things are kept.
+5. **Accessibility.** In `app/`, `pnpm test:e2e --project=iphone tests/a11y.e2e.ts` checks the main screens with axe, signed out and signed in, and walks the keyboard from sign-in to another member agreeing.
+
+The demo's Phase 5 pieces are made through the same services as anything else, once: starting the dev server again adds nothing. The proof is `src/lib/server/accounts/demo.test.ts` and `tests/phase5-demo.e2e.ts`.
+
+### The full copy of a team, and putting it back
+
+The team owner downloads one signed file of the team's documents and whole record: **Team, then Full copy**
+(`/team/backup`). The page asks for the password again, and answers with a zip. It is built from the written
+list in `src/lib/server/backup/columns.ts`: every table and column is either copied or left out, and a test
+(`columns.test.ts`) fails when the database gains one that is in neither, or a kind of entry in the record
+that the list does not know. Left out: password hashes, sessions, recovery codes, assistants' keys, invite
+and reset links, the sealed team key, drafts, notices and emails, the words people gave their assistants, and
+wording suggestions (their entries stay, with their words empty). It is signed with a key drawn from
+`TEAM_KEY_SECRET` under its own label, so without that secret the page says a full copy is not switched on
+(on your computer, a secret kept next to the data stands in, as for the team key). It is built in memory, with the
+size limit one published request can return; above it the page says so and nothing is half sent. A team makes
+one copy every ten minutes and at most ten a day; a try past that says when to come back, before any table is read.
+
+To put a team back, whoever runs Kairan uses a command, never a page. It goes into a database that is migrated
+and nobody uses yet. The database address and the secret go in a git-ignored env file, `app/.env.restore`
+(`.env.*` is ignored), which `pnpm restore` loads. **Never type either value on the command line**: it would stay
+in the shell's history. Node lets a variable already set in the shell win over the file, so unset `DATABASE_URL` and
+`TEAM_KEY_SECRET` in the shell first.
+
+```
+# app/.env.restore, one line each (the real values: the same TEAM_KEY_SECRET the site that made the copy used)
+DATABASE_URL=<the database address>
+TEAM_KEY_SECRET=<the secret>
+```
+
+```
+# in app/
+pnpm restore <file> --check        # reads and tries everything, writes nothing
+pnpm restore <file>                # restores, then prints the owner's one-time link, once
+pnpm restore --link <team id>      # makes that link again if it could not be made
+```
+
+It refuses a wrong signature, an edited file, another format or migration, a file or an unpacked table bigger
+than it should be, rows of another team, a database that already holds the team or any id of the copy (an account
+already there with the same id and email is kept), and writes nothing then. With no `TEAM_KEY_SECRET` it refuses
+at once: nothing stands in for it. Everyone comes back with an empty password and gets in through a one-time link;
+the team owner adds the team key again.
+
+Try it on your computer, with a copy made by `pnpm dev`. A copy is signed under the secret of the place that made
+it, and `pnpm dev` keeps its secret in `app/.pglite.secret` (next to its data in `app/.pglite`):
+
+1. Download a copy from Team, then Full copy, signed in as the demo owner.
+2. Make `app/.env.restore` with `DATABASE_URL=.pglite-restore` (a new folder, made and migrated by the command) and
+   `TEAM_KEY_SECRET=` followed by the whole text of `app/.pglite.secret`. Copy it with an editor, not a command line.
+3. Run `pnpm restore <the downloaded zip> --check`, then `pnpm restore <the zip>`. The last
+   step needs the access-link service of ADR-0041; without it the data is restored and it says the link was not made.
+4. Delete `app/.env.restore`, and `app/.pglite-restore` when you are done.
+
+The proof is `src/lib/server/backup/backup.test.ts`; the download is `tests/backup.e2e.ts`. The decision is ADR-0039.
+
+### Access reset links (ADR-0041)
+
+A person who lost their password and their recovery codes gets back in through a link the team owner makes. No email is sent.
+
+1. As the team owner, open Team and press "Reset access" beside a member. The link is shown once: copy it and give it to them yourself, not in a chat where a preview robot opens links (opening it does not use it, but the page shows their email and team). It works once, for 24 hours. A new link withdraws the older one; "Withdraw" ends it.
+2. They open it signed out (`/reset/<link>`), see whose access it is, choose a new password (the sign-up rules) and whether to withdraw their assistants' keys, and then see ten new recovery codes once. Every session of that account ends and the old codes stop working.
+3. Their Account page says when the access was last reset and by whom. The record holds who it was for and by whom, never the link.
+
+Only a SHA-256 of the link is stored. Leaving or being removed withdraws an open link, and using one checks again that the person is still in the team. The code is in `src/lib/server/accounts/reset.ts`; `makeRestoreLink` is what the restore of a full copy calls for the team owner.
+
+### The privacy page
+
+`/privacy` is a public page, in `src/routes/privacy/`, linked from the sign-in page and the
+Account page. It is plain text with no script (`csr = false`). Every sentence on it has to stay true of the code
+and the decision records: when you change what is stored, what goes to the AI company, a cookie, or what
+a full copy holds, change the page in the same piece of work. `privacy.test.ts` pins the cookies it
+lists and that it names no AI company the app does not call; `tests/privacy.e2e.ts` walks it with script
+off.
+
+### Costs and the monthly limits
+
+The team owner's **Team, Costs** page adds up the checks of this month and last month, by who paid (Kairan's key
+or the team's) and by model, with tokens and an estimate. It is an estimate from the tokens and a price list in
+`src/lib/server/checks/prices.ts`, in calendar months (UTC), not the AI company's bill. The free practice checker
+records the tokens a Claude check of the same text would use, marked "practice, no money spent".
+
+- **The team's limit** starts at $20 a month. When the month's estimate reaches it, new checks wait, untouched,
+  and each change says "Not checked yet: this team's monthly limit for checks is reached". They run, oldest first,
+  when the month turns or the owner raises the limit. The team owner sees it under "Waiting for you" on the
+  Dashboard; nothing is sent, because a notice always belongs to a document.
+- **Kairan's ceilings** are for whoever runs Kairan: `CHECKS_TEAM_CEILING` (most one team may cost on Kairan's
+  key a month, default 20 dollars) and `CHECKS_SITE_CEILING` (all teams together, default 100). A team's limit
+  cannot be set above the team ceiling while Kairan pays; at the site ceiling every team's checks on Kairan's key
+  wait ("Kairan's monthly limit for checks is reached"). A setting that is not a whole number stops the site from
+  starting. Neither is ever read as "no limit".
+- Try it on your computer: sign in as `demo@kairan.test`, open Team, Costs, set the limit to 0, change a
+  document, and watch Activity say the check waits. Raise the limit and it is checked within a minute.
+- A limit is read in the same transaction that takes entries, so a month can pass it only by what was already
+  running (a worker takes three at a time). A call that answered and then failed is counted too: its tokens are kept
+  on the entry and counted in the month of its last try, so a document whose check keeps failing still reaches the
+  limit. The schedule does not start the worker for entries a limit holds.
+- Known limit: an entry that failed late in one month and is taken again in the next keeps its earlier tokens, so its
+  earlier spending moves into the new month, and last month's figure can drop after the fact. Only an entry still
+  retrying across the turn is affected.
+
+### A team's own key (ADR-0040 rules 8 to 10, ADR-0031 amended)
+
+A team's saved key is used only for a model that has a recorded passing score. `evals/mediator/scores.json` lists
+each model scored on the labelled set: company, model, catch rate, correct rate, failed checks, set size, day, set,
+effort, runs and prompt hash. It
+is read by `src/lib/server/mediator/scores.ts`, which offers an entry only when it is well formed, its company has an
+adapter (Anthropic's) and it met the bar in `evals/mediator/score.ts` with no failed check. The list is empty today,
+so no team key is used and the Account page says so. A team key then runs the first offered model of its company, in
+file order; Kairan's own key keeps `CLAUDE_MODEL`.
+
+- `pnpm eval:mediator --mediator claude --model <id> --set holdout --runs 3 --record` (PAID, the owner's yes first)
+  adds the scored model to the file (worst of the runs), or replaces the entry of the same company and model. It
+  refuses, before any call, `--mediator practice`, `--limit`, the wording task, any set but `holdout`, any effort
+  but the app's, and fewer than 3 runs. The entry keeps the set, effort, runs and a hash of the clash instructions:
+  a change to those instructions voids every score, and the loader offers only entries with the current hash. The change to the file is a reviewed pull request.
+- A key that fails is written on the key (`team_key.failed_at`, `failure`: refused, no_credit, gone, other; never the
+  company's own message) with one `key.failed` entry for the failure, not for each retry. Checks wait as before
+  (30 minutes, given up after 7 days) and never move to Kairan's key. The first success clears it with
+  `key.working`; saving a new key clears it too. The team owner sees it on the Dashboard and the Account page.
+- The team's cap may go past Kairan's team ceiling whenever its checks run on its own key (a saved key from a company with an offered model). A failing key still counts as
+  the team's own: its checks wait for it and never move to Kairan's key.
 
 ## Try Phase 4 on your computer
 
@@ -186,6 +321,7 @@ The scripted proof that an assistant gets the same result as the pages is
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
 | `src/lib/server/checks/`, `findings/`         | The waiting line and its worker, and what the checker found                |
+| `src/lib/server/backup/`                      | The full copy of a team, and its restore                                   |
 | `src/lib/server/agents/`, `mcp/`              | Keys, and the tools an assistant calls at `/mcp`                           |
 | `src/lib/server/notices/`, `live/`, `email/`  | Notices, live signals, the outbox and the emails                           |
 | `tools/kairan-channel/`                       | The live helper for Claude Code                                            |

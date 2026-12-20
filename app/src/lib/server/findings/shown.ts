@@ -10,6 +10,7 @@
  */
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { checkerName, statusWords, type Checker } from '#lib/clashes.ts';
+import { heldFor, type Limits } from '#lib/server/checks/costs.ts';
 import {
 	checkEntry,
 	document,
@@ -104,11 +105,18 @@ const ENTRY = {
 	done: 'checked'
 } as const;
 
+/** Waiting for a worker: waiting, or taken by a worker whose time has run out. */
+const waits = (e: { status: string; takenUntil: Date | null }, now: Date | undefined) =>
+	e.status === 'waiting' ||
+	(e.status === 'taken' && !!now && (e.takenUntil?.getTime() ?? 0) <= now.getTime());
+
 export async function checksShown(
 	db: Db,
 	actorId: string,
 	documentId: string,
-	checker: CheckerInUse
+	checker: CheckerInUse,
+	/** Kairan's ceilings and the time: given, a change whose check a monthly limit holds says so (ADR-0040). */
+	limits?: Limits
 ): Promise<Done<ChecksShown>> {
 	const who = await reader(db, actorId, documentId);
 	if (!who) return problem(NOT_FOUND);
@@ -171,12 +179,34 @@ export async function checksShown(
 					)
 					.orderBy(desc(suggestion.at), desc(suggestion.id));
 
+	const heldBy =
+		limits && !mediatorOff && [...newest.values()].some((e) => waits(e, limits.now))
+			? await heldFor(db, who.member.organizationId, limits)
+			: null;
 	const changes = waiting.map((change): ChangeChecked => {
 		const e = newest.get(change.id);
 		// Done with no checker was finished quietly (superseded, revised or skipped): it never checked anything.
-		const state = e && !(e.status === 'done' && !e.checker) ? ENTRY[e.status] : 'unchecked';
+		const state =
+			e && !(e.status === 'done' && !e.checker)
+				? e.status === 'taken' && limits && waits(e, limits.now)
+					? 'unchecked'
+					: ENTRY[e.status]
+				: 'unchecked';
 		const by = state === 'checked' ? e!.checker : null;
-		const status = statusWords({ entry: state, checker: by, mediatorOff });
+		const status = statusWords({
+			entry: state,
+			checker: by,
+			mediatorOff,
+			heldBy: e && waits(e, limits?.now) ? heldBy : null,
+			failure:
+				e?.status !== 'failed'
+					? null
+					: e.error === 'too_large'
+						? 'tooLarge'
+						: e.error === 'answer_unusable'
+							? 'unusable'
+							: null
+		});
 		const own = steps.filter((s) => s.submissionId === change.id);
 		const found = e ? findings.filter((f) => f.checkId === e.id) : [];
 		return {

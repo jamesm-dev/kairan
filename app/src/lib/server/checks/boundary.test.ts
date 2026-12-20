@@ -16,7 +16,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { setTeamKey, teamKeyFor } from '#lib/server/team/key.ts';
 import type { Mediator } from '../mediator/mediator.ts';
-import { DAY_3, LOCK, practiceDeps, world } from './world.fixture.ts';
+import { DAY_3, fakeSdk, LOCK, practiceDeps, world } from './world.fixture.ts';
 import { drain } from './worker.ts';
 
 const files = (dir: string): string[] =>
@@ -24,7 +24,7 @@ const files = (dir: string): string[] =>
 		d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith('.ts') ? [join(dir, d.name)] : []
 	);
 
-// The team's key is opened by nothing until a model has passed the clash test (ADR-0022 rule 5).
+// The team's key is opened by nothing while no model is offered in scores.json (ADR-0040 rule 9).
 vi.mock('#lib/server/team/key.ts', async (original) => {
 	const actual = await original<typeof import('#lib/server/team/key.ts')>();
 	return { ...actual, teamKeyFor: vi.fn(actual.teamKeyFor) };
@@ -65,6 +65,7 @@ describe('a hostile checker', () => {
 			const before = await snapshot();
 			const last = (await w.events()).at(-1)!.id;
 			const hostile: Mediator = {
+				usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 				check: () =>
 					Promise.resolve({
 						contradictions: [
@@ -127,23 +128,17 @@ describe('a team’s saved key', () => {
 				await setTeamKey(w.db, w.s.owner, { provider: 'anthropic', key }, LOCK, w.at(0))
 			).toEqual({ ok: true });
 			await w.submit(w.s, w.ben, DAY_3, 'Why.', w.at(1));
-			const client = {
-				messages: {
-					parse: () =>
-						Promise.resolve({
-							parsed_output: { contradictions: [], labels: [{ change: 'c1', label: 'other' }] },
-							usage: { input_tokens: 1, output_tokens: 1 },
-							model: 'm',
-							stop_reason: 'end_turn'
-						})
-				}
-			};
+			const { client } = fakeSdk({
+				answer: { contradictions: [], labels: [{ change: 'c1', label: 'other' }] },
+				usage: { input_tokens: 1, output_tokens: 1 },
+				model: 'm'
+			});
 			await drain(w.db, w.at(1), {
 				hosted: true,
 				lock: LOCK,
 				setting: 'claude',
 				ownerKey: 'owner-key-for-a-test',
-				client: () => client as never
+				client: () => client
 			});
 			expect((await w.entries())[0]).toMatchObject({
 				status: 'done',
@@ -155,4 +150,35 @@ describe('a team’s saved key', () => {
 			await w.opened.close();
 		}
 	});
+});
+
+describe('the scheduled tick stays light', () => {
+	it('bundles no AI client, schema library, in-process database or $app module', async () => {
+		// What is really bundled, not the source text: the tick imports the settings and the limits, and one stray
+		// import (the clash prompt in claude.ts once pulled in the Anthropic client and zod) doubles its size.
+		const { build } = await import('vite');
+		const out = await build({
+			configFile: false,
+			logLevel: 'silent',
+			root: process.cwd(),
+			ssr: { noExternal: true },
+			resolve: { conditions: ['node'] },
+			build: {
+				write: false,
+				ssr: 'netlify/functions/tick.ts',
+				minify: false,
+				rollupOptions: { external: [/^node:/] }
+			}
+		});
+		const chunk = (Array.isArray(out) ? out[0] : out) as {
+			output: { modules: Record<string, unknown> }[];
+		};
+		const ids = Object.keys(chunk.output[0]!.modules);
+		expect(ids.length).toBeGreaterThan(50);
+		expect(ids.some((id) => id.includes('netlify/functions/tick.ts'))).toBe(true);
+		const heavy = ids.filter((id) =>
+			/[\\/](@anthropic-ai|@electric-sql)[\\/]|[\\/]zod[\\/]|zod@|pglite|\$app/.test(id)
+		);
+		expect(heavy).toEqual([]);
+	}, 60_000);
 });

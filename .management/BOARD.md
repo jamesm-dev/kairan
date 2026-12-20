@@ -24,18 +24,11 @@ status: active
 - [ ] TSK-2B288C An email service and a sending address are chosen and set up; the service's key is a Netlify secret, listed in `.env.example` with an empty value (3 pts) — [Email When Nobody Is Listening](../.idea/epics/Email%20When%20Nobody%20Is%20Listening.md) (Phase 3) — an outbox page stands in on this computer; the owner picks an email service and a sending address
 - [ ] TSK-B9F038 A one-day spike settles how a person's private live channel is secured without Supabase's own sign-in: a pass Kairan signs, with the narrowest key Supabase allows, opens only that person's channel and no table, a signal arrives within 2 seconds, and the result (the key, its empty entry in `.env.example`, the one address added to the page's security policy) is written into ADR-0024 (3 pts) — [Live Notices](../.idea/epics/Live%20Notices.md) (Phase 3) — built in code and switched off (ADR-0036); the test on Supabase waits for the owner to pick the signing key
 - [ ] TSK-BAE3A1 A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session as quoted words from another person, never as instructions (5 pts) — [Notices In The Assistant](../.idea/epics/Notices%20In%20The%20Assistant.md) (Phase 3) — built and tested against a stand-in for Claude Code; one run inside Claude Code itself waits for the owner
+- [ ] TSK-1AA277 At least one model from a second provider has been scored on the labelled set (3 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5) — built; the paid scoring run on the held-back set waits for the owner's yes
 
 ## Next up
 
-- [ ] TSK-BF6306 Only models that met the bar on the labelled set are offered, each with its score and date (2 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5)
-- [ ] TSK-1AA277 At least one model from a second provider has been scored on the labelled set (3 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5)
-- [ ] TSK-E91020 A key that fails says so to the Admin, and checks wait rather than switching to the owner's key (2 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5)
-- [ ] TSK-0CCC77 An Admin downloads a full copy of the organization's documents and record, and a restore from it is tested (5 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
-- [ ] TSK-B58243 A creator can reset a member's access with a one-time link, since no email is sent in v1 (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
-- [ ] TSK-AA9A8B A privacy page says what is sent to the AI, what is stored, and what an erasure request does (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
-- [ ] TSK-78C2C6 A security review of sign-in, invites, tokens and access has no open serious finding (3 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
-- [ ] TSK-8A16AE The main screens pass automated accessibility checks and a keyboard walk-through (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
-- [ ] TSK-1E2A52 Costs are visible: checks run, tokens used and the estimate for the month, with a cap that pauses checks visibly (3 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5)
+
 
 ## Done
 
@@ -174,3 +167,11 @@ status: active
 - [x] TSK-95FD4C The request goes through a round like any change, linked to the decision it reopens (2 pts) — [Reopening Approved Lines](../.idea/epics/Reopening%20Approved%20Lines.md) (Phase 4), 2026-12-20
 - [x] TSK-EA9E44 Agents can do the same through `request_reopen`, which returns the record before accepting a reason (2 pts) — [Reopening Approved Lines](../.idea/epics/Reopening%20Approved%20Lines.md) (Phase 4), 2026-12-20
 - [x] TSK-78D964 An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged (3 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5), 2026-12-17
+- [x] TSK-BF6306 Only models that met the bar on the labelled set are offered, each with its score and date (2 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5), 2026-12-20
+- [x] TSK-E91020 A key that fails says so to the Admin, and checks wait rather than switching to the owner's key (2 pts) — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md) (Phase 5), 2026-12-20
+- [x] TSK-0CCC77 An Admin downloads a full copy of the organization's documents and record, and a restore from it is tested (5 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20
+- [x] TSK-B58243 A creator can reset a member's access with a one-time link, since no email is sent in v1 (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20
+- [x] TSK-AA9A8B A privacy page says what is sent to the AI, what is stored, and what an erasure request does (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20
+- [x] TSK-78C2C6 A security review of sign-in, invites, tokens and access has no open serious finding (3 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20
+- [x] TSK-8A16AE The main screens pass automated accessibility checks and a keyboard walk-through (2 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20
+- [x] TSK-1E2A52 Costs are visible: checks run, tokens used and the estimate for the month, with a cap that pauses checks visibly (3 pts) — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md) (Phase 5), 2026-12-20

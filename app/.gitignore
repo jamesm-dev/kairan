@@ -29,5 +29,7 @@ test-results
 /.pglite
 /.pglite.lock
 /.pglite.secret
+/.pglite-restore
+/.pglite-restore.lock
 /reports
 /playwright-report

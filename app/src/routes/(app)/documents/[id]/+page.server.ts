@@ -12,6 +12,7 @@ import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/serve
 import { catchUp } from '#lib/server/rounds/index.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
 import { actorOf, answer, text } from '../../team/form.ts';
+import { limitsNow } from '#lib/server/limits-now.ts';
 import { checkerInUse, loadChecks } from './checks.ts';
 import { pendingActions } from './pending.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -35,14 +36,17 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 		budget,
 		known: page.document.archivedAt ? undefined : held
 	});
+	// One set of limits for the whole load: each team's answer is worked out once.
+	const limits = limitsNow();
 	const history = await documentHistory(db, locals.account.id, params.id, {
 		older: olderFrom(url),
 		budget,
 		permissions: held,
-		checker: checkerInUse()
+		checker: await checkerInUse(db, params.id),
+		limits
 	});
 	if (!pending || !history) error(404, 'There is no document here.');
-	const checks = await loadChecks(db, locals.account.id, params.id);
+	const checks = await loadChecks(db, locals.account.id, params.id, limits);
 	// `?edit`: the team owner edits the text in place. For anyone else the page is the page to read.
 	const editor = url.searchParams.has('edit')
 		? await openOwnerEditor(db, locals.account.id, params.id)

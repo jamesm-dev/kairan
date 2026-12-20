@@ -6,7 +6,6 @@
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type Anthropic from '@anthropic-ai/sdk';
 import { CLAUDE_CHECKER_LABEL, MAX_TRIES, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import {
 	checkEntry,
@@ -25,7 +24,7 @@ import { setTeamKey } from '#lib/server/team/key.ts';
 import { PRACTICE_MODEL, practiceMediator } from '../mediator/practice.ts';
 import type { CheckInput, CheckResult, Mediator } from '../mediator/mediator.ts';
 import { enqueueCheck, enqueueJob } from './line.ts';
-import { DAY_3, LOCK, practiceDeps, world, type World } from './world.fixture.ts';
+import { DAY_3, fakeSdk, LOCK, practiceDeps, world, type World } from './world.fixture.ts';
 import { drain, drainAll, KEY_WAIT_MS, LEASE_MS, type Deps } from './worker.ts';
 
 let w: World;
@@ -51,6 +50,7 @@ const submitted = async (who: string, text: string, reason: string, now: Date, d
 const spy = (answer?: (input: CheckInput) => Promise<CheckResult>) => {
 	const asked: CheckInput[] = [];
 	const mediator: Mediator = {
+		usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 		check: (input) => {
 			asked.push(structuredClone(input));
 			return answer ? answer(input) : practiceMediator().check(input);
@@ -84,8 +84,9 @@ describe('TSK-F61FD0 a check finds a clash with an official line', () => {
 			status: 'done',
 			checker: 'practice',
 			model: PRACTICE_MODEL,
-			tokensIn: 0,
-			tokensOut: 0,
+			// The practice checker records what a Claude check of the same text would use (ADR-0040 rule 3).
+			tokensIn: 48,
+			tokensOut: 100,
 			misquoted: 0,
 			paidBy: null,
 			changes: null,
@@ -576,25 +577,15 @@ describe('the checker is off', () => {
 /** A client that never reaches the network: it answers with no clash and says which key it was given. */
 function fakeClaude() {
 	const keys: string[] = [];
-	let calls = 0;
-	const answer = {
-		parsed_output: { contradictions: [], labels: [{ change: 'c1', label: 'addition' }] },
-		usage: { input_tokens: 11, output_tokens: 7 },
-		model: 'claude-fake',
-		stop_reason: 'end_turn'
-	};
+	const sdk = fakeSdk({
+		answer: { contradictions: [], labels: [{ change: 'c1', label: 'addition' }] },
+		usage: { input_tokens: 11, output_tokens: 7 }
+	});
 	const client = (key: string) => {
 		keys.push(key);
-		return {
-			messages: {
-				parse: () => {
-					calls += 1;
-					return Promise.resolve(answer);
-				}
-			}
-		} as unknown as Anthropic;
+		return sdk.client;
 	};
-	return { client, keys, calls: () => calls };
+	return { client, keys, calls: () => sdk.seen.calls };
 }
 
 describe('TSK-357611 / ADR-0023 the pace and the payer', () => {
@@ -661,7 +652,7 @@ describe('TSK-357611 / ADR-0023 the pace and the payer', () => {
 		}
 	});
 
-	it('never uses a team’s saved key until a model has passed the clash test, and keeps no key anywhere', async () => {
+	it('never uses a team’s saved key while scores.json offers no model, and keeps no key anywhere', async () => {
 		const w2 = await world();
 		try {
 			const teamKey = ['sk', 'ant', 'api03', 'T'.repeat(40)].join('-');
@@ -680,7 +671,7 @@ describe('TSK-357611 / ADR-0023 the pace and the payer', () => {
 			};
 			const now = w2.at(2);
 			expect(await drain(w2.db, now, deps)).toMatchObject({ taken: 2, paced: 1 });
-			// ADR-0022 rule 5: only Kairan's own key runs Claude for now.
+			// ADR-0040 rule 9: scores.json offers no model today, so only Kairan's own key runs Claude.
 			expect(new Set(claude.keys)).toEqual(new Set(['owner-key-for-a-test']));
 			const done = (await w2.entries()).filter((e) => e.status === 'done');
 			expect(done.every((e) => e.paidBy === null && e.checker === 'claude')).toBe(true);

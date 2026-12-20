@@ -198,6 +198,39 @@ export const recoveryCode = kairan.table(
 	(t) => [index('recovery_code_account').on(t.accountId)]
 );
 
+/**
+ * A one-time link that lets someone back into their account when they cannot sign in (ADR-0041). Made by the
+ * team owner for a current member, or by a restore (`madeBy` null). Only the SHA-256 of the link's token is
+ * stored. At most one is open for an account: made again, the old one is withdrawn first.
+ */
+export const accessReset = kairan.table(
+	'access_reset',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		organizationId: uuid('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		tokenHash: text('token_hash').notNull(),
+		// Null: the restore of a full copy made it (ADR-0039).
+		madeBy: uuid('made_by').references(() => account.id),
+		madeAt: instant('made_at').notNull(),
+		expiresAt: instant('expires_at').notNull(),
+		usedAt: instant('used_at'),
+		withdrawnAt: instant('withdrawn_at')
+	},
+	(t) => [
+		uniqueIndex('access_reset_token').on(t.tokenHash),
+		index('access_reset_account').on(t.accountId),
+		uniqueIndex('access_reset_one_open')
+			.on(t.accountId)
+			.where(sql`${t.usedAt} is null and ${t.withdrawnAt} is null`),
+		check('access_reset_one_end', sql`${t.usedAt} is null or ${t.withdrawnAt} is null`)
+	]
+);
+
 /** Counts that slow down guessing. Keys are SHA-256 hashes, never an email or an address. */
 export const attemptCounter = kairan.table('attempt_counter', {
 	key: text('key').primaryKey(),
@@ -209,16 +242,24 @@ export const attemptCounter = kairan.table('attempt_counter', {
 // Teams (ADR-0013). Changes go through `recordForTeam()`, with an event that carries the organization.
 
 /** A team. The owner manages it and cannot be removed. */
-export const organization = kairan.table('organization', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	name: text('name').notNull(),
-	ownerAccountId: uuid('owner_account_id')
-		.notNull()
-		.references(() => account.id),
-	createdAt: instant('created_at').notNull(),
-	// The approval gate for the documents in no department (ADR-0018). Off: a change is official at once.
-	gated: boolean('gated').notNull().default(false)
-});
+export const organization = kairan.table(
+	'organization',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		name: text('name').notNull(),
+		ownerAccountId: uuid('owner_account_id')
+			.notNull()
+			.references(() => account.id),
+		createdAt: instant('created_at').notNull(),
+		// The approval gate for the documents in no department (ADR-0018). Off: a change is official at once.
+		gated: boolean('gated').notNull().default(false),
+		// The most the team's checks may cost in a month, in cents (ADR-0040 rule 4): $20 for a new team.
+		checkCapCents: integer('check_cap_cents').notNull().default(2000)
+	},
+	(t) => [
+		check('organization_check_cap', sql`${t.checkCapCents} >= 0 and ${t.checkCapCents} <= 10000000`)
+	]
+);
 
 /**
  * A team's own AI key (ADR-0021 rule 5, ADR-0022), one per team, from one of the companies in
@@ -235,13 +276,21 @@ export const teamKey = kairan.table(
 		provider: text('provider').notNull(),
 		sealed: text('sealed').notNull(),
 		lastFour: text('last_four').notNull(),
-		setAt: instant('set_at').notNull()
+		setAt: instant('set_at').notNull(),
+		// When the company last refused the key, and why as a fixed code, never its own message (ADR-0040 rule 9).
+		failedAt: instant('failed_at'),
+		failure: text('failure')
 	},
 	(t) => [
 		check(
 			'team_key_provider',
 			sql`${t.provider} in ('anthropic', 'openai', 'google', 'mistral', 'xai', 'deepseek')`
-		)
+		),
+		check(
+			'team_key_failure',
+			sql`${t.failure} is null or ${t.failure} in ('refused', 'no_credit', 'gone', 'other')`
+		),
+		check('team_key_failure_pair', sql`(${t.failedAt} is null) = (${t.failure} is null)`)
 	]
 );
 
@@ -667,6 +716,10 @@ export const checkEntry = kairan.table(
 	(t) => [
 		index('check_entry_line').on(t.status, t.notBefore),
 		index('check_entry_document').on(t.documentId),
+		// The month's usage of a team, summed by when its entries finished (ADR-0040).
+		index('check_entry_month').on(t.organizationId, t.finishedAt),
+		// The site's month, summed over every team by when its entries finished (ADR-0040).
+		index('check_entry_finished').on(t.finishedAt),
 		check('check_entry_kind', sql`${t.kind} in ('check', 'combine', 'pass')`),
 		check('check_entry_status', sql`${t.status} in ('waiting', 'taken', 'done', 'failed')`),
 		check('check_entry_checker', sql`${t.checker} in ('practice', 'claude')`),

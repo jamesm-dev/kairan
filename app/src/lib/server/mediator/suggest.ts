@@ -2,6 +2,8 @@
  * Suggested wording and combined versions (ADR-0031). A suggester only proposes text; people choose.
  * The practice suggester is free and deterministic, and says so through `practice`.
  */
+import { practiceTokens } from '../checks/prices.ts';
+
 export type SuggestContext = {
 	title: string;
 	/** The official steps around the one in question. */
@@ -159,10 +161,34 @@ export function tidy(text: string): string {
 }
 
 export function practiceSuggester(): Suggester {
+	let spentIn = 0;
+	let spentOut = 0;
+	const counted = <T extends string | null>(read: string, out: T): T => {
+		spentIn += practiceTokens(read);
+		spentOut += out === null ? 0 : practiceTokens(out);
+		return out;
+	};
+	const plain = practiceSuggesterWork();
 	return {
 		name: PRACTICE_SUGGESTER,
 		practice: true,
-		usage: () => ({ tokensIn: 0, tokensOut: 0 }),
+		usage: () => ({ tokensIn: spentIn, tokensOut: spentOut }),
+		async wording(stepText, c) {
+			return counted(stepText, await plain.wording(stepText, c));
+		},
+		async combine(versions, c) {
+			return counted(versions.join('\n'), await plain.combine(versions, c));
+		},
+		async pass(steps, c) {
+			const out = await plain.pass(steps, c);
+			counted(steps.map((s) => s.text).join('\n'), out.map((s) => s.text).join('\n'));
+			return out;
+		}
+	};
+}
+
+function practiceSuggesterWork(): Pick<Suggester, 'wording' | 'combine' | 'pass'> {
+	return {
 		wording(stepText) {
 			const tidied = tidy(stepText);
 			return Promise.resolve(tidied === stepText ? null : tidied);
