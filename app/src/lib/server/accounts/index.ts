@@ -1,7 +1,10 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { and, eq, isNull, ne } from 'drizzle-orm';
-import { account, recoveryCode, session } from '#lib/server/db/schema.ts';
+import { and, desc, eq, isNull, ne } from 'drizzle-orm';
+import { withdrawAll } from '#lib/server/agents/tokens.ts';
+import { record } from '#lib/server/db/record.ts';
+import { accessReset, account, membership, recoveryCode, session } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { ACCESS_RESET_WITHDRAWN } from '#lib/server/team/events.ts';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password.ts';
 import {
 	clearFailures,
@@ -70,6 +73,81 @@ async function newSession(db: Db, accountId: string, now: Date): Promise<NewSess
 	return { token, expiresAt };
 }
 
+class NoOpenLinks extends Error {}
+
+/**
+ * Runs a change to an account's password (a new password, or one set with a recovery code) in one
+ * transaction, and withdraws the account's open access reset links in it, each with an entry in the record
+ * and the reason why (ADR-0041 rule 2): a link must not outlive the member's own recovery. With no open link
+ * there is nothing to record, so a plain transaction does it.
+ */
+async function changeWithdrawingLinks<T>(
+	db: Db,
+	accountId: string,
+	now: Date,
+	reason: string,
+	write: (tx: Db) => Promise<T>,
+	tries = 3
+): Promise<T> {
+	const open = and(
+		eq(accessReset.accountId, accountId),
+		isNull(accessReset.usedAt),
+		isNull(accessReset.withdrawnAt)
+	);
+	if (accountId === '' || (await db.$count(accessReset, open)) === 0) return db.transaction(write);
+	let labels: { organizationId: string; label: string }[] = [];
+	try {
+		return await record(
+			db,
+			() => {
+				// The link was used or withdrawn between the look and the lock: nothing to record.
+				if (labels.length === 0) throw new NoOpenLinks();
+				return labels.map(({ organizationId, label }) => ({
+					type: ACCESS_RESET_WITHDRAWN,
+					actorLabel: label,
+					viaAgent: false,
+					at: now,
+					before: label,
+					after: null,
+					reason,
+					organizationId
+				}));
+			},
+			async (tx) => {
+				const out = await write(tx);
+				const links = await tx
+					.update(accessReset)
+					.set({ withdrawnAt: now })
+					.where(open)
+					.returning({ organizationId: accessReset.organizationId });
+				labels = [];
+				for (const link of links) {
+					const [person] = await tx
+						.select({ label: membership.label })
+						.from(membership)
+						.where(
+							and(
+								eq(membership.organizationId, link.organizationId),
+								eq(membership.accountId, accountId)
+							)
+						)
+						.orderBy(desc(membership.joinedAt))
+						.limit(1);
+					labels.push({ organizationId: link.organizationId, label: person?.label ?? 'A member' });
+				}
+				return out;
+			}
+		);
+	} catch (error) {
+		// Looked at again: a link may have been made or replaced while this change waited.
+		if (error instanceof NoOpenLinks) {
+			if (tries <= 1) return db.transaction(write);
+			return changeWithdrawingLinks(db, accountId, now, reason, write, tries - 1);
+		}
+		throw error;
+	}
+}
+
 function makeCodes(): string[] {
 	const codes = new Set<string>();
 	while (codes.size < CODE_COUNT) {
@@ -96,7 +174,11 @@ const uniqueViolation = (error: unknown) => {
 	return cause?.code === '23505';
 };
 
-/** Is this email new here? Counted per client, so the lookup cannot be used to list who has an account. */
+/**
+ * Does this email have an account? The email step shows it, as sign-up must (it says "there is already an
+ * account"). The only brake is the per-client limit (the slowdown module), so a client can ask a bounded number of
+ * times in a window; the answer is not hidden.
+ */
 export async function lookupEmail(
 	db: Db,
 	input: { email: string },
@@ -138,12 +220,26 @@ export async function signIn(
 		? await verifyPassword(password, row.passwordHash)
 		: await verifyAgainstDummy(password);
 	if (!row || !real || !matches) return formProblem(NO_MATCH);
+	// The password was checked against what was read above. A change of password, a recovery code or an access
+	// reset may have committed since: the session is made under a lock on the account, only if that hash is
+	// still the one just verified and the account is not deleted (ADR-0021 rule 1, ADR-0041 rule 3).
+	const made = await db.transaction(async (tx) => {
+		const [live] = await tx
+			.select({ id: account.id })
+			.from(account)
+			.where(
+				and(
+					eq(account.id, row.id),
+					eq(account.passwordHash, row.passwordHash),
+					isNull(account.deletedAt)
+				)
+			)
+			.for('share');
+		return live ? newSession(tx, row.id, now) : null;
+	});
+	if (!made) return formProblem(NO_MATCH);
 	await clearFailures(db, emailKey, clientKey);
-	return {
-		ok: true,
-		account: { id: row.id, email: row.email },
-		session: await newSession(db, row.id, now)
-	};
+	return { ok: true, account: { id: row.id, email: row.email }, session: made };
 }
 
 export async function createAccount(
@@ -197,7 +293,14 @@ export async function createAccount(
 
 export async function recoverWithCode(
 	db: Db,
-	input: { email: string; code: string; password: string; confirm: string },
+	input: {
+		email: string;
+		code: string;
+		password: string;
+		confirm: string;
+		/** Withdraw the account's assistants' keys too; on unless it is `false`, as on the reset page. */
+		withdrawKeys?: boolean;
+	},
 	now: Date,
 	client: string
 ): Promise<
@@ -218,34 +321,53 @@ export async function recoverWithCode(
 
 	// Always spent, so the time taken does not tell whether the email or the code was right.
 	const passwordHash = await hashPassword(text(input.password));
-	const done = await db.transaction(async (tx) => {
-		// Locked: a deletion under way finishes first, and the account is then not found.
-		const [row] = await tx
-			.select()
-			.from(account)
-			.where(and(eq(account.email, checked.email), isNull(account.deletedAt)))
-			.for('update');
-		if (!row) return null;
-		// One statement: two requests with the same code cannot both get the row back.
-		const spent = await tx
-			.update(recoveryCode)
-			.set({ usedAt: now })
-			.where(
-				and(
-					eq(recoveryCode.accountId, row.id),
-					eq(recoveryCode.codeHash, sha256(code)),
-					isNull(recoveryCode.usedAt)
-				)
-			)
-			.returning({ id: recoveryCode.id });
-		if (spent.length === 0) return null;
-		await tx.update(account).set({ passwordHash }).where(eq(account.id, row.id));
-		await tx.delete(session).where(eq(session.accountId, row.id));
-		return {
-			account: { id: row.id, email: row.email },
-			session: await newSession(tx, row.id, now)
-		};
-	});
+	const withdrawKeys = input.withdrawKeys !== false;
+	// Read only to find which account's open links go with the change; the lock below decides.
+	const [found] = await db
+		.select({ id: account.id })
+		.from(account)
+		.where(and(eq(account.email, checked.email), isNull(account.deletedAt)));
+	const noMatch = new Error('no match');
+	let done: { account: Account; session: NewSession } | null = null;
+	try {
+		done = await changeWithdrawingLinks(
+			db,
+			found?.id ?? '',
+			now,
+			'Used a recovery code.',
+			async (tx) => {
+				// Locked: a deletion under way finishes first, and the account is then not found.
+				const [row] = await tx
+					.select()
+					.from(account)
+					.where(and(eq(account.email, checked.email), isNull(account.deletedAt)))
+					.for('update');
+				if (!row) throw noMatch;
+				// One statement: two requests with the same code cannot both get the row back.
+				const spent = await tx
+					.update(recoveryCode)
+					.set({ usedAt: now })
+					.where(
+						and(
+							eq(recoveryCode.accountId, row.id),
+							eq(recoveryCode.codeHash, sha256(code)),
+							isNull(recoveryCode.usedAt)
+						)
+					)
+					.returning({ id: recoveryCode.id });
+				if (spent.length === 0) throw noMatch;
+				await tx.update(account).set({ passwordHash }).where(eq(account.id, row.id));
+				await tx.delete(session).where(eq(session.accountId, row.id));
+				if (withdrawKeys) await withdrawAll(tx, row.id, now);
+				return {
+					account: { id: row.id, email: row.email },
+					session: await newSession(tx, row.id, now)
+				};
+			}
+		);
+	} catch (error) {
+		if (error !== noMatch) throw error;
+	}
 	if (!done) return formProblem(NO_MATCH_CODE);
 	await clearFailures(db, emailKey, clientKey);
 	return { ok: true, ...done };
@@ -291,13 +413,14 @@ export async function signOut(db: Db, token: string): Promise<void> {
 /**
  * A signed-in person's new password (ADR-0021 rule 1). Wrong current passwords count as wrong
  * sign-ins do, so a stolen session cannot guess its way to the password. Every other browser is
- * signed out; the one holding `keepToken` stays. Recovery codes are untouched.
+ * signed out; the one holding `keepToken` stays. Recovery codes are untouched. The account's assistants'
+ * keys are withdrawn too, unless `withdrawKeys` is `false`, and so is its open access reset link.
  */
 export async function changePassword(
 	db: Db,
 	accountId: string,
 	keepToken: string,
-	input: { current: string; password: string; confirm: string },
+	input: { current: string; password: string; confirm: string; withdrawKeys?: boolean },
 	now: Date,
 	client: string
 ): Promise<{ ok: true } | { ok: false; problems: Problems }> {
@@ -323,18 +446,33 @@ export async function changePassword(
 
 	const passwordHash = await hashPassword(text(input.password));
 	const keep = sha256(text(keepToken));
-	const changed = await db.transaction(async (tx) => {
-		// Waits for a deletion under way, then finds the account gone and changes nothing.
-		const updated = await tx
-			.update(account)
-			.set({ passwordHash })
-			.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
-			.returning({ id: account.id });
-		if (updated.length === 0) return false;
-		await tx.delete(session).where(and(eq(session.accountId, accountId), ne(session.id, keep)));
-		return true;
-	});
-	return changed ? { ok: true } : formProblem(SIGN_IN_AGAIN);
+	const withdrawKeys = input.withdrawKeys !== false;
+	const stale = new Error('stale');
+	try {
+		await changeWithdrawingLinks(db, accountId, now, 'Changed their password.', async (tx) => {
+			// Only if the password is still the one just checked: an access reset or a recovery that committed
+			// meanwhile is not overwritten (ADR-0041 rule 3). Waits for a deletion under way, then finds it gone.
+			const updated = await tx
+				.update(account)
+				.set({ passwordHash })
+				.where(
+					and(
+						eq(account.id, accountId),
+						eq(account.passwordHash, row.passwordHash),
+						isNull(account.deletedAt)
+					)
+				)
+				.returning({ id: account.id });
+			// Undoes the whole change, links and keys included.
+			if (updated.length === 0) throw stale;
+			await tx.delete(session).where(and(eq(session.accountId, accountId), ne(session.id, keep)));
+			if (withdrawKeys) await withdrawAll(tx, accountId, now);
+		});
+	} catch (error) {
+		if (error === stale) return formProblem(SIGN_IN_AGAIN);
+		throw error;
+	}
+	return { ok: true };
 }
 
 export async function recoveryCodesLeft(db: Db, accountId: string): Promise<number> {

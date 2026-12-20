@@ -2,7 +2,7 @@
  * Deleting one's own account (ADR-0021 rules 2 to 4, TSK-0055CE). The account is emptied, never removed:
  * the record points at it, and what the person wrote stays there under their label.
  */
-import { and, count, eq, isNull, ne } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { currentActing } from '#lib/server/agents/acting.ts';
 import { withdrawAll } from '#lib/server/agents/tokens.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
@@ -12,6 +12,7 @@ import {
 	draft,
 	emailOutbox,
 	invite,
+	inviteUse,
 	membership,
 	newDraft,
 	notice,
@@ -117,6 +118,20 @@ export async function deleteAccount(
 		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
 		// Their reset links go as their recovery codes do: a link must never open an emptied account (ADR-0041).
 		await tx.delete(accessReset).where(eq(accessReset.accountId, accountId));
+		// A personal invite this account used no longer names an address: it keeps a marker that is not one, never
+		// null (null would make it a link for anyone). Invites for the address that were not used stay.
+		await tx
+			.update(invite)
+			.set({ email: deletedEmail(accountId) })
+			.where(
+				inArray(
+					invite.id,
+					tx
+						.select({ id: inviteUse.inviteId })
+						.from(inviteUse)
+						.where(and(eq(inviteUse.accountId, accountId), eq(inviteUse.once, true)))
+				)
+			);
 		await tx
 			.update(account)
 			.set({ email: deletedEmail(accountId), passwordHash: '', deletedAt: now })
@@ -128,7 +143,14 @@ export async function deleteAccount(
 		const [live] = await tx
 			.select({ id: account.id })
 			.from(account)
-			.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+			// Also still the password just checked: a reset or recovery that committed meanwhile asks for a new sign-in.
+			.where(
+				and(
+					eq(account.id, accountId),
+					eq(account.passwordHash, row.passwordHash),
+					isNull(account.deletedAt)
+				)
+			)
 			.for('update');
 		if (!live) throw new Refused(GONE);
 	};

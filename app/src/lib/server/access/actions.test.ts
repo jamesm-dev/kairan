@@ -571,6 +571,10 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 		'team/key.setTeamKey',
 		'team/key.removeTeamKey',
 		'accounts/delete.deleteAccount',
+		// Both withdraw the account's open access reset links through record(), with an access.reset_withdrawn
+		// entry that says why (ADR-0041 rule 2, ADR-0005).
+		'accounts/index.recoverWithCode',
+		'accounts/index.changePassword',
 		'access/manage.setDocumentPlacement',
 		'access/manage.shareDocument',
 		'access/manage.unshareDocument',
@@ -701,9 +705,6 @@ describe('TSK-F9CE98 every exported function of the action modules is classified
 			'an account in no team has no record to write in; its sessions and recovery codes are bookkeeping, ADR-0003',
 		'accounts/index.readSession': 'a session is renewed or ended, ADR-0003',
 		'accounts/index.signOut': 'a session ends, ADR-0003',
-		'accounts/index.recoverWithCode':
-			'a recovery code is used up and a session starts, ADR-0003 and ADR-0021 rule 1',
-		'accounts/index.changePassword': 'a password change is kept out of the record, ADR-0021 rule 1',
 		'rounds/index.offerPass':
 			'queues a wording pass in the checker’s waiting line (check_entry), inside the record() of the answer that ended the round, ADR-0010 and ADR-0032',
 		'rounds/pass.offerPass':

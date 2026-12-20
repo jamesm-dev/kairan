@@ -166,7 +166,8 @@
 			password, sessions, recovery codes, access reset links, private drafts, drafts of new documents
 			and direct shares are gone. Your assistants’ keys are withdrawn, and your notices, notice settings
 			and waiting emails are removed. You leave your team, and the email address can sign up again as
-			a new person. An invite link made for your address by a team owner keeps that address.
+			a new person. An invite link made for your address by a team owner that you used loses the address;
+			one nobody used keeps it.
 		</li>
 		<li>
 			<b class="font-semibold">What you wrote stays</b> in your team’s documents and record, under your

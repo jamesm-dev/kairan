@@ -316,6 +316,16 @@
 					/>
 					{@render error('confirm')}
 				</div>
+				{#if data.assistantKeys.length > 0}
+					<input type="hidden" name="shown" value="1" />
+					<p class="flex items-start gap-3">
+						<input class="mt-1 size-5" id="withdraw" name="withdraw" type="checkbox" checked />
+						<label for="withdraw">
+							Also withdraw your assistant {data.assistantKeys.length === 1 ? 'key' : 'keys'}, so
+							nobody who made one can still use {data.assistantKeys.length === 1 ? 'it' : 'them'}.
+						</label>
+					</p>
+				{/if}
 			</fieldset>
 		</div>
 		<div class="flex-none border-t border-line px-6 py-4">

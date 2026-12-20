@@ -131,3 +131,16 @@ test('TSK-B58243 a link nobody made, and the reset page of a made-up address, sa
 		'This link is not valid. Ask the team owner for a new one.'
 	);
 });
+
+test('TSK-78C2C6 the reset action is never stored, whether it answers as a page or as JSON', async ({
+	page
+}) => {
+	const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:4173').origin;
+	for (const accept of ['application/json', 'text/html']) {
+		const response = await page.request.post('/reset/not-a-real-link', {
+			form: { password: 'a brand new passphrase', again: 'a brand new passphrase' },
+			headers: { origin, accept, 'x-sveltekit-action': 'true' }
+		});
+		expect(response.headers()['cache-control'], accept).toContain('no-store');
+	}
+});

@@ -110,7 +110,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	// The time spent here, without the network: what `pnpm perf` reads on the live site.
 	response.headers.set('server-timing', `app;dur=${(performance.now() - started).toFixed(1)}`);
-	if (event.locals.account && !response.headers.has('cache-control'))
+	// An access reset link's page and its answer, whether it came as a page or as JSON, are never stored: the
+	// JSON answer skips the page's load, which sets the header for the page.
+	if (
+		(event.locals.account || event.route.id === '/reset/[token]') &&
+		!response.headers.has('cache-control')
+	)
 		response.headers.set('cache-control', 'private, no-store');
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
 	response.headers.set('x-request-id', event.locals.requestId);

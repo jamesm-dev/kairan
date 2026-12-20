@@ -23,7 +23,7 @@ const field = (data: FormData, name: string) => {
 export const actions = {
 	/** Never carries a password back: only what to fix, or the email and the new recovery codes (shown once). */
 	default: async ({ request, params, getClientAddress }) => {
-		// Its answer is shown by the load above, which sets no-store for the same request.
+		// Its answer is never stored: the load above sets no-store for the page, and hooks.server.ts for the JSON answer.
 		const data = await request.formData();
 		const result = await useResetLink(
 			await getDb(),

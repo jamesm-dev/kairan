@@ -81,7 +81,9 @@ export const actions = {
 			{
 				current: field(data, 'current'),
 				password: field(data, 'password'),
-				confirm: field(data, 'confirm')
+				confirm: field(data, 'confirm'),
+				// An unticked box is not sent: a hidden mark says the choice was on the page.
+				withdrawKeys: data.has('shown') ? data.has('withdraw') : true
 			},
 			new Date(),
 			event.getClientAddress()
