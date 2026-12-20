@@ -23,6 +23,9 @@ async function ownTeam(page: Page, info: TestInfo) {
 	// A new account starts a team of its own and owns it.
 	await page.goto('/team/costs');
 	await expect(page.getByRole('heading', { name: "The team's monthly limit" })).toBeVisible();
+	// The heading is there before the page's scripts have finished; a visit started now can be cut off by the
+	// page's own (twice seen on iPhone: "interrupted by another navigation"). Let it settle first.
+	await page.waitForLoadState('networkidle');
 }
 
 async function setLimit(page: Page, dollars: string) {
@@ -63,15 +66,20 @@ test.describe('TSK-1E2A52 the monthly limit on checks', () => {
 		const held = "Not checked yet: this team's monthly limit for checks is reached";
 		await page.goto(`${path}/activity`);
 		await expect(page.getByText(held).first()).toBeVisible();
+		// Each page settles before the next visit: on iPhone a page left mid-load loads itself again and cuts the
+		// next visit off ("interrupted by another navigation").
+		await page.waitForLoadState('networkidle');
 
 		// The Dashboard says so too, and links to Costs.
 		await page.goto('/dashboard');
 		await expect(page.getByRole('link', { name: /Checks are waiting/ })).toBeVisible();
+		await page.waitForLoadState('networkidle');
 		await page.goto('/team/costs');
 		await expect(
 			page.getByRole('status').filter({ hasText: 'monthly limit for checks is reached' })
 		).toBeVisible();
 		await expect(page.getByText("Kairan's limit for a team")).toBeVisible();
+		await page.waitForLoadState('networkidle');
 
 		// Raised: the check runs, and the practice checker's row says no money was spent.
 		await setLimit(page, '5');
@@ -81,6 +89,7 @@ test.describe('TSK-1E2A52 the monthly limit on checks', () => {
 				timeout: 1_500
 			});
 		}).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
+		await page.waitForLoadState('networkidle');
 		await page.goto('/team/costs');
 		await expect(page.getByText('practice, no money spent').first()).toBeVisible();
 	});
