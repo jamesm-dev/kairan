@@ -93,7 +93,9 @@ beforeAll(async () => {
 				model = undefined;
 			}
 			seen.push({ key: credentialOf(req), model });
-			res.writeHead(reply.status, { 'content-type': 'application/json' });
+			// A fresh connection for every request: a kept-alive one that this server closes after its 5 s idle time
+			// is broken when the client reuses it on a busy machine, which the worker rightly counts as a lost call.
+			res.writeHead(reply.status, { 'content-type': 'application/json', connection: 'close' });
 			res.end(JSON.stringify(reply.body));
 		});
 	});
