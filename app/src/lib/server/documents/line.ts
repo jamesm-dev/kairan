@@ -22,6 +22,7 @@ import {
 import type { Db } from '#lib/server/db/types.ts';
 import { OWNER_EDITED } from '#lib/server/editor/owner.ts';
 import { answersGiven, type AnswerShown } from '#lib/server/rounds/answers.ts';
+import { isId } from '#lib/server/team/index.ts';
 import {
 	CHANGE_OVERRIDDEN,
 	CHANGE_OWNER_APPROVED,
@@ -197,6 +198,8 @@ export async function lineRecord(
 	lineId: string,
 	from = 0
 ): Promise<LineRecord | null> {
+	// A line that is no id is no line: answered before any query, so nothing typed reaches the database or a log.
+	if (!isId(lineId)) return null;
 	if (!(await permissionsOn(db, viewerId, documentId)).has('doc:read')) return null;
 	const [doc] = await db
 		.select({

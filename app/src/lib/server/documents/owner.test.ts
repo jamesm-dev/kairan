@@ -191,6 +191,27 @@ describe('TSK-67A80C a document’s owner and its sign-off', () => {
 		expect((await settings(s.id)).owner).toBe(approver);
 	});
 
+	it('TSK-78C2C6 B2 the current owner typed in capitals changes nothing, writes nothing and asks no one again', async () => {
+		const s = await shop(['Editor', 'Approver'], { gated: false });
+		const [editor, approver] = s.people as [string, string];
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: approver }, T0)).toEqual({ ok: true });
+		await setSignOff(db(), s.owner, s.id, { on: true }, T0);
+		await submit(s, editor, TEXT.replace('Count the till', 'Count it twice'), 'Again.', at(1));
+		const before = await count(s.id);
+		const asked = await db().select({ at: submission.ownerDueAt }).from(submission);
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: approver.toUpperCase() }, at(2))).toEqual(
+			{ ok: true }
+		);
+		expect(await count(s.id)).toBe(before);
+		expect(await entries(s.id, 'document.owner_set')).toHaveLength(1);
+		expect(await db().select({ at: submission.ownerDueAt }).from(submission)).toEqual(asked);
+		// A different person typed in capitals still works, and is stored in lower case.
+		expect(await setOwner(db(), s.owner, s.id, { ownerId: editor.toUpperCase() }, at(3))).toEqual({
+			ok: true
+		});
+		expect((await settings(s.id)).owner).toBe(editor);
+	});
+
 	it('names the team owner as the one who decides when the owner is gone, and nobody to wait for without sign-off', async () => {
 		const s = await shop(['Editor', 'Approver'], { gated: false });
 		const [editor, approver] = s.people as [string, string];
