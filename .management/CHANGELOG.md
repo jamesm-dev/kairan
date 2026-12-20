@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,10 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-21
+
+- On Supabase, with the owner's yes: migrations 0012 to 0020, applied together in one transaction. Checked there afterwards: 21 migrations recorded, the new tables and columns in place, and the example document and its 11 record entries unchanged
 
 ## 2026-12-20
 
