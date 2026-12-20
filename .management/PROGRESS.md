@@ -26,7 +26,7 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code, 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Tests** — 1,803 unit and 521 browser tests ran on the owner's laptop on the Phase 4 code at 54c000d, at its push on 2026-12-20: every unit test and 468 browser tests passed, 53 skipped, none failed. The first try at that push lost 10 iPhone tests to the computer being busy with other work; the second, with nothing else running, passed. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
 - [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 4 code, 2026-12-20
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
@@ -87,7 +87,7 @@ Built on 2026-12-19 and merged into develop in #50, with stand-ins for the outsi
 - [x] A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20
 - [x] A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20
 
-Built on its branch on 2026-12-20: every task done and every exit criterion met on this computer, with the demo people. What remains is migrations 0017 and 0018 on Supabase, which need the owner's yes, and the release.
+Built on 2026-12-20 and merged into develop in #52: every task done and every exit criterion met on this computer, with the demo people. What remains is migrations 0017 and 0018 on Supabase, which need the owner's yes, and the release.
 
 ## Phase 5 — Ready for a real team
 
