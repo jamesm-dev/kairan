@@ -90,90 +90,21 @@ The demo is only in a local copy. Sign-in shows the demo account; the others use
    reason quoted. Keep your line, accept theirs, or say it is not a clash.
 5. Start again by deleting `.pglite/`. `demo@kairan.test` is the team owner and sees everything.
 
-## Try Phase 4 on your computer
-
-Phase 4 gives a document an owner who signs off its changes, lets a line be reopened after reading why it says
-that, and asks about steps that have gone unchanged for too long. Run `pnpm dev` in `app/`. The demo is only in a
-local copy; everyone uses the password `demo-password`:
-
-| Person                                                          | Role in the demo                                                   |
-| --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `demo@kairan.test`                                              | The team owner, an approver, who sees everything                   |
-| `approver@kairan.test`                                          | An approver, and the **owner** of the document **Equipment loans** |
-| `editor@kairan.test`                                            | An editor in HR                                                    |
-| `fay@kairan.test`                                               | An editor in HR who reopens a line (new in Phase 4)                |
-| `viewer@kairan.test`                                            | A viewer in Sales                                                  |
-| `writer@kairan.test`, `trainer@kairan.test`, `lead@kairan.test` | Editors in HR who wrote most of the changes in the demo            |
-
-1. **Reopen a line.** Sign in as `fay@kairan.test` and open **Visitor sign-in**. Its second step was changed in a
-   December, through a round its approvers answered. Tap the "Why?" link of the step: who changed it, when and
-   why come first. Press "Ask to reopen", give new words (keep the step's number) and your reason. The change waits
-   for the approvers, and your ask joins the line's record.
-2. **An owner's sign-off.** Sign in as `approver@kairan.test` and open **Equipment loans**. Sign-off is on, and one change the
-   approvers agreed to waits for you as the owner. The "Owner and sign-off" link in the Pending area opens the owner
-   page, `/documents/<id>/owner`: anyone who reads the document sees who owns it, but only `demo@kairan.test` (the
-   team owner) or the person who made the document can name an owner or switch sign-off on or off. On the document page,
-   Approve and Reject answer the waiting change; Override makes a change official over objections, with a reason
-   everyone sees. Another change was sent back by an objection.
-3. **Steps that are asked about.** Sign in as `demo@kairan.test` and open **Board meeting notes** or **Visitor sign-in**,
-   then its Fresh page, `/documents/<id>/fresh`. Its steps are older than their time, and you were asked about
-   them (on **Visitor sign-in**, the step that was changed is asked of `writer@kairan.test`, who wrote it). Confirm the ones that are still right, with a note, and the line's record says so.
-4. **A draft that knows what moved.** Sign in as `editor@kairan.test` and open **Parking** for editing. The draft
-   was started before the writer's change to the second step became official. The "since you started" list says what
-   moved, and "Use my draft on the new version" asks for a choice on the step both changed.
-
-The demo's pieces are made through the same services as anything else, at earlier times, and added once: starting
-the dev server again adds nothing. Migrations `0017` and `0018` (owners and upkeep: owners, sign-off, freshness windows, asks and
-review times; and drafts that keep their starting point) are applied on start, as every migration is. Delete `.pglite/` to start again.
-
-## Try Phase 3 on your computer
-
-Phase 3 lets a person's AI assistant work in Kairan with a key of their own, and tells people about what
-needs them as it happens. Everything below runs on this computer, with nothing to pay for in Kairan (Claude Code itself needs an
-Anthropic sign-in or plan).
-
-1. Run `pnpm dev` in `app/` and sign in as `editor@kairan.test` with `demo-password`.
-2. **Make a key.** Open Account, then "Keys for your AI assistant", give the key a name such as "Claude Code
-   on my laptop" and press "Make a key". It is shown once: copy it. Everyone on the team sees the key's name in
-   History next to each change or answer it sent, and only you see the words you gave it.
-3. **Connect Claude Code.** The page `/account/claude-code` (linked under the keys) has the commands, with this
-   computer's own address filled in. In short, in the folder you want it in (the default setting registers Kairan for that folder only), in Git Bash or a Mac or Linux terminal:
-
-   ```sh
-   read -rs KAIRAN_TOKEN        # paste the key, press Enter
-   claude mcp add --transport http kairan http://localhost:5173/mcp --header "Authorization: Bearer $KAIRAN_TOKEN"
-   unset KAIRAN_TOKEN KAIRAN_LIVE_TOKEN
-   ```
-
-   Ask Claude Code to list your Kairan documents, read one, draft a change and send it in. Kairan tells it to
-   answer a change or a clash only when you say so, and to pass on your own words, which are kept with the
-   answer for you to check. That is an instruction to the assistant, not something Kairan can enforce.
-
-4. **See live notices.** Sign in as `writer@kairan.test` in a private window, open **Day one handover**
-   and send in a change; with the first window open on the Dashboard, the notice shows within a couple of
-   seconds without reloading, at the top if it needs your answer. To have Claude Code say it as well, make a
-   second key and follow step 3 of the help page (the live helper, `tools/kairan-channel/README.md`). Which
-   notices come straight away, which wait for a daily summary and which are emailed is set under Account,
-   "Notices".
-5. **See the email.** Nothing is sent from a computer. Open `/dev/outbox`: it lists the emails Kairan would
-   have sent, and "Run it as if later" moves the clock 16 minutes, which is when a notice nobody picked up
-   becomes an email. The page does not exist on the published site.
-
-**Not live yet**
-
-- **Live notices on the published site.** The code is there but off: it waits for the one-day test of
-  Supabase's live service and for the owner's choice of signing key. Until then a published page shows new
-  notices only when the person opens another page or reloads, and the live helper is offered only on your own
-  computer for now.
-- **Real email.** Published, Kairan sends no email until an email service is chosen and its address list is
-  confirmed (`EMAIL_API_KEY` and `EMAIL_FROM` stay empty).
-- **The Claude app** (phone and desktop). It needs the site published, or a tunnel to this computer, and
-  the owner's yes. It cannot give each person a key of their own: that needs sign-in through OAuth, a later epic.
-
-The scripted proof that an assistant gets the same result as the pages is
-`src/lib/server/mcp/parity.test.ts`; the scripted run through a real server is `tests/agent-tools.e2e.ts`.
-
 ## Phase 5: ready for a real team
+
+### Try Phase 5 on your computer
+
+Phase 5 adds what a real team needs: what checks cost and a monthly limit, a full copy of the team to keep, access reset links for someone who lost their password, and a privacy page. Run `pnpm dev` in `app/`. The demo is only in a local copy; everyone uses the password `demo-password`, and you sign in as `demo@kairan.test`, the team owner, for steps 1 to 3.
+
+The demo has a document, **Customer promises**, that the owner changed four times last month and three times this month. The free practice checker checked each change at the time, so Costs has both months. The limit is set $5 above this month's estimate, room for a few hundred practice checks, and `viewer@kairan.test` has an open access reset link.
+
+1. **Costs and the limit.** Open Team, then Costs. This month and last month show by who paid and by model, with a row marked "practice, no money spent". Set the limit to 0, change any document (for example, edit one of your own), and open its Activity: the change says "Not checked yet: this team's monthly limit for checks is reached", and the Dashboard says checks are waiting. Put the limit back (the page showed the old value first) and the check runs within a minute.
+2. **A full copy.** Open Team, then Full copy, give your password, and download the zip. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
+3. **A reset link, end to end.** On Team, a member shows "Access reset link open until …" with Withdraw: that is the link the demo made for `viewer@kairan.test` (it lasts 24 hours from when the demo was made; its address was never kept). To try one, press "Reset access" beside `lead@kairan.test`, copy the link (it shows once), and open it in a private window. Choose a new password, see the ten new recovery codes, and sign in with it. This changes that person's demo password: delete `.pglite/` to start again.
+4. **The privacy page.** Open `/privacy` signed out: what Kairan keeps, what goes to the AI company, the cookies, and how long things are kept.
+5. **Accessibility.** In `app/`, `pnpm test:e2e --project=iphone tests/a11y.e2e.ts` checks the main screens with axe, signed out and signed in, and walks the keyboard from sign-in to another member agreeing.
+
+The demo's Phase 5 pieces are made through the same services as anything else, once: starting the dev server again adds nothing. The proof is `src/lib/server/accounts/demo.test.ts` and `tests/phase5-demo.e2e.ts`.
 
 ### The full copy of a team, and putting it back
 
@@ -269,6 +200,89 @@ records the tokens a Claude check of the same text would use, marked "practice, 
 - Known limit: an entry that failed late in one month and is taken again in the next keeps its earlier tokens, so its
   earlier spending moves into the new month, and last month's figure can drop after the fact. Only an entry still
   retrying across the turn is affected.
+
+## Try Phase 4 on your computer
+
+Phase 4 gives a document an owner who signs off its changes, lets a line be reopened after reading why it says
+that, and asks about steps that have gone unchanged for too long. Run `pnpm dev` in `app/`. The demo is only in a
+local copy; everyone uses the password `demo-password`:
+
+| Person                                                          | Role in the demo                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `demo@kairan.test`                                              | The team owner, an approver, who sees everything                   |
+| `approver@kairan.test`                                          | An approver, and the **owner** of the document **Equipment loans** |
+| `editor@kairan.test`                                            | An editor in HR                                                    |
+| `fay@kairan.test`                                               | An editor in HR who reopens a line (new in Phase 4)                |
+| `viewer@kairan.test`                                            | A viewer in Sales                                                  |
+| `writer@kairan.test`, `trainer@kairan.test`, `lead@kairan.test` | Editors in HR who wrote most of the changes in the demo            |
+
+1. **Reopen a line.** Sign in as `fay@kairan.test` and open **Visitor sign-in**. Its second step was changed in a
+   December, through a round its approvers answered. Tap the "Why?" link of the step: who changed it, when and
+   why come first. Press "Ask to reopen", give new words (keep the step's number) and your reason. The change waits
+   for the approvers, and your ask joins the line's record.
+2. **An owner's sign-off.** Sign in as `approver@kairan.test` and open **Equipment loans**. Sign-off is on, and one change the
+   approvers agreed to waits for you as the owner. The "Owner and sign-off" link in the Pending area opens the owner
+   page, `/documents/<id>/owner`: anyone who reads the document sees who owns it, but only `demo@kairan.test` (the
+   team owner) or the person who made the document can name an owner or switch sign-off on or off. On the document page,
+   Approve and Reject answer the waiting change; Override makes a change official over objections, with a reason
+   everyone sees. Another change was sent back by an objection.
+3. **Steps that are asked about.** Sign in as `demo@kairan.test` and open **Board meeting notes** or **Visitor sign-in**,
+   then its Fresh page, `/documents/<id>/fresh`. Its steps are older than their time, and you were asked about
+   them (on **Visitor sign-in**, the step that was changed is asked of `writer@kairan.test`, who wrote it). Confirm the ones that are still right, with a note, and the line's record says so.
+4. **A draft that knows what moved.** Sign in as `editor@kairan.test` and open **Parking** for editing. The draft
+   was started before the writer's change to the second step became official. The "since you started" list says what
+   moved, and "Use my draft on the new version" asks for a choice on the step both changed.
+
+The demo's pieces are made through the same services as anything else, at earlier times, and added once: starting
+the dev server again adds nothing. Migrations `0017` and `0018` (owners and upkeep: owners, sign-off, freshness windows, asks and
+review times; and drafts that keep their starting point) are applied on start, as every migration is. Delete `.pglite/` to start again.
+
+## Try Phase 3 on your computer
+
+Phase 3 lets a person's AI assistant work in Kairan with a key of their own, and tells people about what
+needs them as it happens. Everything below runs on this computer, with nothing to pay for in Kairan (Claude Code itself needs an
+Anthropic sign-in or plan).
+
+1. Run `pnpm dev` in `app/` and sign in as `editor@kairan.test` with `demo-password`.
+2. **Make a key.** Open Account, then "Keys for your AI assistant", give the key a name such as "Claude Code
+   on my laptop" and press "Make a key". It is shown once: copy it. Everyone on the team sees the key's name in
+   History next to each change or answer it sent, and only you see the words you gave it.
+3. **Connect Claude Code.** The page `/account/claude-code` (linked under the keys) has the commands, with this
+   computer's own address filled in. In short, in the folder you want it in (the default setting registers Kairan for that folder only), in Git Bash or a Mac or Linux terminal:
+
+   ```sh
+   read -rs KAIRAN_TOKEN        # paste the key, press Enter
+   claude mcp add --transport http kairan http://localhost:5173/mcp --header "Authorization: Bearer $KAIRAN_TOKEN"
+   unset KAIRAN_TOKEN KAIRAN_LIVE_TOKEN
+   ```
+
+   Ask Claude Code to list your Kairan documents, read one, draft a change and send it in. Kairan tells it to
+   answer a change or a clash only when you say so, and to pass on your own words, which are kept with the
+   answer for you to check. That is an instruction to the assistant, not something Kairan can enforce.
+
+4. **See live notices.** Sign in as `writer@kairan.test` in a private window, open **Day one handover**
+   and send in a change; with the first window open on the Dashboard, the notice shows within a couple of
+   seconds without reloading, at the top if it needs your answer. To have Claude Code say it as well, make a
+   second key and follow step 3 of the help page (the live helper, `tools/kairan-channel/README.md`). Which
+   notices come straight away, which wait for a daily summary and which are emailed is set under Account,
+   "Notices".
+5. **See the email.** Nothing is sent from a computer. Open `/dev/outbox`: it lists the emails Kairan would
+   have sent, and "Run it as if later" moves the clock 16 minutes, which is when a notice nobody picked up
+   becomes an email. The page does not exist on the published site.
+
+**Not live yet**
+
+- **Live notices on the published site.** The code is there but off: it waits for the one-day test of
+  Supabase's live service and for the owner's choice of signing key. Until then a published page shows new
+  notices only when the person opens another page or reloads, and the live helper is offered only on your own
+  computer for now.
+- **Real email.** Published, Kairan sends no email until an email service is chosen and its address list is
+  confirmed (`EMAIL_API_KEY` and `EMAIL_FROM` stay empty).
+- **The Claude app** (phone and desktop). It needs the site published, or a tunnel to this computer, and
+  the owner's yes. It cannot give each person a key of their own: that needs sign-in through OAuth, a later epic.
+
+The scripted proof that an assistant gets the same result as the pages is
+`src/lib/server/mcp/parity.test.ts`; the scripted run through a real server is `tests/agent-tools.e2e.ts`.
 
 ## Where things are
 

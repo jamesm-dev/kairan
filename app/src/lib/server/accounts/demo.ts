@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { fromSections, splitBlocks } from '#lib/documents/markdown/index.ts';
+import { drain } from '#lib/server/checks/worker.ts';
+import { monthStart } from '#lib/server/checks/prices.ts';
+import { DEFAULT_CEILINGS, monthUsage, setCheckCap } from '#lib/server/checks/costs.ts';
 import { setDocumentPlacement, shareDocument } from '#lib/server/access/manage.ts';
 import { record } from '#lib/server/db/record.ts';
 import { account, document, freshnessAsk, section } from '#lib/server/db/schema.ts';
@@ -22,6 +25,7 @@ import {
 	withdrawInvite
 } from '#lib/server/team/index.ts';
 import { createAccount, signOut } from './index.ts';
+import { makeResetLink } from './reset.ts';
 
 /** The account a local copy opens with. Never reaches the production build (see db/index.ts). */
 export const DEMO_ACCOUNT = { email: 'demo@kairan.test', password: 'demo-password' };
@@ -993,6 +997,107 @@ async function seedPhase4(db: Db, ownerId: string, now: Date): Promise<void> {
 	}
 }
 
+/**
+ * The Phase 5 demo: a document the owner edits directly, four times last month and three times this month,
+ * every change checked by the free practice checker at the time it was made, so Costs shows both months. The
+ * team's limit is then set a little above this month's estimate, and one member has an open access reset link.
+ */
+export const COSTS_DOCUMENT = { id: doc(112), title: 'Customer promises' };
+/** The member whose reset link is open in the demo. */
+export const RESET_MEMBER = 'viewer@kairan.test';
+/**
+ * What the limit is set to in the demo, in cents, beyond this month's estimate: room for a few hundred practice
+ * checks (about a cent each at Claude's price), so the other demos, the browser tests and weeks of trying it
+ * never reach it by accident.
+ */
+export const COSTS_HEADROOM_CENTS = 500;
+const COSTS_START: Part[] = [
+	heading('Promising a customer something'),
+	step('Say plainly what is promised, and what is not part of it'),
+	step('Write the promise in the customer record the same day'),
+	step('Tell the person who has to deliver it before the customer hears'),
+	step('Name one person who answers for the promise until it is kept'),
+	step('If the promise cannot be kept, tell the customer before they ask'),
+	step('Look at every open promise at the Monday meeting'),
+	step('Close the promise in the record when the customer confirms it')
+];
+const COSTS_EDITS: [string, string][] = [
+	[
+		'Say plainly what is promised, and what is not part of it',
+		"Say plainly what is promised, and what is not part of it, in the customer's own words"
+	],
+	[
+		'Write the promise in the customer record the same day',
+		'Write the promise in the customer record the same day, with who asked for it'
+	],
+	[
+		'Tell the person who has to deliver it before the customer hears',
+		'Tell the person who has to deliver it, and the team lead, before the customer hears'
+	],
+	[
+		'Name one person who answers for the promise until it is kept',
+		'Name one person who answers for the promise until it is kept, and write their name next to it'
+	],
+	[
+		'If the promise cannot be kept, tell the customer before they ask',
+		'If the promise cannot be kept, tell the customer before they ask, and say what you will do instead'
+	],
+	[
+		'Look at every open promise at the Monday meeting',
+		'Look at every open promise at the Monday meeting, oldest first'
+	],
+	[
+		'Close the promise in the record when the customer confirms it',
+		'Close the promise in the record when the customer confirms it, and thank them'
+	]
+];
+
+/** Has the worker do everything due at `at`, with the free checker whatever the settings say. */
+async function checkedAt(db: Db, at: Date): Promise<void> {
+	for (let turn = 0; turn < 20; turn++) {
+		const done = await drain(db, at, { setting: 'practice', hosted: false, lock: null });
+		if (done.taken === 0) return;
+	}
+}
+
+/**
+ * Once: the document and its seven changes through the services at their own times (the first minutes of each
+ * month, so nothing else the demo waits on is taken early), each checked then; the team's limit; the reset link.
+ */
+async function seedPhase5(db: Db, ownerId: string, now: Date): Promise<void> {
+	if ((await db.$count(document, eq(document.id, COSTS_DOCUMENT.id))) > 0) return;
+	const me = await memberOf(db, ownerId);
+	const overview = await teamOverview(db, ownerId, now);
+	const hr = overview?.departments.find((d) => d.name === 'HR')?.id;
+	if (!me || !hr) return;
+	const minute = 60 * 1000;
+	const thisStart = monthStart(now);
+	const lastStart = monthStart(new Date(thisStart.getTime() - 1));
+	const early = (start: Date, n: number) =>
+		new Date(Math.min(now.getTime(), start.getTime() + (n + 1) * 10 * minute));
+	const made = early(lastStart, -1);
+	if (!(await makePhase4Document(db, ownerId, COSTS_DOCUMENT, COSTS_START, [hr], made))) return;
+	const when = (i: number) => (i < 4 ? early(lastStart, i) : early(thisStart, i - 4));
+	for (const [i, [from, to]] of COSTS_EDITS.entries()) {
+		const m = {
+			hoursAgo: 0,
+			email: DEMO_ACCOUNT.email,
+			reason: '',
+			change: (p: Part[]) => reword(p, from, to)
+		} as const;
+		const id = COSTS_DOCUMENT.id;
+		if (!(await happens(db, { ownerId, who: ownerId, id, m }, when(i)))) return;
+		await checkedAt(db, when(i));
+	}
+	const spent = await monthUsage(db, me.organizationId, now);
+	const cents = Math.ceil(spent.thisMonth.usd * 100) + COSTS_HEADROOM_CENTS;
+	await setCheckCap(db, ownerId, cents, now, DEFAULT_CEILINGS);
+	const member = (
+		await db.select({ id: account.id }).from(account).where(eq(account.email, RESET_MEMBER))
+	)[0]?.id;
+	if (member) await makeResetLink(db, ownerId, member, now);
+}
+
 /** The documents whose steps lapse in the demo, so the owner can try the Fresh page. Only the owner reads the first. */
 export const FRESHNESS_DOCUMENT = { id: doc(106), title: 'Board meeting notes' };
 
@@ -1030,6 +1135,7 @@ async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 	await seedActivityDocument(db, ownerId, now);
 	await seedOnboardingDocument(db, ownerId, now);
 	await seedPhase4(db, ownerId, now);
+	await seedPhase5(db, ownerId, now);
 	await seedOtherTeam(db, now);
 	await seedFreshness(db, now);
 }

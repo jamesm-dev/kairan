@@ -5,6 +5,7 @@ import type { Opened } from '#lib/server/db/types.ts';
 import { seedDemo } from '#lib/server/documents/demo.ts';
 import {
 	account,
+	accessReset,
 	checkEntry,
 	document,
 	draft,
@@ -18,6 +19,8 @@ import {
 import { asksFor } from '#lib/server/freshness/index.ts';
 import { waitingOn } from '#lib/server/rounds/index.ts';
 import { and, eq } from 'drizzle-orm';
+import { capOf, DEFAULT_CEILINGS, limitState, monthUsage } from '#lib/server/checks/costs.ts';
+import { memberOf } from '#lib/server/team/index.ts';
 import { drainAll } from '#lib/server/checks/worker.ts';
 import { lastEditorOf } from '#lib/server/documents/last-editor.ts';
 import { draftSince, openEditor, saveDraft, submitDraft } from '#lib/server/editor/index.ts';
@@ -28,6 +31,7 @@ import {
 	ACTIVITY_DOCUMENT,
 	DECEMBER_DOCUMENT,
 	DECEMBER_LINE,
+	COSTS_HEADROOM_CENTS,
 	DEMO_ACCOUNT,
 	FRESHNESS_DOCUMENT,
 	lastDecember,
@@ -36,8 +40,10 @@ import {
 	OVERTAKEN_DOCUMENT,
 	PHASE4_PEOPLE,
 	seedDemoAccount,
+	RESET_MEMBER,
 	SIGNED_OFF_DOCUMENT
 } from './demo.ts';
+import { resetLinkFor } from './reset.ts';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
 const doc = (n: number) => `00000000-0000-4000-8000-000000000${n}`;
@@ -61,6 +67,8 @@ describe('TSK-F8D735 the demo documents are Markdown', () => {
 			// Newest change first: the December document's lapsed steps were asked about when the demo was seeded.
 			[doc(109), 'Visitor sign-in', 3],
 			[doc(106), 'Board meeting notes', 3],
+			// The Phase 5 demo's document, changed by the owner this month.
+			[doc(112), 'Customer promises', 7],
 			// Written three weeks back; five people changed it since (history.test.ts).
 			[doc(107), 'New starter checklist', 16],
 			// The gated onboarding document the clash checker is tried on, two weeks back.
@@ -393,6 +401,65 @@ describe('TSK-4A0F7A TSK-95FD4C TSK-82CBE9 the Phase 4 demo is seeded through th
 		];
 		const before = await count();
 		await seedDemoAccount(opened.db, new Date(NOW.getTime() + 60_000));
+		expect(await count()).toEqual(before);
+	});
+});
+
+describe('TSK-1E2A52 TSK-B58243 the Phase 5 demo: a month of checks, a limit, an open reset link', () => {
+	let opened: Opened;
+	const now = new Date('2026-12-20T09:00:00Z');
+	beforeAll(async () => {
+		opened = await openLocal('memory://');
+		await seedDemo(opened.db, now);
+		await seedDemoAccount(opened.db, now);
+	});
+	afterAll(() => opened.close());
+	const ownerId = async () =>
+		(
+			await opened.db
+				.select({ id: account.id })
+				.from(account)
+				.where(eq(account.email, DEMO_ACCOUNT.email))
+		)[0]!.id;
+
+	it('has finished practice checks in both months, the limit just above this month, and a cap that is not reached', async () => {
+		const owner = await ownerId();
+		const org = (await memberOf(opened.db, owner))!.organizationId;
+		const usage = await monthUsage(opened.db, org, now);
+		for (const month of [usage.thisMonth, usage.lastMonth]) {
+			expect(month.entries).toBeGreaterThan(0);
+			expect(month.usd).toBeGreaterThan(0);
+			expect(month.rows.every((r) => r.practice)).toBe(true);
+		}
+		expect(usage.thisMonth.entries).toBe(3);
+		expect(usage.lastMonth.entries).toBeGreaterThanOrEqual(4);
+		const cap = await capOf(opened.db, org);
+		expect(cap).toBe(Math.ceil(usage.thisMonth.usd * 100) + COSTS_HEADROOM_CENTS);
+		expect(cap / 100).toBeGreaterThan(usage.thisMonth.usd);
+		const state = await limitState(opened.db, org, now, DEFAULT_CEILINGS);
+		expect([state.onKairan, state.onTeamKey]).toEqual([null, null]);
+		// Only the team's own document was checked early: the rest of the demo still waits for the worker.
+		const waiting = await opened.db.$count(checkEntry, eq(checkEntry.status, 'waiting'));
+		expect(waiting).toBeGreaterThan(10);
+	});
+
+	it('has one open reset link for the viewer, none for anyone else, and seeding again changes nothing', async () => {
+		const owner = await ownerId();
+		const viewer = (
+			await opened.db
+				.select({ id: account.id })
+				.from(account)
+				.where(eq(account.email, RESET_MEMBER))
+		)[0]!.id;
+		const links = (await resetLinkFor(opened.db, owner, now))!;
+		expect(links.map((l) => [l.accountId, l.expired])).toEqual([[viewer, false]]);
+		const count = async () => [
+			await opened.db.$count(checkEntry),
+			await opened.db.$count(event),
+			await opened.db.$count(accessReset)
+		];
+		const before = await count();
+		await seedDemoAccount(opened.db, new Date(now.getTime() + 60_000));
 		expect(await count()).toEqual(before);
 	});
 });

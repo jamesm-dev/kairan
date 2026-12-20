@@ -54,7 +54,12 @@ test('TSK-B58243 the owner makes a reset link; the member opens it signed out, s
 		expect(link).toMatch(/\/reset\/[\w-]{43}$/);
 		await page.goto('/team');
 		await expect(page.getByText(link)).toHaveCount(0);
-		await expect(page.getByText(/Access reset link open until/)).toBeVisible();
+		await expect(
+			page
+				.getByRole('listitem')
+				.filter({ hasText: email })
+				.getByText(/Access reset link open until/)
+		).toBeVisible();
 
 		// A signed-out visitor opens it: it names whose access, and asks for a new password.
 		const guest = await browser.newContext();
