@@ -6,7 +6,6 @@
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type Anthropic from '@anthropic-ai/sdk';
 import { CLAUDE_CHECKER_LABEL, MAX_TRIES, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import {
 	checkEntry,
@@ -25,7 +24,7 @@ import { setTeamKey } from '#lib/server/team/key.ts';
 import { PRACTICE_MODEL, practiceMediator } from '../mediator/practice.ts';
 import type { CheckInput, CheckResult, Mediator } from '../mediator/mediator.ts';
 import { enqueueCheck, enqueueJob } from './line.ts';
-import { DAY_3, LOCK, practiceDeps, world, type World } from './world.fixture.ts';
+import { DAY_3, fakeSdk, LOCK, practiceDeps, world, type World } from './world.fixture.ts';
 import { drain, drainAll, KEY_WAIT_MS, LEASE_MS, type Deps } from './worker.ts';
 
 let w: World;
@@ -578,25 +577,15 @@ describe('the checker is off', () => {
 /** A client that never reaches the network: it answers with no clash and says which key it was given. */
 function fakeClaude() {
 	const keys: string[] = [];
-	let calls = 0;
-	const answer = {
-		parsed_output: { contradictions: [], labels: [{ change: 'c1', label: 'addition' }] },
-		usage: { input_tokens: 11, output_tokens: 7 },
-		model: 'claude-fake',
-		stop_reason: 'end_turn'
-	};
+	const sdk = fakeSdk({
+		answer: { contradictions: [], labels: [{ change: 'c1', label: 'addition' }] },
+		usage: { input_tokens: 11, output_tokens: 7 }
+	});
 	const client = (key: string) => {
 		keys.push(key);
-		return {
-			messages: {
-				parse: () => {
-					calls += 1;
-					return Promise.resolve(answer);
-				}
-			}
-		} as unknown as Anthropic;
+		return sdk.client;
 	};
-	return { client, keys, calls: () => calls };
+	return { client, keys, calls: () => sdk.seen.calls };
 }
 
 describe('TSK-357611 / ADR-0023 the pace and the payer', () => {

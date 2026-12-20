@@ -11,7 +11,7 @@ export const classified: Classified = {
 		'backup/export': () => import('#lib/server/backup/export.ts')
 	},
 	ACTIONS: ['backup/export.makeFullCopy'],
-	READS: ['backup/export.rowsOf', 'backup/export.tableOf'],
+	READS: ['backup/export.rowsOf', 'backup/export.tableOf', 'backup/export.sizeOf'],
 	NOT_ACTION_MODULES: {
 		'backup/format':
 			'reads and writes the copy’s file and signs it; its only .update( is a hash being fed, and it touches no table, ADR-0039',

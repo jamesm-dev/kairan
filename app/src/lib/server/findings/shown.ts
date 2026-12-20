@@ -197,7 +197,15 @@ export async function checksShown(
 			entry: state,
 			checker: by,
 			mediatorOff,
-			heldBy: e && waits(e, limits?.now) ? heldBy : null
+			heldBy: e && waits(e, limits?.now) ? heldBy : null,
+			failure:
+				e?.status !== 'failed'
+					? null
+					: e.error === 'too_large'
+						? 'tooLarge'
+						: e.error === 'answer_unusable'
+							? 'unusable'
+							: null
 		});
 		const own = steps.filter((s) => s.submissionId === change.id);
 		const found = e ? findings.filter((f) => f.checkId === e.id) : [];

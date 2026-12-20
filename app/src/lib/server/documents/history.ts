@@ -575,7 +575,12 @@ export async function documentHistory(
 	// (a move or a renumbering is checked too); whether an entry exists decides.
 	const checks = new Map<
 		number,
-		{ entry: 'unchecked' | 'checking' | 'checked'; checker: Checker | null; held: boolean }
+		{
+			entry: 'unchecked' | 'checking' | 'checked';
+			checker: Checker | null;
+			held: boolean;
+			failure: 'tooLarge' | 'unusable' | null;
+		}
 	>();
 	const isDirect = (g: Row[]) =>
 		g[0]!.submissionId === null && !g.some((r) => r.type === 'document.created');
@@ -586,7 +591,8 @@ export async function documentHistory(
 				at: checkEntry.enqueuedAt,
 				status: checkEntry.status,
 				checker: checkEntry.checker,
-				takenUntil: checkEntry.takenUntil
+				takenUntil: checkEntry.takenUntil,
+				error: checkEntry.error
 			})
 			.from(checkEntry)
 			.where(
@@ -615,7 +621,16 @@ export async function documentHistory(
 								? 'checking'
 								: 'unchecked',
 				checker: e.checker,
-				held: e.status === 'waiting' || lapsed
+				held: e.status === 'waiting' || lapsed,
+				// Ended for good without a result (TSK-78C2C6): said, as on the document page, so it is not waited for.
+				failure:
+					e.status !== 'failed'
+						? null
+						: e.error === 'too_large'
+							? 'tooLarge'
+							: e.error === 'answer_unusable'
+								? 'unusable'
+								: null
 			});
 		}
 	}
@@ -630,7 +645,8 @@ export async function documentHistory(
 					entry: c.entry,
 					checker: c.checker,
 					mediatorOff: options.checker === 'off',
-					heldBy: c.held ? heldBy : null
+					heldBy: c.held ? heldBy : null,
+					failure: c.failure
 				})
 			: null;
 	};

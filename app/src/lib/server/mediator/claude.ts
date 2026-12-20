@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { ANSWER_TOKENS, callClaude, counter, readAnswer } from './answer.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { type CheckInput, type Mediator, verify } from './mediator.ts';
 
@@ -33,29 +34,27 @@ export function claudeMediator(
 	{ model, effort }: { model: string; effort: Effort }
 ): Mediator {
 	// Every answer's tokens are kept as they come, so a call that fails afterwards is still counted (ADR-0040).
-	const used = { tokensIn: 0, tokensOut: 0 };
+	const count = counter();
+	const format = zodOutputFormat(AnswerSchema);
 	return {
-		usage: () => ({ ...used }),
+		usage: count.usage,
 		async check(input) {
 			const started = performance.now();
 			const total = { tokensIn: 0, tokensOut: 0, misquoted: 0 };
 			// A second try only when a finding misquoted: it was thrown away, and it may have been real.
 			for (let attempt = 1; ; attempt += 1) {
-				const response = await client.messages.parse({
+				// `create()`, not `parse()`: the SDK's parse throws before `usage` can be read when the answer is not whole.
+				const response = await callClaude(client, count, {
 					model,
-					max_tokens: 16_000,
+					max_tokens: ANSWER_TOKENS,
 					system: SYSTEM_PROMPT,
 					messages: [{ role: 'user', content: JSON.stringify(asData(input)) }],
-					output_config: { effort, format: zodOutputFormat(AnswerSchema) }
+					output_config: { effort, format: { type: format.type, schema: format.schema } }
 				});
-				total.tokensIn += response.usage.input_tokens;
-				total.tokensOut += response.usage.output_tokens;
-				used.tokensIn += response.usage.input_tokens;
-				used.tokensOut += response.usage.output_tokens;
-				if (!response.parsed_output) {
-					throw new Error(`The mediator gave no usable answer (${response.stop_reason}).`);
-				}
-				const checked = verify(input, response.parsed_output);
+				total.tokensIn += response.usage?.input_tokens ?? 0;
+				total.tokensOut += response.usage?.output_tokens ?? 0;
+				const answer = readAnswer(response, format);
+				const checked = verify(input, answer);
 				total.misquoted += checked.misquoted;
 				if (checked.misquoted > 0 && attempt === 1) continue;
 				return { ...checked, ...total, model: response.model, ms: performance.now() - started };

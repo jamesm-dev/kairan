@@ -91,7 +91,11 @@ async function finish(tx: Db, { entry, lease }: Lease, o: Outcome | null, now: D
 						ms: o.ms,
 						misquoted: o.misquoted
 					}
-				: { checker: null, paidBy: null })
+				: {
+						checker: null,
+						// What a call cost stays with whoever paid it: an entry with tokens keeps its payer.
+						paidBy: sql`case when ${checkEntry.tokensIn} + ${checkEntry.tokensOut} > 0 then ${checkEntry.paidBy} end`
+					})
 		})
 		.where(
 			and(

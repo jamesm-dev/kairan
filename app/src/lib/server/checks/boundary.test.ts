@@ -16,7 +16,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { setTeamKey, teamKeyFor } from '#lib/server/team/key.ts';
 import type { Mediator } from '../mediator/mediator.ts';
-import { DAY_3, LOCK, practiceDeps, world } from './world.fixture.ts';
+import { DAY_3, fakeSdk, LOCK, practiceDeps, world } from './world.fixture.ts';
 import { drain } from './worker.ts';
 
 const files = (dir: string): string[] =>
@@ -128,23 +128,17 @@ describe('a team’s saved key', () => {
 				await setTeamKey(w.db, w.s.owner, { provider: 'anthropic', key }, LOCK, w.at(0))
 			).toEqual({ ok: true });
 			await w.submit(w.s, w.ben, DAY_3, 'Why.', w.at(1));
-			const client = {
-				messages: {
-					parse: () =>
-						Promise.resolve({
-							parsed_output: { contradictions: [], labels: [{ change: 'c1', label: 'other' }] },
-							usage: { input_tokens: 1, output_tokens: 1 },
-							model: 'm',
-							stop_reason: 'end_turn'
-						})
-				}
-			};
+			const { client } = fakeSdk({
+				answer: { contradictions: [], labels: [{ change: 'c1', label: 'other' }] },
+				usage: { input_tokens: 1, output_tokens: 1 },
+				model: 'm'
+			});
 			await drain(w.db, w.at(1), {
 				hosted: true,
 				lock: LOCK,
 				setting: 'claude',
 				ownerKey: 'owner-key-for-a-test',
-				client: () => client as never
+				client: () => client
 			});
 			expect((await w.entries())[0]).toMatchObject({
 				status: 'done',

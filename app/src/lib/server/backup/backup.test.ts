@@ -29,7 +29,7 @@ import {
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { documentHistory } from '#lib/server/documents/history.ts';
 import { lockFrom, SECRET_MIN_LENGTH } from '#lib/server/team/key.ts';
-import { COPY_LIMITS, makeFullCopy, tableOf } from './export.ts';
+import { COPY_LIMITS, makeFullCopy, rowsOf, sizeOf, tableOf } from './export.ts';
 import { FREE_FAILURES_PER_EMAIL } from '#lib/server/accounts/slowdown.ts';
 import { COPIED } from './columns.ts';
 import {
@@ -57,6 +57,8 @@ const NOW = new Date('2026-12-15T09:00:00Z');
 const LATER = new Date('2026-12-15T10:00:00Z');
 const PASSWORD = DEMO_ACCOUNT.password;
 const CLIENT = '203.0.113.9';
+/** A copy is allowed once in ten minutes: later copies in one team are made this many minutes after the first. */
+const later = (minutes: number, from = LATER) => new Date(from.getTime() + minutes * 60_000);
 
 const PHRASES = {
 	waiting: 'zebra-quartz waiting-change wording idea',
@@ -448,13 +450,13 @@ describe('TSK-0CCC77 the full copy and its restore', () => {
 		it('refuses a copy above the size limit, with nothing recorded and nothing half made', async () => {
 			const db = source.db;
 			const before = await db.$count(event, eq(event.type, 'team.backup_made'));
-			const text = await makeFullCopy(db, ownerId, PASSWORD, LATER, {
+			const text = await makeFullCopy(db, ownerId, PASSWORD, later(11), {
 				lock: LOCK,
 				client: CLIENT,
 				limits: { ...COPY_LIMITS, textBytes: 2000 }
 			});
 			expect(text).toMatchObject({ ok: false, reason: 'too_big' });
-			const zipped = await makeFullCopy(db, ownerId, PASSWORD, LATER, {
+			const zipped = await makeFullCopy(db, ownerId, PASSWORD, later(22), {
 				lock: LOCK,
 				client: CLIENT,
 				limits: { ...COPY_LIMITS, zipBytes: 2000 }
@@ -980,6 +982,124 @@ describe('TSK-0CCC77 the full copy and its restore', () => {
 				'Shop[2J]0;pwned teamx'
 			);
 			expect(printable('Ünïcode team ✓')).toBe('Ünïcode team ✓');
+		});
+	});
+
+	describe('TSK-78C2C6 how many copies a team may make', () => {
+		/** The database as it is, counting how often a snapshot of the whole team is opened (the first table is read inside it). */
+		const watched = (db: Db) => {
+			const seen = { reads: 0 };
+			const proxy = new Proxy(db, {
+				get(target, key) {
+					const value = (target as unknown as Record<string | symbol, unknown>)[key];
+					if (typeof value !== 'function') return value;
+					return (...args: unknown[]) => {
+						if (key === 'transaction') seen.reads += 1;
+						return (value as (...a: unknown[]) => unknown).apply(target, args);
+					};
+				}
+			});
+			return { db: proxy, seen };
+		};
+		const tryCopy = (db: Db, at: Date, limits?: typeof COPY_LIMITS) =>
+			makeFullCopy(db, ownerId, PASSWORD, at, {
+				lock: LOCK,
+				client: CLIENT,
+				...(limits ? { limits } : {})
+			});
+		const tiny = { ...COPY_LIMITS, textBytes: 1 };
+
+		it('makes two copies in a row only once: the second waits and reads no table', async () => {
+			const start = later(60 * 24 * 3);
+			const w = watched(source.db);
+			const first = await tryCopy(w.db, start);
+			expect(first.ok).toBe(true);
+			const reads = w.seen.reads;
+			expect(reads).toBeGreaterThan(0);
+			const second = await tryCopy(w.db, later(1, start));
+			expect(second).toMatchObject({ ok: false, reason: 'wait', limit: 'soon' });
+			expect(second.ok ? '' : second.words).toContain('Too many tries');
+			expect(w.seen.reads).toBe(reads);
+			// Ten minutes on, it may be made again.
+			expect((await tryCopy(w.db, later(10, start))).ok).toBe(true);
+		}, 60_000);
+
+		it('counts attempts, and allows ten in a day', async () => {
+			const start = later(60 * 24 * 10);
+			const seen: string[] = [];
+			for (let i = 0; i < 12; i++) {
+				const r = await tryCopy(source.db, later(i * 11, start), tiny);
+				seen.push(r.ok ? 'ok' : r.reason);
+			}
+			// A copy too big for the limit used its attempt all the same.
+			expect(seen.slice(0, 10)).toEqual(Array<string>(10).fill('too_big'));
+			expect(seen.slice(10)).toEqual(['wait', 'wait']);
+			expect(await tryCopy(source.db, later(12 * 11, start), tiny)).toMatchObject({
+				reason: 'wait',
+				limit: 'day'
+			});
+			// The next day it is allowed again.
+			expect((await tryCopy(source.db, later(60 * 25, start), tiny)).ok).toBe(false);
+			expect(await tryCopy(source.db, later(60 * 25 + 11, start), tiny)).toMatchObject({
+				reason: 'too_big'
+			});
+		}, 60_000);
+	});
+
+	describe('TSK-78C2C6 the size read before a table is', () => {
+		it('is never under what the table is once written, whatever its text holds', async () => {
+			for (const copy of COPIED) {
+				const rows = await rowsOf(source.db, copy, orgId);
+				const written = Buffer.byteLength(encodeRows(rows, copy.columns));
+				expect(await sizeOf(source.db, copy, orgId), copy.table).toBeGreaterThanOrEqual(written);
+			}
+		});
+
+		it('counts what many narrow rows and a run of control characters take once written', async () => {
+			const db = source.db;
+			const [doc] = await db.select().from(document).where(eq(document.organizationId, orgId));
+			const lines = [
+				{ id: randomUUID(), text: '\u0001'.repeat(5_000) },
+				{ id: randomUUID(), text: '"\\'.repeat(2_000) }
+			];
+			const copy = COPIED.find((c) => c.table === 'section')!;
+			const before = await rowsOf(db, copy, orgId);
+			await db.insert(section).values(
+				lines.map((l, i) => ({
+					id: l.id,
+					documentId: doc!.id,
+					position: 90_000 + i,
+					kind: 'paragraph' as const,
+					text: l.text
+				}))
+			);
+			const rows = await rowsOf(db, copy, orgId);
+			const written = Buffer.byteLength(encodeRows(rows, copy.columns));
+			// What the old estimate was: the bytes of the values alone.
+			const old = rows.reduce(
+				(sum, r) =>
+					sum +
+					copy.columns.reduce(
+						(n, c) =>
+							n + Buffer.byteLength(typeof r[c] === 'string' ? r[c] : JSON.stringify(r[c] ?? '')),
+						0
+					),
+				0
+			);
+			expect(rows.length).toBe(before.length + 2);
+			expect(old).toBeLessThan(written);
+			const size = await sizeOf(db, copy, orgId);
+			expect(size).toBeGreaterThanOrEqual(written);
+			// A limit between the two: the old estimate would have let the table be read, this one refuses it first.
+			const limit = Math.floor((old + written) / 2);
+			expect(old).toBeLessThan(limit);
+			expect(size).toBeGreaterThan(limit);
+			await db.delete(section).where(
+				inArray(
+					section.id,
+					lines.map((l) => l.id)
+				)
+			);
 		});
 	});
 

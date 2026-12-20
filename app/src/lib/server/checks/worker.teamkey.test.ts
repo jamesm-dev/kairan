@@ -9,11 +9,12 @@ import { and, eq } from 'drizzle-orm';
 import Anthropic from '@anthropic-ai/sdk';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkEntry, event, organization, teamKey } from '#lib/server/db/schema.ts';
-import { openAsDraft } from '#lib/server/rounds/index.ts';
+import { openAsDraft, takeBack } from '#lib/server/rounds/index.ts';
 import { keyFailed, keyWorked } from '#lib/server/team/key-health.ts';
 import { lockFrom, setTeamKey, teamKeyFor, teamKeyStatus } from '#lib/server/team/key.ts';
 import { currentPrompt, type ScoredModel } from '../mediator/scores.ts';
 import { practiceSuggester } from '../mediator/suggest.ts';
+import { siteUsage } from './costs.ts';
 import { enqueueJob } from './line.ts';
 import { DAY_3, LOCK, world, type World } from './world.fixture.ts';
 import { drain, KEY_WAIT_MS, type Deps } from './worker.ts';
@@ -486,6 +487,88 @@ describe('TSK-BF6306 the take', () => {
 				.where(eq(checkEntry.organizationId, b.orgId));
 			expect(mine[0]!.status).not.toBe('waiting');
 			expect(mine[0]!.paidBy).toBeNull();
+		} finally {
+			await w.opened.close();
+		}
+	});
+});
+
+describe('TSK-78C2C6 what a call cost stays with whoever paid it', () => {
+	/** An answer that costs tokens and cannot be read as JSON: an ordinary failure, tried again. */
+	const unreadable = (): Reply => {
+		const ok = answer();
+		const body = ok.body as { content: { text: string }[] };
+		body.content[0]!.text = 'not json';
+		return ok;
+	};
+
+	it('keeps the team as payer when the entry then ends without a result', async () => {
+		const w = await team();
+		try {
+			reply = unreadable();
+			const now = w.at(1);
+			expect(await drain(w.db, now, deps())).toMatchObject({ taken: 1, retried: 1 });
+			expect((await w.entries())[0]).toMatchObject({
+				status: 'waiting',
+				paidBy: w.s.orgId,
+				tokensIn: 30,
+				tokensOut: 20
+			});
+			// The change is taken back: the next take has nothing to ask, and ends the entry quietly.
+			const change = await w.only(w.s);
+			expect(await takeBack(w.db, w.ben, w.s.id, change.id, w.at(2))).toMatchObject({ ok: true });
+			await drain(w.db, w.at(10), deps());
+			const [entry] = await w.entries();
+			expect(entry).toMatchObject({
+				status: 'done',
+				paidBy: w.s.orgId,
+				tokensIn: 30,
+				tokensOut: 20
+			});
+			// Nothing moved to Kairan's column, so none of it counts toward Kairan's ceilings.
+			expect(await siteUsage(w.db, w.at(10))).toBe(0);
+		} finally {
+			await w.opened.close();
+		}
+	});
+
+	it('ends an entry that carries a team’s tokens when another would pay, and queues the work again', async () => {
+		const w = await team();
+		try {
+			reply = unreadable();
+			expect(await drain(w.db, w.at(1), deps())).toMatchObject({ taken: 1, retried: 1 });
+			// The team's key is no longer used (no model is offered): Kairan's key would pay for the next try.
+			reply = answer();
+			// The requeue is counted, so a drain that goes on takes the new entry at once.
+			expect(await drain(w.db, w.at(10), deps({ offered: [] }))).toMatchObject({
+				taken: 0,
+				requeued: 1
+			});
+			await drain(w.db, w.at(10), deps({ offered: [] }));
+			const entries = (await w.entries()).sort((a, b) => a.tokensIn - b.tokensIn);
+			expect(entries).toHaveLength(2);
+			const team1 = entries.find((e) => e.paidBy === w.s.orgId)!;
+			const own = entries.find((e) => e.paidBy === null)!;
+			expect(team1).toMatchObject({ status: 'failed', error: 'payer_changed', tokensIn: 30 });
+			expect(own).toMatchObject({ status: 'done', tries: 1, tokensIn: 30, tokensOut: 20 });
+			// Only the call Kairan's key made is Kairan's.
+			expect(await siteUsage(w.db, w.at(10))).toBeGreaterThan(0);
+			expect(own.tokensIn + team1.tokensIn).toBe(60);
+		} finally {
+			await w.opened.close();
+		}
+	});
+
+	it('counts a try for an entry whose worker died, when it is queued again for another payer', async () => {
+		const w = await team();
+		try {
+			reply = unreadable();
+			expect(await drain(w.db, w.at(1), deps())).toMatchObject({ taken: 1, retried: 1 });
+			await w.db.update(checkEntry).set({ status: 'taken', takenUntil: w.at(2), tries: 1 });
+			await drain(w.db, w.at(10), deps({ offered: [] }));
+			const fresh = (await w.entries()).find((e) => e.paidBy === null)!;
+			// One try used before, one more for the worker that died.
+			expect(fresh.tries).toBe(2);
 		} finally {
 			await w.opened.close();
 		}

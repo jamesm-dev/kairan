@@ -24,6 +24,13 @@ import { lockDocument, sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { clashesOn } from '#lib/server/rounds/clash.ts';
 import { keyFailed, keyWorked, type KeyFailure } from '#lib/server/team/key-health.ts';
 import { teamKeyFor } from '#lib/server/team/key.ts';
+import {
+	CALL_TIMEOUT_MS,
+	tooLargeForPass,
+	tooLargeForStep,
+	tooManyChanges,
+	Unusable
+} from '../mediator/answer.ts';
 import { claudeMediator } from '../mediator/claude.ts';
 import { claudeSuggester } from '../mediator/claude-suggest.ts';
 import {
@@ -47,7 +54,7 @@ import {
 	type Ceilings
 } from './costs.ts';
 import { lastEditorOf, pairsOf, prepareCheck, type OtherRef } from './input.ts';
-import { isDue } from './line.ts';
+import { enqueueCheck, enqueueJob, isDue, type Change } from './line.ts';
 import type { CheckEntry } from './line.ts';
 import {
 	addedTokens,
@@ -102,6 +109,10 @@ export const BATCH = 3;
 /** A conservative pace under an API account's request limit (ADR-0023 rule 4). */
 export const PER_MINUTE = 20;
 export const LEASE_MS = 5 * 60 * 1000;
+export { CALL_TIMEOUT_MS };
+/** The client of one Claude call: it gives up after `CALL_TIMEOUT_MS` and the SDK never tries again by itself. */
+export const claudeClient = (apiKey: string) =>
+	new Anthropic({ apiKey, timeout: CALL_TIMEOUT_MS, maxRetries: 0 });
 /** After a key or credit error the entry waits this long, and it uses no try. */
 export const KEY_WAIT_MS = 30 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -122,7 +133,13 @@ export const CODES = {
 	failed: 'checker_failed',
 	key: 'key_or_credit',
 	input: 'no_input',
-	gaveUp: 'gave_up'
+	/** The input cannot come back whole in one answer, in the time a call has: no call is made. */
+	tooLarge: 'too_large',
+	gaveUp: 'gave_up',
+	/** The answer stopped before it was whole (cut off, or refused): the same input would stop it again. */
+	unusable: 'answer_unusable',
+	/** The entry carries what a call cost for one payer, and another payer would now pay: it ends, and a new one waits. */
+	payer: 'payer_changed'
 } as const;
 
 export type DrainResult = {
@@ -131,9 +148,18 @@ export type DrainResult = {
 	failed: number;
 	retried: number;
 	paced: number;
+	/** Entries ended and queued again for another payer (more is waiting). */
+	requeued: number;
 };
 
-const none = (): DrainResult => ({ taken: 0, done: 0, failed: 0, retried: 0, paced: 0 });
+const none = (): DrainResult => ({
+	taken: 0,
+	done: 0,
+	failed: 0,
+	retried: 0,
+	paced: 0,
+	requeued: 0
+});
 
 type Taken = {
 	entry: CheckEntry;
@@ -181,6 +207,8 @@ async function take(
 ): Promise<{
 	taken: Taken[];
 	paced: number;
+	/** Entries ended and queued again for another payer: more work waits, so a drain goes on. */
+	requeued: number;
 	unopened: { organizationId: string; setAt: Date | undefined }[];
 }> {
 	const batch = deps.batch ?? BATCH;
@@ -195,6 +223,7 @@ async function take(
 		const started = new Map<string | null, number>();
 		const out: Taken[] = [];
 		let paced = 0;
+		let requeued = 0;
 		// What the claude checks a payer started in the last minute, counted once per take.
 		const recentOf = async (payer: string | null) => {
 			if (!recent.has(payer)) {
@@ -299,7 +328,7 @@ async function take(
 					.for('update', { skipLocked: true });
 				break;
 			}
-			if (teams.length < page) return { taken: out, paced, unopened: [] };
+			if (teams.length < page) return { taken: out, paced, requeued, unopened: [] };
 			picked.clear();
 		}
 		for (const entry of due) {
@@ -329,13 +358,50 @@ async function take(
 							changes: null,
 							error: null,
 							checker: null,
-							// The team's own payer stays, so its entries sit in its own column.
-							paidBy: payer,
+							// The team's own payer stays, so its entries sit in its own column; what a call cost stays where it was paid.
+							paidBy: carriesTokens(entry) ? entry.paidBy : payer,
 							finishedAt: now
 						})
 						.where(eq(checkEntry.id, entry.id));
 					continue;
 				}
+			}
+			// What a call cost is never moved to another payer: an entry that carries tokens ends where it is, and the
+			// same work waits as a new entry for the payer it has now (it keeps the tries used so far, one more for a worker that died).
+			if (carriesTokens(entry) && entry.paidBy !== payer) {
+				await tx
+					.update(checkEntry)
+					.set({ status: 'failed', changes: null, error: CODES.payer, finishedAt: now })
+					.where(eq(checkEntry.id, entry.id));
+				const again = {
+					documentId: entry.documentId,
+					organizationId: entry.organizationId,
+					now,
+					paidBy: payer
+				};
+				const id =
+					entry.kind === 'check'
+						? await enqueueCheck(tx, {
+								...again,
+								submissionId: entry.submissionId,
+								revision: entry.revision ?? 0,
+								changes: (entry.changes ?? []) as Change[]
+							})
+						: await enqueueJob(tx, {
+								...again,
+								kind: entry.kind,
+								sectionId: entry.sectionId,
+								foundClashId: entry.foundClashId,
+								submissionId: entry.submissionId,
+								revision: entry.revision,
+								changes: entry.changes as Change[] | null
+							});
+				await tx
+					.update(checkEntry)
+					.set({ tries: entry.tries + (entry.status === 'taken' ? 1 : 0) })
+					.where(eq(checkEntry.id, id));
+				requeued += 1;
+				continue;
 			}
 			let chosen = first;
 			if (!chosen) {
@@ -406,6 +472,7 @@ async function take(
 		return {
 			taken: out,
 			paced,
+			requeued,
 			unopened: [...unopened].map(([organizationId, setAt]) => ({ organizationId, setAt }))
 		};
 	});
@@ -456,9 +523,16 @@ async function fail(db: Db, t: Taken, error: unknown, now: Date): Promise<'faile
 		});
 		return 'retried';
 	}
-	const code = error instanceof BadInput ? CODES.input : CODES.failed;
+	const code =
+		error instanceof TooLarge
+			? CODES.tooLarge
+			: error instanceof BadInput
+				? CODES.input
+				: error instanceof Unusable
+					? CODES.unusable
+					: CODES.failed;
 	const tries = t.entry.tries + 1;
-	const next = code === CODES.input ? null : nextTryAt(tries, now);
+	const next = code === CODES.failed ? nextTryAt(tries, now) : null;
 	if (next === null) {
 		await write({ status: 'failed', tries, changes: null, error: code, finishedAt: now });
 		return 'failed';
@@ -467,7 +541,17 @@ async function fail(db: Db, t: Taken, error: unknown, now: Date): Promise<'faile
 	return 'retried';
 }
 
+const carriesTokens = (e: CheckEntry) => e.tokensIn + e.tokensOut > 0;
+
 class BadInput extends Error {}
+/** An input that cannot come back whole in one answer: ended at once, and said so. */
+class TooLarge extends BadInput {}
+
+/** The most characters of a finding's "why" that are kept. */
+export const MOST_WHY = 1_000;
+function capWhy(why: string): string {
+	return [...why.slice(0, MOST_WHY * 2)].slice(0, MOST_WHY).join('');
+}
 
 /**
  * The columns that add what this worker's calls cost to what the entry already carries (the model, when the call was
@@ -547,14 +631,14 @@ const settle = <T>(run: () => Promise<T>) =>
 function mediatorFor(deps: Deps, used: Used): Mediator {
 	if (deps.mediator) return deps.mediator(used);
 	if (used.kind === 'practice') return practiceMediator();
-	const client = deps.client ? deps.client(used.key) : new Anthropic({ apiKey: used.key });
+	const client = deps.client ? deps.client(used.key) : claudeClient(used.key);
 	return claudeMediator(client, { model: used.model, effort: used.effort });
 }
 
 function suggesterFor(deps: Deps, used: Used): Suggester {
 	if (deps.suggester) return deps.suggester(used);
 	if (used.kind === 'practice') return practiceSuggester();
-	const client = deps.client ? deps.client(used.key) : new Anthropic({ apiKey: used.key });
+	const client = deps.client ? deps.client(used.key) : claudeClient(used.key);
 	return claudeSuggester(client, { model: used.model, effort: used.effort });
 }
 
@@ -587,6 +671,8 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 			if (p.skipped === 'bad') throw new BadInput();
 			return quiet;
 		}
+		// More changes than an answer can label: no call is made, and the check is not made (too large).
+		if (used.kind === 'claude' && tooManyChanges(p.input.changes.length)) throw new TooLarge();
 		await renew();
 		const mediator = mediatorFor(deps, used);
 		// The wording suggester is made later, once the check has answered: its calls count as well.
@@ -644,7 +730,8 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 					otherSectionId: pair.other.line ? pair.other.sectionId : pair.other.ref.sectionId,
 					otherText: pair.other.line ? pair.other.text : pair.other.ref.text,
 					otherQuote: pair.otherQuote,
-					why: pair.why,
+					// The model's words are shown as text: a bounded length, cut at a whole character.
+					why: capWhy(pair.why),
 					changeSide,
 					otherSide,
 					otherReason: pair.other.line ? null : pair.other.ref.reason,
@@ -670,7 +757,9 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 					label === 'wording' &&
 					words &&
 					(step.type === 'edit' || step.type === 'add') &&
-					asking.length < MOST_WORDING
+					asking.length < MOST_WORDING &&
+					// A step too large to come back whole in time is not asked about: the check stands without it.
+					!(used.kind === 'claude' && tooLargeForStep(words))
 				)
 					asking.push({ sectionId, words });
 			}
@@ -795,6 +884,8 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 	};
 	if (entry.kind === 'pass') {
 		if (sections.length === 0) return quiet;
+		// A whole document that cannot be returned in one answer: no call is made.
+		if (used.kind === 'claude' && tooLargeForPass(sections)) throw new TooLarge();
 		const called = settle(() => suggester.pass(sections, { title: doc.title, steps: sections }));
 		return async () => {
 			const answered = await called;
@@ -826,6 +917,7 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 	if (!entry.sectionId) throw new BadInput();
 	const versions = await versionsFor(db, entry);
 	if (versions.length < 2) return quiet;
+	if (used.kind === 'claude' && tooLargeForStep(...versions)) throw new TooLarge();
 	const called = settle(() => suggester.combine(versions, { title: doc.title, steps: sections }));
 	return async () => {
 		const answered = await called;
@@ -910,8 +1002,8 @@ async function finishJob(
  */
 export async function drain(db: Db, now: Date, deps: Deps): Promise<DrainResult> {
 	if (deps.setting === 'off') return none();
-	const { taken, paced, unopened } = await take(db, now, deps);
-	const result = { ...none(), taken: taken.length, paced };
+	const { taken, paced, requeued, unopened } = await take(db, now, deps);
+	const result = { ...none(), taken: taken.length, paced, requeued };
 	// A team's key that would not open is a key that is gone: said to its owner, once, and the entries waited above.
 	for (const { organizationId, setAt } of unopened) {
 		try {
@@ -988,8 +1080,9 @@ export async function drainAll(
 	for (;;) {
 		const r = await drain(db, clock(), deps);
 		for (const k of Object.keys(total) as (keyof DrainResult)[]) total[k] += r[k];
-		if (clock().getTime() - began >= budgetMs) break;
-		if (r.taken > 0) continue;
+		// Less than one call's time left: a take now could end after the function does.
+		if (budgetMs - (clock().getTime() - began) < CALL_TIMEOUT_MS) break;
+		if (r.taken > 0 || r.requeued > 0) continue;
 		if (r.paced === 0) break;
 		await sleep(5_000);
 	}

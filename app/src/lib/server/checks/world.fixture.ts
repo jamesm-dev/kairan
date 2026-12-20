@@ -1,4 +1,5 @@
 /** A small team with a gated onboarding document, for the tests of the clash checker. Not part of the app. */
+import Anthropic from '@anthropic-ai/sdk';
 import { eq } from 'drizzle-orm';
 import { openLocal } from '#lib/server/db/local.ts';
 import { checkEntry, event, membership, section } from '#lib/server/db/schema.ts';
@@ -46,3 +47,69 @@ export async function world(roles = ['Editor', 'Editor', 'Viewer']) {
 	return { opened, db, ...fixture, s: doc, ben, cat, labelOf, lines, entries, events, T0, at };
 }
 export type World = Awaited<ReturnType<typeof world>>;
+
+export type FakeReply = {
+	/** The answer, as the JSON text of one text block. */
+	answer?: unknown;
+	/** The text itself, instead of the answer as JSON (cut off, or not JSON). */
+	text?: string;
+	stop?: string;
+	usage?: { input_tokens: number; output_tokens: number };
+	model?: string;
+	/** No answer: the request hangs until the client gives up (its timeout), or the connection breaks. */
+	fail?: 'hang' | 'connection' | 'refused';
+};
+
+/**
+ * The real SDK client over a fetch that never reaches the network, answering as the API does. Tests that fake
+ * `messages.parse()` instead would never see the SDK throw before `usage` is read, which is the case that matters.
+ */
+export function fakeSdk(
+	reply: FakeReply | ((call: number, body: unknown) => FakeReply),
+	/** The client's own timeout, in milliseconds: short, for a request that hangs. */
+	timeout?: number
+) {
+	const seen = { calls: 0, bodies: [] as unknown[] };
+	const fetchFake = (_url: unknown, init?: { body?: unknown; signal?: AbortSignal | null }) => {
+		const body: unknown = JSON.parse(String(init?.body));
+		seen.calls += 1;
+		seen.bodies.push(body);
+		const r = typeof reply === 'function' ? reply(seen.calls, body) : reply;
+		if (r.fail === 'connection') return Promise.reject(new TypeError('fetch failed'));
+		// Nothing answered on the address: the request never left, as fetch reports it.
+		if (r.fail === 'refused')
+			return Promise.reject(
+				new TypeError('fetch failed', {
+					cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' })
+				})
+			);
+		if (r.fail === 'hang')
+			return new Promise<Response>((_, reject) => {
+				init?.signal?.addEventListener('abort', () =>
+					reject(new DOMException('This operation was aborted', 'AbortError'))
+				);
+			});
+		return Promise.resolve(
+			new Response(
+				JSON.stringify({
+					id: 'msg_test',
+					type: 'message',
+					role: 'assistant',
+					model: r.model ?? 'claude-fake',
+					content: [{ type: 'text', text: r.text ?? JSON.stringify(r.answer ?? {}) }],
+					stop_reason: r.stop ?? 'end_turn',
+					stop_sequence: null,
+					usage: r.usage ?? { input_tokens: 11, output_tokens: 7 }
+				}),
+				{ status: 200, headers: { 'content-type': 'application/json' } }
+			)
+		);
+	};
+	const client = new Anthropic({
+		apiKey: 'test-not-a-key',
+		fetch: fetchFake as unknown as typeof fetch,
+		maxRetries: 0,
+		...(timeout === undefined ? {} : { timeout })
+	});
+	return { client, seen };
+}

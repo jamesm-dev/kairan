@@ -48,18 +48,24 @@ test('TSK-0CCC77 the owner downloads a full copy: a zip with the record and no s
 test('TSK-0CCC77 without script, the same form downloads, and a refusal comes back as words', async ({
 	browser
 }, info) => {
-	const page = await windowFor(browser, OWNER, info, false);
+	// The owner of the demo's second team: its copy is made nowhere else, and a team may make one in ten minutes.
+	const page = await windowFor(browser, 'other@kairan.test', info, false);
 	await page.goto('/team/backup');
+	await page.getByLabel('Your password, to confirm').fill('wrong');
+	await page.getByRole('button', { name: 'Download the full copy' }).click();
+	await expect(page.getByRole('alert')).toHaveText('That is not your password.');
+	await expect(page).toHaveURL(/\/team\/backup\?refused=password$/);
 	await page.getByLabel('Your password, to confirm').fill('demo-password');
 	const [file] = await Promise.all([
 		page.waitForEvent('download'),
 		page.getByRole('button', { name: 'Download the full copy' }).click()
 	]);
-	expect(file.suggestedFilename()).toMatch(/\.zip$/);
-	await page.getByLabel('Your password, to confirm').fill('wrong');
+	expect(file.suggestedFilename()).toMatch(/^kairan-full-copy-[0-9a-f]{8}-\d{4}-\d{2}-\d{2}\.zip$/);
+	// A second copy at once is refused, in words, and no file comes.
+	await page.getByLabel('Your password, to confirm').fill('demo-password');
 	await page.getByRole('button', { name: 'Download the full copy' }).click();
-	await expect(page.getByRole('alert')).toHaveText('That is not your password.');
-	await expect(page).toHaveURL(/\/team\/backup\?refused=password$/);
+	await expect(page).toHaveURL(/\/team\/backup\?refused=copy_soon$/);
+	await expect(page.getByRole('alert')).toContainText('Wait ten minutes');
 });
 
 test('TSK-0CCC77 nobody but the team owner sees the page or gets the file', async ({

@@ -25,7 +25,8 @@ export const POST: RequestHandler = async ({ locals, request, getClientAddress }
 	);
 	if (!result.ok) {
 		if (result.reason === 'not_owner') error(404);
-		redirect(303, `${resolve('/(app)/team/backup')}?refused=${result.reason}`);
+		const word = result.reason === 'wait' && result.limit ? `copy_${result.limit}` : result.reason;
+		redirect(303, `${resolve('/(app)/team/backup')}?refused=${word}`);
 	}
 	return new Response(result.body as BodyInit, {
 		headers: {

@@ -3,7 +3,7 @@
  * assistant's key; built from the written list in `columns.ts`, signed, and recorded as one entry that holds
  * counts only. The copy is built in memory and has a size limit.
  */
-import { and, asc, eq, getTableColumns, inArray, is, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray, is, lt, or, type SQL, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { currentActing } from '#lib/server/agents/acting.ts';
 import {
@@ -48,6 +48,8 @@ export type Refused = {
 	/** `not_owner` is the route's 404. */
 	reason: 'not_owner' | 'not_on' | 'password' | 'wait' | 'too_big' | 'person_only';
 	words: string;
+	/** For a `wait` that is the limit on copies and not on wrong passwords: which limit holds. */
+	limit?: 'soon' | 'day';
 };
 export type MadeCopy = {
 	ok: true;
@@ -154,23 +156,82 @@ function whereOf(db: Db, copy: TableCopy, organizationId: string): SQL {
 	return and(where, inArray(columnsOf(copy.table).get(copy.only.column)!, copy.only.values))!;
 }
 
+/** The characters a JSON string writes as more than one byte: controls (up to six: \u0001), the quote and the backslash. */
+const ESCAPED =
+	Array.from({ length: 31 }, (_, i) => String.fromCharCode(i + 1)).join('') + '"' + '\\';
+
 /**
- * About how many bytes the copied columns of a table's rows hold, read before the rows themselves, so that a
- * team too large for a copy is refused before its rows fill the server's memory.
+ * At most how many bytes the copied columns of a table's rows come to once written (the file holds one JSON object a
+ * line), read before the rows themselves, so that a team too large for a copy is refused before its rows fill the
+ * server's memory. It is what the values hold, plus for each row the names, quotes, colons, commas and braces (the
+ * longest of a null, a quoted value or a number is covered by 8 a column), plus 5 more bytes for each control
+ * character, quote and backslash in a text column (the most an escape adds). One query, no row read.
  */
-async function sizeOf(db: Db, copy: TableCopy, organizationId: string): Promise<number> {
+export async function sizeOf(db: Db, copy: TableCopy, organizationId: string): Promise<number> {
 	const columns = columnsOf(copy.table);
-	const parts = copy.columns.map(
-		(name) => sql`coalesce(octet_length(${columns.get(name)!}::text), 0)`
-	);
+	const perRow = copy.columns.reduce((sum, name) => sum + name.length + 8, 3);
+	const parts = copy.columns.map((name) => {
+		const column = columns.get(name)!;
+		// A time is written in one fixed form, quotes included: 29 bytes, never the 22 of its own text.
+		if (column.columnType === 'PgTimestamp')
+			return sql`case when ${column} is null then 0 else 29 end`;
+		const bytes = sql`coalesce(octet_length(${column}::text), 0)`;
+		if (column.columnType !== 'PgText' && column.columnType !== 'PgVarchar') return bytes;
+		// What translate leaves out of the text is what needs an escape.
+		return sql`${bytes} + 5 * (coalesce(octet_length(${column}), 0) - coalesce(octet_length(translate(${column}, ${ESCAPED}, '')), 0))`;
+	});
 	const [row] = await db
 		.select({
-			bytes: sql<number>`coalesce(sum(${sql.join(parts, sql` + `)}), 0)::bigint`.mapWith(Number)
+			bytes:
+				sql<number>`coalesce(sum(${sql.join(parts, sql` + `)}), 0)::bigint + count(*) * ${perRow}::bigint`.mapWith(
+					Number
+				)
 		})
 		.from(tableOf(copy.table))
 		.where(whereOf(db, copy, organizationId));
 	return row?.bytes ?? 0;
 }
+
+/**
+ * Claims one copy on a team before anything is built, in one statement (the pattern of the other counters): the
+ * attempts of a window are counted, not the copies that worked. Returns 0 when allowed, else how long to wait.
+ */
+async function claimCopy(
+	db: Db,
+	organizationId: string,
+	window: 'copy-10m' | 'copy-day',
+	limit: number,
+	windowMs: number,
+	now: Date
+): Promise<number> {
+	const key = `${window}:${organizationId}`;
+	const at = sql`${now.toISOString()}::timestamptz`;
+	const expired = sql`${schema.attemptCounter.windowStart} <= ${at} - (${windowMs}::int * interval '1 millisecond')`;
+	const counted = await db
+		.insert(schema.attemptCounter)
+		.values({ key, count: 1, windowStart: now, lastAt: now })
+		.onConflictDoUpdate({
+			target: schema.attemptCounter.key,
+			set: {
+				count: sql`case when ${expired} then 1 else ${schema.attemptCounter.count} + 1 end`,
+				windowStart: sql`case when ${expired} then ${at} else ${schema.attemptCounter.windowStart} end`,
+				lastAt: now
+			},
+			setWhere: or(expired, lt(schema.attemptCounter.count, limit))
+		})
+		.returning({ count: schema.attemptCounter.count });
+	if (counted.length > 0) return 0;
+	const [row] = await db
+		.select()
+		.from(schema.attemptCounter)
+		.where(eq(schema.attemptCounter.key, key));
+	return row ? Math.max(1000, row.windowStart.getTime() + windowMs - now.getTime()) : 1000;
+}
+
+/** At most one copy in ten minutes and ten in a day for a team: a script cannot read the database over and over. */
+const COPY_EVERY_MS = 10 * 60 * 1000;
+const COPIES_PER_DAY = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The rows of one table, as the file holds them, in key order. */
 export async function rowsOf(db: Db, copy: TableCopy, organizationId: string): Promise<Row[]> {
@@ -235,6 +296,18 @@ export async function makeFullCopy(
 	if (wait > 0) return refused('wait', tooManyTries(wait));
 	if (!(await verifyPassword(typed, row.hash))) return refused('password', NOT_YOUR_PASSWORD);
 	await clearFailures(db, emailKey, clientKey);
+	// Claimed before a table is read, and counted on attempts: a copy that turns out too big used the allowance too.
+	const soon = await claimCopy(db, owner.organizationId, 'copy-10m', 1, COPY_EVERY_MS, now);
+	if (soon > 0) return { ...refused('wait', tooManyTries(soon)), limit: 'soon' };
+	const daily = await claimCopy(db, owner.organizationId, 'copy-day', COPIES_PER_DAY, DAY_MS, now);
+	if (daily > 0) {
+		// The ten minutes were not used: this attempt was refused.
+		await db
+			.update(schema.attemptCounter)
+			.set({ count: sql`greatest(${schema.attemptCounter.count} - 1, 0)` })
+			.where(eq(schema.attemptCounter.key, `copy-10m:${owner.organizationId}`));
+		return { ...refused('wait', tooManyTries(daily)), limit: 'day' };
+	}
 
 	// One look at the whole team: every table is read at the same moment.
 	const built = await db.transaction(

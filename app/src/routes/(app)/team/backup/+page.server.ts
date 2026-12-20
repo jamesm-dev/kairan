@@ -10,6 +10,8 @@ import type { PageServerLoad } from './$types';
 const REFUSED: Record<string, string> = {
 	password: NOT_YOUR_PASSWORD,
 	wait: 'Too many wrong passwords. Wait a few minutes, then try again.',
+	copy_soon: 'A full copy was made a moment ago. Wait ten minutes, then make the next.',
+	copy_day: 'Ten full copies were made in the last day. Try again tomorrow.',
 	too_big: TOO_BIG,
 	not_on: NOT_ON,
 	person_only: 'Only you, signed in with your password, can make a full copy.'
