@@ -225,6 +225,16 @@ it, and `pnpm dev` keeps its secret in `app/.pglite.secret` (next to its data in
 
 The proof is `src/lib/server/backup/backup.test.ts`; the download is `tests/backup.e2e.ts`. The decision is ADR-0039.
 
+### Access reset links (ADR-0041)
+
+A person who lost their password and their recovery codes gets back in through a link the team owner makes. No email is sent.
+
+1. As the team owner, open Team and press "Reset access" beside a member. The link is shown once: copy it and give it to them yourself. It works once, for 24 hours. A new link withdraws the older one; "Withdraw" ends it.
+2. They open it signed out (`/reset/<link>`), see whose access it is, choose a new password (the sign-up rules) and whether to withdraw their assistants' keys, and then see ten new recovery codes once. Every session of that account ends and the old codes stop working.
+3. Their Account page says when the access was last reset and by whom. The record holds who it was for and by whom, never the link.
+
+Only a SHA-256 of the link is stored. Leaving or being removed withdraws an open link, and using one checks again that the person is still in the team. The code is in `src/lib/server/accounts/reset.ts`; `makeRestoreLink` is what the restore of a full copy calls for the team owner.
+
 ## Where things are
 
 | Folder                                        | Holds                                                                      |

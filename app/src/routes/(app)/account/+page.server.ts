@@ -8,6 +8,7 @@ import {
 	SESSION_COOKIE,
 	type Problems
 } from '#lib/server/accounts/index.ts';
+import { lastReset } from '#lib/server/accounts/reset.ts';
 import { needsYou } from '#lib/notices.ts';
 import { createToken, listTokens, withdrawToken } from '#lib/server/agents/tokens.ts';
 import { getDb } from '#lib/server/db/index.ts';
@@ -51,6 +52,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id)),
 		// Keys for an AI assistant: name, made, last used. Never the key itself: only its hash is stored.
 		assistantKeys: await listTokens(db, id),
+		// When an owner's reset link was last used on this account, and by whom (ADR-0041 rule 4).
+		lastReset: await lastReset(db, id),
 		// How each kind of notice reaches this person (TSK-2A0386, TSK-FAADCB).
 		noticeSettings: await settingsOf(db, id)
 	};

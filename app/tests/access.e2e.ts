@@ -114,6 +114,8 @@ function dynamicRoutes(): string[] {
 /** Dynamic routes that are not about a document, each with the reason it is not walked. */
 const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 	'/invite/[token]': 'a one-use invite link, not a document: its own tests (team.e2e.ts) cover it',
+	'/reset/[token]':
+		'a one-use access reset link, not a document: reset.e2e.ts and accounts/reset.test.ts cover it',
 	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
 };
 const DOCUMENT_ROUTES = [

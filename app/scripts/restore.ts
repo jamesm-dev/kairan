@@ -17,6 +17,7 @@ import {
 	restoreFullCopy,
 	type MakeLink
 } from '#lib/server/backup/restore.ts';
+import { makeRestoreLink } from '#lib/server/accounts/reset.ts';
 import { isPostgresUrl, openPostgres } from '#lib/server/db/postgres.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 
@@ -48,19 +49,8 @@ const secret = process.env.TEAM_KEY_SECRET?.trim() || undefined;
 if (!flags.has('--link') && !secret)
 	stop('Refusing to run: TEAM_KEY_SECRET is not set, so the signature cannot be checked.');
 
-/** The one-time link of the team owner, made by the access-link service (ADR-0041), which S4 builds. */
-const makeLink: MakeLink = async (db, input) => {
-	// A variable, so that the type check does not need the file; the restore runs on the version that has it.
-	const service = '#lib/server/accounts/reset.ts';
-	const loaded = (await import(service)) as {
-		makeRestoreLink?: (
-			db: unknown,
-			input: { organizationId: string; accountId: string; now: Date }
-		) => Promise<string>;
-	};
-	if (!loaded.makeRestoreLink) throw new Error('This version has no access links yet.');
-	return loaded.makeRestoreLink(db, input);
-};
+/** The one-time link of the team owner, made by the access-link service (ADR-0041). */
+const makeLink: MakeLink = makeRestoreLink;
 
 /** The address the link opens on, from the site's own settings, or the path alone to be added to it. */
 const linkText = (link: string) => {

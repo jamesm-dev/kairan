@@ -846,6 +846,34 @@ describe('TSK-0CCC77 the full copy and its restore', () => {
 			}
 		}, 120_000);
 
+		it('restores into an empty database, prints the owner’s one-time link once, and makes a new one on request', () => {
+			const dir = mkdtempSync(join(tmpdir(), 'kairan-restore-'));
+			const link = /\/reset\/[A-Za-z0-9_-]{43}\b/g;
+			try {
+				const file = join(dir, 'copy.zip');
+				writeFileSync(file, copyBytes);
+				const env = { DATABASE_URL: join(dir, 'db'), TEAM_KEY_SECRET: SECRET };
+				const done = run([file], env);
+				expect(done.said).toMatch(/^Restored .*: \d+ rows in \d+ tables\./);
+				expect(done.code).toBe(0);
+				const first = done.said.match(link) ?? [];
+				expect(first).toHaveLength(1);
+				expect(done.said).not.toContain(SECRET);
+				// The team is there now: a second restore into the same database is refused, and makes no link.
+				const again = run([file], env);
+				expect(again.code).toBe(1);
+				expect(again.said.match(link)).toBeNull();
+				// A new link for the owner, which withdraws the first.
+				const fresh = run(['--link', orgId], { DATABASE_URL: env.DATABASE_URL });
+				expect(fresh.code).toBe(0);
+				const second = fresh.said.match(link) ?? [];
+				expect(second).toHaveLength(1);
+				expect(second[0]).not.toBe(first[0]);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}, 240_000);
+
 		it('says what is missing without printing a value', () => {
 			expect(run([], { DATABASE_URL: 'x', TEAM_KEY_SECRET: SECRET }).said).toMatch(
 				/Use: pnpm restore/

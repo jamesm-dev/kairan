@@ -50,7 +50,8 @@ export function checkEmail(value: unknown): { email: string } | { problem: strin
 	return ok ? { email } : { problem: 'Enter an email address, like name@example.com.' };
 }
 
-function checkNewPassword(password: unknown, confirm: unknown): Problems {
+/** The rules for a new password, as signing up uses them; also used by an access reset link (ADR-0041). */
+export function checkNewPassword(password: unknown, confirm: unknown): Problems {
 	const value = text(password);
 	const problems: Problems = {};
 	if (value.trim() === '') problems.password = 'Enter a password of at least 12 characters.';
@@ -77,6 +78,15 @@ function makeCodes(): string[] {
 		codes.add(code.match(/.{4}/g)!.join('-'));
 	}
 	return [...codes];
+}
+
+/** Ten new recovery codes, and the rows that keep their hashes: the codes are shown once and never kept. */
+export function newRecoveryCodes(accountId: string) {
+	const codes = makeCodes();
+	return {
+		codes,
+		rows: codes.map((code) => ({ accountId, codeHash: sha256(normaliseCode(code)) }))
+	};
 }
 
 const normaliseCode = (code: string) => code.replace(/[\s-]/g, '').toLowerCase();
@@ -121,10 +131,13 @@ export async function signIn(
 	if (wait > 0) return formProblem(tooManyTries(wait));
 
 	const [row] = await db.select().from(account).where(eq(account.email, checked.email));
-	const matches = row
+	// An account with no real hash (no password yet, as after a restore, ADR-0039) or no account at all takes
+	// as long as a wrong password, and is refused whatever the dummy check says.
+	const real = !!row && row.passwordHash.startsWith('scrypt$');
+	const matches = real
 		? await verifyPassword(password, row.passwordHash)
 		: await verifyAgainstDummy(password);
-	if (!row || !matches) return formProblem(NO_MATCH);
+	if (!row || !real || !matches) return formProblem(NO_MATCH);
 	await clearFailures(db, emailKey, clientKey);
 	return {
 		ok: true,

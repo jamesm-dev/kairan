@@ -17,6 +17,7 @@
 		solidLg
 	} from '#lib/ui/styles.ts';
 	import TileRow from '#lib/ui/TileRow.svelte';
+	import { formatMoment, zoneOf } from '#lib/time-zone.ts';
 	import { oneAtATime } from '../team/submit.svelte.ts';
 	import NoticeSettings from './NoticeSettings.svelte';
 	import Tokens from './Tokens.svelte';
@@ -164,6 +165,12 @@
 	<section class="space-y-3" aria-labelledby="codes-heading">
 		<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
 		<CodesLeft left={data.codesLeft} />
+		{#if data.lastReset}
+			<p class="text-sm">
+				Your access was last reset on {formatMoment(data.lastReset.at, zoneOf(data.timeZone))}
+				by {data.lastReset.by ?? 'a restore of the team’s full copy'}.
+			</p>
+		{/if}
 		<TileRow icon="key" title="Recovery codes left: {data.codesLeft} of {CODES}">
 			Each code lets you back in once if you forget your password.
 			<!-- The same number, drawn: one mark for each code, filled while it can still be used. -->

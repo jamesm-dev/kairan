@@ -45,10 +45,11 @@
 	$effect(() => {
 		canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard;
 	});
-	let copied = $state(false);
+	// Which link was copied last: a new link shown, or a different button, starts again as "Copy".
+	let copiedLink = $state('');
 	async function copy(link: string) {
 		await navigator.clipboard.writeText(link);
-		copied = true;
+		copiedLink = link;
 	}
 
 	// A row turns soft under the pointer, so what lies on it turns the colour of the page.
@@ -159,6 +160,76 @@
 							<span aria-hidden="true" class="invisible {rowButton} max-sm:hidden">Remove</span>
 						{/if}
 					</div>
+					{#if !member.isOwner}
+						{@const open = data.resets[member.accountId]}
+						<div
+							class="flex basis-full flex-wrap items-center gap-2 text-sm max-sm:pl-15 sm:pl-[3.75rem]"
+						>
+							{#if open}
+								<span class="text-mute">
+									Access reset link {open.expired ? 'ended' : 'open until'}
+									{open.until}{open.expired ? '' : '.'}
+								</span>
+								<form method="POST" action="?/withdrawReset" use:enhance={submit}>
+									<input type="hidden" name="account" value={member.accountId} />
+									<button
+										class="{rowButton} text-mute hover:bg-panel hover:text-ink"
+										type="submit"
+										disabled={busy.pending}
+									>
+										Withdraw <span class="sr-only">the reset link for {member.email}</span>
+									</button>
+								</form>
+							{/if}
+							<form method="POST" action="?/resetAccess" use:enhance={submit}>
+								<input type="hidden" name="account" value={member.accountId} />
+								<button
+									class="{rowButton} bg-soft group-hover:bg-panel hover:bg-hi"
+									type="submit"
+									disabled={busy.pending}
+								>
+									{open ? 'Make a new link' : 'Reset access'}
+									<span class="sr-only">for {member.email}</span>
+								</button>
+							</form>
+						</div>
+					{/if}
+					{#if form?.where === `reset:${member.accountId}`}
+						<div class="basis-full">
+							{#if form.problem}
+								<p role="alert" class={problemBox}>{form.problem}</p>
+							{:else if form.link}
+								<div class="space-y-2 rounded-2xl bg-hi p-5" role="status">
+									<label for="reset-link-{member.accountId}" class="block text-sm font-semibold">
+										Access reset link for {member.email}
+									</label>
+									<p class="text-sm">
+										Give it to them yourself. It works once, for 24 hours, and signs them out
+										everywhere. Copy it now: it is shown only this once.
+									</p>
+									<div class="flex flex-wrap gap-2">
+										<input
+											class="{panelInput} flex-1 font-mono text-sm"
+											id="reset-link-{member.accountId}"
+											value={form.link}
+											readonly
+										/>
+										{#if canCopy}
+											<button
+												class={solid}
+												type="button"
+												onclick={() => form?.link && copy(form.link)}
+											>
+												{copiedLink === form?.link ? 'Copied' : 'Copy'}
+											</button>
+										{/if}
+									</div>
+								</div>
+							{:else if form.saved}
+								<p role="status" class={savedBox}>Saved.</p>
+							{/if}
+						</div>
+					{/if}
 					{#if form?.where === `role:${member.accountId}` || form?.where === `remove:${member.accountId}`}
 						<div class="basis-full">
 							{@render note(`role:${member.accountId}`)}
@@ -208,7 +279,7 @@
 					/>
 					{#if canCopy}
 						<button class={solid} type="button" onclick={() => form?.link && copy(form.link)}>
-							{copied ? 'Copied' : 'Copy'}
+							{copiedLink === form?.link ? 'Copied' : 'Copy'}
 						</button>
 					{/if}
 				</div>

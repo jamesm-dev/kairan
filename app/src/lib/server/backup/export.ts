@@ -158,7 +158,7 @@ function whereOf(db: Db, copy: TableCopy, organizationId: string): SQL {
  * About how many bytes the copied columns of a table's rows hold, read before the rows themselves, so that a
  * team too large for a copy is refused before its rows fill the server's memory.
  */
-export async function sizeOf(db: Db, copy: TableCopy, organizationId: string): Promise<number> {
+async function sizeOf(db: Db, copy: TableCopy, organizationId: string): Promise<number> {
 	const columns = columnsOf(copy.table);
 	const parts = copy.columns.map(
 		(name) => sql`coalesce(octet_length(${columns.get(name)!}::text), 0)`
