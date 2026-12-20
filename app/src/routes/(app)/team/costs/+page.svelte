@@ -50,7 +50,14 @@
 			{#if m.rows.length === 0}
 				<p class={panelText}>No checks were run.</p>
 			{:else}
-				<div class="overflow-x-auto">
+				<!-- A table that scrolls sideways on a phone must be reachable by keyboard (axe: scrollable-region-focusable). -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div
+					class="overflow-x-auto"
+					role="region"
+					aria-label="{m.name}, by payer and model"
+					tabindex="0"
+				>
 					<table class="w-full text-left text-sm">
 						<thead>
 							<tr class="text-mute">
