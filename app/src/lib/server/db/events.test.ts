@@ -5,6 +5,7 @@
  */
 import { asc, eq, lte } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL } from '#lib/clashes.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
 import { shops } from '#lib/server/rounds/shop.fixture.ts';
 import { combineVersions, keepVersion, takeVersion } from '#lib/server/rounds/settling.ts';
@@ -12,11 +13,13 @@ import { documentPending } from '#lib/server/rounds/pending.ts';
 import { createAccount } from '#lib/server/accounts/index.ts';
 import { deleteAccount } from '#lib/server/accounts/delete.ts';
 import {
+	COSTS_DOCUMENT,
 	DECEMBER_DOCUMENT,
 	FRESHNESS_DOCUMENT,
 	lastDecember,
 	seedDemoAccount
 } from '#lib/server/accounts/demo.ts';
+import { monthStart } from '#lib/server/checks/prices.ts';
 import { openLocal } from '#lib/server/db/local.ts';
 import { account, document, event, membership, organization } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
@@ -52,6 +55,8 @@ const at = (hours: number) => new Date(T0.getTime() + hours * 3_600_000);
 const PASSWORD = 'correct horse battery';
 const TEXT = '1. Open the shop\n2. Count the till\n3. Lock the door\n';
 const KAIRAN = 'Kairan';
+/** Kairan itself, and its two clash checkers by the names they go by in the record (ADR-0031). */
+const SYSTEM = new Set([KAIRAN, CLAUDE_CHECKER_LABEL, PRACTICE_CHECKER_LABEL]);
 const EXAMPLE = 'Kairan example';
 
 describe('TSK-806386 the record names people by label and never by address', () => {
@@ -434,7 +439,7 @@ describe('TSK-806386 the record names people by label and never by address', () 
 		);
 	});
 
-	it('names every actor by a label of that team, or Kairan for the system', async () => {
+	it('names every actor by a label of that team, or Kairan and its checkers for the system', async () => {
 		const entries = await db().select().from(event).orderBy(asc(event.id));
 		expect(entries.length).toBeGreaterThan(100);
 		const labels = new Map<string, Set<string>>();
@@ -464,23 +469,27 @@ describe('TSK-806386 the record names people by label and never by address', () 
 			// The demo seed dates its entries back from the moment it was given, never forward and never from the clock.
 			// Back at most 30 days, except the two Phase 4 demo pieces that must be older: the December line (Visitor sign-in,
 			// and the Handbook approvers' gate that belongs to it) happened in the December at least 30 days before T0, and
-			// Board meeting notes was made 150 days back so its steps lapse by themselves.
+			// Board meeting notes was made 150 days back so its steps lapse by themselves. The Phase 5 Costs document
+			// (Customer promises) was made and changed from the first minutes of last month, so Costs shows two months.
 			const floor = (days: number) => T0.getTime() - days * 86_400_000;
 			const december = lastDecember(T0).getTime();
+			const lastMonth = monthStart(new Date(monthStart(T0).getTime() - 1)).getTime();
 			const lowest =
 				e.documentId === FRESHNESS_DOCUMENT.id
 					? floor(150)
-					: e.documentId === DECEMBER_DOCUMENT.id ||
-						  (e.type.includes('gate') && e.at.getTime() === december + 34 * 3_600_000)
-						? december
-						: floor(30);
+					: e.documentId === COSTS_DOCUMENT.id
+						? lastMonth
+						: e.documentId === DECEMBER_DOCUMENT.id ||
+							  (e.type.includes('gate') && e.at.getTime() === december + 34 * 3_600_000)
+							? december
+							: floor(30);
 			if (e.id <= seeded) {
 				expect(e.at.getTime(), `${e.id} ${e.type}`).toBeLessThanOrEqual(T0.getTime());
 				expect(e.at.getTime(), `${e.id} ${e.type}`).toBeGreaterThanOrEqual(lowest);
 			} else
 				expect(Math.abs(e.at.getTime() - T0.getTime()) % 3_600_000, `${e.id} ${e.type}`).toBe(0);
 			expect(e.at.getTime()).toBeLessThanOrEqual(at(200).getTime());
-			if (e.actorLabel !== KAIRAN && !own?.has(e.actorLabel))
+			if (!SYSTEM.has(e.actorLabel) && !own?.has(e.actorLabel))
 				stray.push(`${e.id} ${e.type} ${e.actorLabel}`);
 		}
 		expect(stray).toEqual([]);
