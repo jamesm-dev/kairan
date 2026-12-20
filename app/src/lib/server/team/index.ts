@@ -14,6 +14,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from 'drizzle-o
 import { validateDepartmentName } from '#lib/documents/files/names.ts';
 import { record, recordForTeam, type NewEvent, type NewTeamEvent } from '#lib/server/db/record.ts';
 import {
+	accessReset,
 	account,
 	department,
 	departmentMember,
@@ -30,6 +31,7 @@ import {
 	session
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { ACCESS_RESET_WITHDRAWN } from './events.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 
@@ -1053,6 +1055,29 @@ export async function endMembership(
 			)
 		);
 	await tx.delete(session).where(eq(session.accountId, person.accountId));
+	// Their open reset link goes in the same write: it must never outlive the membership (ADR-0041).
+	const links = await tx
+		.update(accessReset)
+		.set({ withdrawnAt: now })
+		.where(
+			and(
+				eq(accessReset.organizationId, organizationId),
+				eq(accessReset.accountId, person.accountId),
+				isNull(accessReset.usedAt),
+				isNull(accessReset.withdrawnAt)
+			)
+		)
+		.returning({ id: accessReset.id });
+	for (let i = 0; i < links.length; i++)
+		events.push({
+			...entry(actor, now, {
+				type: ACCESS_RESET_WITHDRAWN,
+				before: person.label,
+				after: null,
+				reason: 'No longer a member.'
+			}),
+			organizationId
+		});
 	const mine = tx
 		.select({ id: department.id })
 		.from(department)

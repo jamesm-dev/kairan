@@ -134,6 +134,13 @@
       "when": 1797708106715,
       "tag": "0018_draft_base",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797727146256,
+      "tag": "0019_team_upkeep",
+      "breakpoints": true
     }
   ]
 }

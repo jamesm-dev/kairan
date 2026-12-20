@@ -7,6 +7,7 @@ import { currentActing } from '#lib/server/agents/acting.ts';
 import { withdrawAll } from '#lib/server/agents/tokens.ts';
 import { record, type NewEvent } from '#lib/server/db/record.ts';
 import {
+	accessReset,
 	account,
 	draft,
 	emailOutbox,
@@ -114,6 +115,8 @@ export async function deleteAccount(
 		await tx.delete(emailOutbox).where(eq(emailOutbox.toAddress, row.email));
 		await tx.delete(session).where(eq(session.accountId, accountId));
 		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
+		// Their reset links go as their recovery codes do: a link must never open an emptied account (ADR-0041).
+		await tx.delete(accessReset).where(eq(accessReset.accountId, accountId));
 		await tx
 			.update(account)
 			.set({ email: deletedEmail(accountId), passwordHash: '', deletedAt: now })

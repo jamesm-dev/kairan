@@ -1,5 +1,6 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 import { liveAddress } from './lib/live/address.ts';
+import { dollarsOf } from './lib/server/checks/settings.ts';
 
 // The two Netlify functions read DATABASE_URL, JOB_SECRET, MEDIATOR and the keys themselves: SvelteKit does not
 // run them. The site reads JOB_SECRET and URL here only to start the clash checker's worker after a submit.
@@ -43,6 +44,16 @@ export const variables = defineEnvVars({
 			if (v.length < 32) throw new Error('JOB_SECRET must be at least 32 characters.');
 			return v;
 		}
+	},
+	CHECKS_TEAM_CEILING: {
+		description:
+			"The most any one team's checks may cost a month on Kairan's own key, in whole dollars (ADR-0040). Only whoever runs Kairan sets it. Unset, 20.",
+		schema: (value) => (value?.trim() ? dollarsOf('CHECKS_TEAM_CEILING', value, 20) : undefined)
+	},
+	CHECKS_SITE_CEILING: {
+		description:
+			"The most all teams' checks together may cost a month on Kairan's own key, in whole dollars (ADR-0040). Only whoever runs Kairan sets it. Unset, 100.",
+		schema: (value) => (value?.trim() ? dollarsOf('CHECKS_SITE_CEILING', value, 100) : undefined)
 	},
 	URL: {
 		description:

@@ -1,5 +1,6 @@
 import { type CheckResult, type Mediator, pairKey } from '#lib/server/mediator/mediator.ts';
 import { createHash } from 'node:crypto';
+import { PRICES as CLAUDE_PRICES } from '#lib/server/checks/prices.ts';
 import { SYSTEM_PROMPT } from '#lib/server/mediator/claude.ts';
 import { WORDING_PROMPT } from '#lib/server/mediator/claude-suggest.ts';
 import { PRACTICE_MODEL } from '#lib/server/mediator/practice.ts';
@@ -12,12 +13,10 @@ export type Outcome = { case: Case; result: CheckResult | null; error?: string }
 /** From SPECS, "Mediator quality bar". */
 export const BAR = { caught: 0.95, correct: 0.9 };
 
-/** USD per million tokens, in and out: Anthropic's published prices as of 2026-11-03. */
+/** USD per million tokens, in and out (the prices are in checks/prices.ts, the one place for them). */
 export const PRICES: Record<string, readonly [number, number]> = {
-	'claude-opus-5-5': [4, 20],
-	'claude-sonnet-5-5': [2, 10],
-	'claude-haiku-5-5': [0.1, 0.5],
-	// The free practice checker: no tokens, no cost.
+	...CLAUDE_PRICES,
+	// The free practice checker: no tokens, no cost. In the evals it costs nothing, unlike on a team's bill.
 	[PRACTICE_MODEL]: [0, 0]
 };
 
