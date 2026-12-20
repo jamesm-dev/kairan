@@ -27,6 +27,7 @@
 		"db:migrate": "node scripts/migrate.ts",
 		"db:seed": "node scripts/seed.ts",
 		"perf": "node scripts/perf.ts",
+		"restore": "node --env-file-if-exists=.env.restore scripts/restore.ts",
 		"eval:mediator": "node --env-file-if-exists=.env evals/mediator/run.ts"
 	},
 	"devDependencies": {

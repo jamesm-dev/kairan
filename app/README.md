@@ -173,6 +173,58 @@ Anthropic sign-in or plan).
 The scripted proof that an assistant gets the same result as the pages is
 `src/lib/server/mcp/parity.test.ts`; the scripted run through a real server is `tests/agent-tools.e2e.ts`.
 
+## Phase 5: ready for a real team
+
+### The full copy of a team, and putting it back
+
+The team owner downloads one signed file of the team's documents and whole record: **Team, then Full copy**
+(`/team/backup`). The page asks for the password again, and answers with a zip. It is built from the written
+list in `src/lib/server/backup/columns.ts`: every table and column is either copied or left out, and a test
+(`columns.test.ts`) fails when the database gains one that is in neither, or a kind of entry in the record
+that the list does not know. Left out: password hashes, sessions, recovery codes, assistants' keys, invite
+and reset links, the sealed team key, drafts, notices and emails, the words people gave their assistants, and
+wording suggestions (their entries stay, with their words empty). It is signed with a key drawn from
+`TEAM_KEY_SECRET` under its own label, so without that secret the page says a full copy is not switched on
+(on your computer, a secret kept next to the data stands in, as for the team key). It is built in memory, with the
+size limit one published request can return; above it the page says so and nothing is half sent.
+
+To put a team back, whoever runs Kairan uses a command, never a page. It goes into a database that is migrated
+and nobody uses yet. The database address and the secret go in a git-ignored env file, `app/.env.restore`
+(`.env.*` is ignored), which `pnpm restore` loads. **Never type either value on the command line**: it would stay
+in the shell's history. Node lets a variable already set in the shell win over the file, so unset `DATABASE_URL` and
+`TEAM_KEY_SECRET` in the shell first.
+
+```
+# app/.env.restore, one line each (the real values: the same TEAM_KEY_SECRET the site that made the copy used)
+DATABASE_URL=<the database address>
+TEAM_KEY_SECRET=<the secret>
+```
+
+```
+# in app/
+pnpm restore <file> --check        # reads and tries everything, writes nothing
+pnpm restore <file>                # restores, then prints the owner's one-time link, once
+pnpm restore --link <team id>      # makes that link again if it could not be made
+```
+
+It refuses a wrong signature, an edited file, another format or migration, a file or an unpacked table bigger
+than it should be, rows of another team, a database that already holds the team or any id of the copy (an account
+already there with the same id and email is kept), and writes nothing then. With no `TEAM_KEY_SECRET` it refuses
+at once: nothing stands in for it. Everyone comes back with an empty password and gets in through a one-time link;
+the team owner adds the team key again.
+
+Try it on your computer, with a copy made by `pnpm dev`. A copy is signed under the secret of the place that made
+it, and `pnpm dev` keeps its secret in `app/.pglite.secret` (next to its data in `app/.pglite`):
+
+1. Download a copy from Team, then Full copy, signed in as the demo owner.
+2. Make `app/.env.restore` with `DATABASE_URL=.pglite-restore` (a new folder, made and migrated by the command) and
+   `TEAM_KEY_SECRET=` followed by the whole text of `app/.pglite.secret`. Copy it with an editor, not a command line.
+3. Run `pnpm restore <the downloaded zip> --check`, then `pnpm restore <the zip>`. The last
+   step needs the access-link service of ADR-0041; without it the data is restored and it says the link was not made.
+4. Delete `app/.env.restore`, and `app/.pglite-restore` when you are done.
+
+The proof is `src/lib/server/backup/backup.test.ts`; the download is `tests/backup.e2e.ts`. The decision is ADR-0039.
+
 ## Where things are
 
 | Folder                                        | Holds                                                                      |
@@ -186,6 +238,7 @@ The scripted proof that an assistant gets the same result as the pages is
 | `src/lib/server/jobs/`, `netlify/functions/`  | The scheduled job and the background job                                   |
 | `src/lib/server/mediator/`, `evals/mediator/` | The clash checker, and the set that scores it                              |
 | `src/lib/server/checks/`, `findings/`         | The waiting line and its worker, and what the checker found                |
+| `src/lib/server/backup/`                      | The full copy of a team, and its restore                                   |
 | `src/lib/server/agents/`, `mcp/`              | Keys, and the tools an assistant calls at `/mcp`                           |
 | `src/lib/server/notices/`, `live/`, `email/`  | Notices, live signals, the outbox and the emails                           |
 | `tools/kairan-channel/`                       | The live helper for Claude Code                                            |

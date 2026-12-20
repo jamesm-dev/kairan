@@ -13,6 +13,11 @@
 			href: resolve('/(app)/team/departments'),
 			label: 'Departments',
 			current: path.startsWith('/team/departments')
+		},
+		{
+			href: resolve('/(app)/team/backup'),
+			label: 'Full copy',
+			current: path.startsWith('/team/backup')
 		}
 	]);
 </script>
