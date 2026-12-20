@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-20
 
-Phase 5 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+Phase 5 is built on its branch, merged into develop in #54. The checks pass on this computer. Not released.
 
 - The team owner downloads a full copy of the team as a signed zip: its documents, record, people and settings, and no secret. Restored into an empty database, every row is back and the pages read the same — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0039](../.idea/decisions/ADR-0039%20A%20Full%20Copy%20Of%20A%20Team%20And%20Its%20Restore.md)
 - Every check is costed. The team owner sets a monthly limit on the Costs page, which shows this month's and last month's spend; a check past the limit, or past Kairan's own ceilings, waits and says why, and runs when the month turns or the limit is raised — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0040](../.idea/decisions/ADR-0040%20Check%20Costs%20The%20Monthly%20Cap%20And%20The%20Team%20Key.md)

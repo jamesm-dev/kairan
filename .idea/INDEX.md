@@ -12,7 +12,7 @@ status: active
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
 > 22 epics in 6 phases · 153 tasks, 143 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
-> (#52); Phase 5 is built on its branch, in a pull request into develop.
+> (#52); Phase 5 is built and merged into develop (#54), with what remains waiting for the owner and the release.
 
 ## Themes
 

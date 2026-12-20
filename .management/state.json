@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T11:52:05Z",
+  "generatedAt": "2026-12-20T14:40:37Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -1737,7 +1737,7 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at 443ae7d, 2026-12-20: every unit test and 519 browser tests passed, 59 skipped, 3 failed. Two were iPhone pages cut off by a page loading itself again and one a laptop layout check, where a draft another test had left pushed the Kairan style switch onto a line of its own, out from under the pencil; all three passed alone. The Costs test now lets each page settle (c9e0622), and the switch stays under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at f8ed8ee, at its push on 2026-12-20: every unit test and 522 browser tests passed, 59 skipped, none failed. The full run before it, at 443ae7d, had 3 browser tests fail that passed alone; the Costs test now lets each page settle (c9e0622). The first two tries at the push found a unit test whose stand-in for the API dropped idle connections (41cf38b), and two browser tests that other tests disturbed besides a real layout slip, the Kairan style switch falling out from under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",

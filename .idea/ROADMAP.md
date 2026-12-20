@@ -251,6 +251,12 @@ her reason."
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
+> [!note] Built on 2026-12-20, merged into develop in #54
+> Every exit criterion this computer can check is met, with the demo people, and the security review has no
+> open serious finding. What remains needs the owner: a paid scoring run on the held-back set, so a model can be
+> offered for a team's own key (TSK-1AA277), and the month with a real team, at release. Migrations 0019 and
+> 0020 are not on Supabase yet, which needs the owner's yes. Nothing is deployed.
+
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
 day 3, and found out."
 
