@@ -26,7 +26,7 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at 443ae7d, 2026-12-20: every unit test and 519 browser tests passed, 59 skipped, 3 failed. Two were iPhone pages cut off by a page loading itself again and one a laptop layout check that a live notice from another test landed on; all three passed alone, and the Costs test now lets each page settle (c9e0622). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Tests** — 2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at 443ae7d, 2026-12-20: every unit test and 519 browser tests passed, 59 skipped, 3 failed. Two were iPhone pages cut off by a page loading itself again and one a laptop layout check, where a draft another test had left pushed the Kairan style switch onto a line of its own, out from under the pencil; all three passed alone. The Costs test now lets each page settle (c9e0622), and the switch stays under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
 - [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 5 code, 2026-12-20
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning

@@ -370,12 +370,15 @@ reset links the team owner makes for a member; a public privacy page; every chec
 monthly limit per team and Kairan's own ceilings; accessibility checks on the main screens; a team's own AI key
 that runs only a model with a recorded passing score, and says when it fails; and the demo's Customer promises
 document. Then a security review of the whole app ([[ADR-0042 The Phase 5 Security Review]]) and its fixes in
-7402ba2, cda4fed and 443ae7d, and c9e0622 for a browser test.
+7402ba2, cda4fed and 443ae7d; c9e0622, 41cf38b and 7a42e4c for tests, and in 7a42e4c the one slip they found.
 
 - **Ran green:** lint, types, 2,007 unit tests, 519 browser tests (59 skipped), the build and the Netlify check,
   at 443ae7d. Three browser tests failed in that run and passed alone: two iPhone pages were cut off by the page
-  loading itself again, and a live notice from another test landed on one laptop layout check. The Costs test,
-  which had failed that way twice, now lets each page settle, and passed 24 of 24 on iPhone.
+  loading itself again, and on one laptop layout check a draft another test had left pushed the Kairan style
+  switch onto a line of its own, out from under the pencil. The Costs test, which had failed that way twice, now
+  lets each page settle, and passed 24 of 24 on iPhone. The push's own run then found a unit test whose stand-in
+  for the API dropped idle connections (41cf38b), and two browser tests that other tests disturbed (7a42e4c); in
+  7a42e4c the switch also stays under the pencil on a wide screen.
 - **Performance budget:** see the table, three runs with nothing else running. The document page's server time
   read 78 to 89 ms, below Phase 4's figures, which were taken at another time and not side by side with these. Its
   scripts are 79.4 KB, 0.6 KB under the budget.
