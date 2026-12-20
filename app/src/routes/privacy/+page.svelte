@@ -89,7 +89,10 @@
 		<li>
 			<b class="font-semibold">A team’s own AI key,</b> if the team owner saves one. It is locked with
 			AES-256-GCM under a secret that is in the site’s settings and not in the database. Only its last
-			four characters are ever shown. It is not used for checks yet.
+			four characters are ever shown. It is used for checks only for a model that has a recorded passing
+			score on Kairan’s clash test; none has one today, so none is used. If it fails, the team owner is
+			told, as one of four fixed sentences with the time, and checks wait: Kairan’s own key never takes
+			its place.
 		</li>
 		<li>
 			<b class="font-semibold">Check usage.</b> For each check: the model, the tokens used, and who paid.
@@ -125,8 +128,9 @@
 	</p>
 	<p class="mt-3">
 		The only company Kairan calls today is Anthropic (Claude), when whoever runs Kairan has set that
-		up with its key. A team’s own key can be saved, but is not used yet. What Anthropic does with
-		what it receives is governed by Anthropic’s terms, not by this page.
+		up with its key. A team’s own key is used only for a model with a recorded passing score on
+		Kairan’s clash test, and none has one today, so none is used. What Anthropic does with what it
+		receives is governed by Anthropic’s terms, not by this page.
 	</p>
 	<p class="mt-3">
 		The practice checker is a plain program inside Kairan. It sends nothing anywhere, and a check it

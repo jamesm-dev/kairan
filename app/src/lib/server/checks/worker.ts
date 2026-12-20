@@ -15,26 +15,37 @@ import {
 	checkEntry,
 	document,
 	foundClash,
+	teamKey,
 	submissionStep,
 	submission
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { lockDocument, sectionsOf } from '#lib/server/editor/rewrite.ts';
 import { clashesOn } from '#lib/server/rounds/clash.ts';
+import { keyFailed, keyWorked, type KeyFailure } from '#lib/server/team/key-health.ts';
 import { teamKeyFor } from '#lib/server/team/key.ts';
 import { claudeMediator } from '../mediator/claude.ts';
 import { claudeSuggester } from '../mediator/claude-suggest.ts';
 import {
 	chooseMediator,
-	TEAM_KEYS_ALLOWED,
+	usesTeamKey,
 	type Chosen,
 	type MediatorSetting
 } from '../mediator/choose.ts';
+import { offeredModels, type ScoredModel } from '../mediator/scores.ts';
 import { verify, type CheckResult, type Mediator } from '../mediator/mediator.ts';
 import { practiceMediator } from '../mediator/practice.ts';
 import { practiceSuggester, type Suggester } from '../mediator/suggest.ts';
 import { changeId } from './changes.ts';
-import { anyOf, DEFAULT_CEILINGS, dueTeams, heldTeams, TEAM_PAGE, type Ceilings } from './costs.ts';
+import {
+	anyOf,
+	DEFAULT_CEILINGS,
+	dueTeams,
+	heldTeams,
+	ownKeys,
+	TEAM_PAGE,
+	type Ceilings
+} from './costs.ts';
 import { lastEditorOf, pairsOf, prepareCheck, type OtherRef } from './input.ts';
 import { isDue } from './line.ts';
 import type { CheckEntry } from './line.ts';
@@ -83,6 +94,8 @@ export type Deps = {
 	ceilings?: Ceilings;
 	/** How many teams one take weighs at a time: tests only. */
 	teamPage?: number;
+	/** The models a team's key may run (`offeredModels()`, from scores.json): tests only. */
+	offered?: ScoredModel[];
 };
 
 export const BATCH = 3;
@@ -126,6 +139,8 @@ type Taken = {
 	entry: CheckEntry;
 	used: Used;
 	lease: Date;
+	/** For a team's own key: when the key this entry's call used was saved (a key saved since is not blamed for it). */
+	keySetAt?: Date;
 	/** What the calls made for this entry have cost so far, failed ones too: set once the entry is read. */
 	spent?: () => { tokensIn: number; tokensOut: number };
 };
@@ -139,13 +154,40 @@ function keyOrCredit(error: unknown): boolean {
 }
 
 /**
+ * What a failed call on a team's own key says about the key, from the SDK's status alone (never its message, which
+ * may repeat part of the key; the one text test only asks whether it names the credit balance): refused (401), out of
+ * credit (402, or a 400 naming the credit balance) or gone (403, 404). Anything else (a 400 or 413 the document
+ * caused, a 429, a 5xx, a dropped connection, our own error) says nothing about the key and is an ordinary failure.
+ */
+export function keyFailureOf(error: unknown): KeyFailure | null {
+	const e = error as { status?: unknown; message?: unknown } | null;
+	const status = typeof e?.status === 'number' ? e.status : null;
+	if (status === 401) return 'refused';
+	if (status === 402) return 'no_credit';
+	if (status === 400 && typeof e?.message === 'string' && /credit balance/i.test(e.message))
+		return 'no_credit';
+	if (status === 403 || status === 404) return 'gone';
+	return null;
+}
+
+/**
  * Takes the entries that are due. Nothing is taken when the checker is off for it: not by the setting, and
  * not for a published site that has no key. Claude checks are paced per payer, counted from the database.
  */
-async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; paced: number }> {
+async function take(
+	db: Db,
+	now: Date,
+	deps: Deps
+): Promise<{
+	taken: Taken[];
+	paced: number;
+	unopened: { organizationId: string; setAt: Date | undefined }[];
+}> {
 	const batch = deps.batch ?? BATCH;
 	const perMinute = deps.perMinute ?? PER_MINUTE;
 	const leaseMs = deps.leaseMs ?? LEASE_MS;
+	const page = deps.teamPage ?? TEAM_PAGE;
+	const offered = deps.offered ?? offeredModels();
 	const lease = new Date(now.getTime() + leaseMs);
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(${TAKE_LOCK})`);
@@ -153,27 +195,72 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 		const started = new Map<string | null, number>();
 		const out: Taken[] = [];
 		let paced = 0;
+		// What the claude checks a payer started in the last minute, counted once per take.
+		const recentOf = async (payer: string | null) => {
+			if (!recent.has(payer)) {
+				// When an entry was taken is its lease, less the lease's length.
+				const since = new Date(now.getTime() - MINUTE + leaseMs);
+				recent.set(
+					payer,
+					await tx.$count(
+						checkEntry,
+						and(
+							eq(checkEntry.checker, 'claude'),
+							payer === null ? isNull(checkEntry.paidBy) : eq(checkEntry.paidBy, payer),
+							gt(checkEntry.takenUntil, since)
+						)
+					)
+				);
+			}
+			return recent.get(payer) ?? 0;
+		};
+		// What Kairan's own key (or the practice checker) would do for a team that has no key of its own in use.
+		const plain = chooseMediator({
+			setting: deps.setting,
+			hosted: deps.hosted,
+			ownerKey: deps.ownerKey,
+			offered
+		});
+		const looksAtTeamKeys = usesTeamKey(deps.setting, deps.hosted);
+		// A team's own key is opened only for an entry that is really taken, and once per take. Null: it does not open
+		// (no secret, another secret, a changed value), and the team's entries wait, never on Kairan's key.
+		const opened = new Map<string, Used | null>();
+		const savedAt = new Map<string, Date>();
+		const openKey = async (organizationId: string): Promise<Used | null> => {
+			if (opened.has(organizationId)) return opened.get(organizationId) ?? null;
+			const key = await teamKeyFor(tx, deps.lock, organizationId);
+			const chosen = key
+				? chooseMediator({
+						setting: deps.setting,
+						hosted: deps.hosted,
+						teamKey: key,
+						ownerKey: deps.ownerKey,
+						offered
+					})
+				: null;
+			const used = chosen?.kind === 'claude' && chosen.paidBy === 'team' ? chosen : null;
+			opened.set(organizationId, used);
+			if (key) savedAt.set(organizationId, key.setAt);
+			return used;
+		};
+		const unopened = new Map<string, Date | undefined>();
 		// The teams with something due, a page at a time, the ones waiting longest first. A page whose teams a limit
 		// (or the setting) holds all is passed over for the next, so held teams never keep others from being taken, and
 		// no take weighs more than a page of teams however many wait.
 		let due: CheckEntry[];
-		const picked = new Map<string, { chosen: Used; payer: string | null }>();
-		for (let page = 0; ; page++) {
-			const teams = await dueTeams(tx, now, page, deps.teamPage ?? TEAM_PAGE);
-			// A team's key is not even opened until a model has passed the clash test (ADR-0022 rule 5).
+		// `chosen` null: the team's own key pays, and is opened later.
+		const picked = new Map<string, { chosen: Used | null; payer: string | null }>();
+		for (let n = 0; ; n++) {
+			const teams = await dueTeams(tx, now, n, page);
+			// Which teams pay with their own key is read for the page in one grouped select, and no key is opened.
+			const own = looksAtTeamKeys ? await ownKeys(tx, teams, offered) : new Map();
 			for (const organizationId of teams) {
-				const key = TEAM_KEYS_ALLOWED ? await teamKeyFor(tx, deps.lock, organizationId) : null;
-				const chosen = chooseMediator({
-					setting: deps.setting,
-					hosted: deps.hosted,
-					teamKey: key,
-					ownerKey: deps.ownerKey
-				});
-				if (chosen.kind === 'off') continue;
-				picked.set(organizationId, {
-					chosen,
-					payer: chosen.kind === 'claude' && chosen.paidBy === 'team' ? organizationId : null
-				});
+				if (own.has(organizationId)) {
+					picked.set(organizationId, { chosen: null, payer: organizationId });
+					continue;
+				}
+				if (plain.kind === 'off') continue;
+				picked.set(organizationId, { chosen: plain, payer: null });
 			}
 			// The limits are read here, in the transaction that takes entries, under the take lock, for the page at
 			// once in a few queries: a month's spending is what the entries cost, so no more than the entries in
@@ -185,7 +272,22 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 				deps.ceilings ?? DEFAULT_CEILINGS,
 				(id) => (picked.get(id)?.payer ? 'team' : 'kairan')
 			);
-			const open = [...picked.keys()].filter((id) => limits.get(id) === null);
+			let open = [...picked.keys()].filter((id) => limits.get(id) === null);
+			// A payer already at its pace is left out of the window the way a held team is: a team whose own key is
+			// past its pace cannot fill the window and stall the others. Its entries count as paced, for the wait.
+			const over = new Set<string | null>();
+			for (const payer of new Set(open.map((id) => picked.get(id)!.payer))) {
+				const claude = payer !== null || plain.kind === 'claude';
+				if (claude && (await recentOf(payer)) >= perMinute) over.add(payer);
+			}
+			if (over.size > 0) {
+				const slowed = open.filter((id) => over.has(picked.get(id)!.payer));
+				paced += await tx.$count(
+					checkEntry,
+					and(isDue(now), anyOf(checkEntry.organizationId, slowed))
+				);
+				open = open.filter((id) => !over.has(picked.get(id)!.payer));
+			}
 			if (open.length > 0) {
 				due = await tx
 					.select()
@@ -196,12 +298,12 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 					.for('update', { skipLocked: true });
 				break;
 			}
-			if (teams.length < (deps.teamPage ?? TEAM_PAGE)) return { taken: out, paced };
+			if (teams.length < page) return { taken: out, paced, unopened: [] };
 			picked.clear();
 		}
 		for (const entry of due) {
 			if (out.length >= batch) break;
-			const { chosen, payer } = picked.get(entry.organizationId)!;
+			const { chosen: first, payer } = picked.get(entry.organizationId)!;
 			// A change has one check that counts: the newest. An older one that waits is out of date (its
 			// steps were revised, or taken out), and is finished without a call.
 			if (entry.kind === 'check' && entry.submissionId) {
@@ -226,30 +328,46 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 							changes: null,
 							error: null,
 							checker: null,
-							paidBy: null,
+							// The team's own payer stays, so its entries sit in its own column.
+							paidBy: payer,
 							finishedAt: now
 						})
 						.where(eq(checkEntry.id, entry.id));
 					continue;
 				}
 			}
-			if (chosen.kind === 'claude') {
-				if (!recent.has(payer)) {
-					// When an entry was taken is its lease, less the lease's length.
-					const since = new Date(now.getTime() - MINUTE + leaseMs);
-					recent.set(
-						payer,
-						await tx.$count(
-							checkEntry,
-							and(
-								eq(checkEntry.checker, 'claude'),
-								payer === null ? isNull(checkEntry.paidBy) : eq(checkEntry.paidBy, payer),
-								gt(checkEntry.takenUntil, since)
-							)
+			let chosen = first;
+			if (!chosen) {
+				chosen = await openKey(entry.organizationId);
+				if (!chosen) {
+					// The key will not open: the entry waits like any key trouble, never on Kairan's key.
+					if (!unopened.has(entry.organizationId)) {
+						// Which key it was, so a key saved by the time this is said is not blamed for it.
+						const [saved] = await tx
+							.select({ setAt: teamKey.setAt })
+							.from(teamKey)
+							.where(eq(teamKey.organizationId, entry.organizationId));
+						unopened.set(entry.organizationId, saved?.setAt);
+					}
+					// A key that stays shut for a week is left as it is, like any other key trouble.
+					const gaveUp = now.getTime() - entry.enqueuedAt.getTime() >= KEY_GIVE_UP_MS;
+					await tx
+						.update(checkEntry)
+						.set(
+							gaveUp
+								? { status: 'failed', changes: null, error: CODES.key, finishedAt: now }
+								: {
+										status: 'waiting',
+										notBefore: new Date(now.getTime() + KEY_WAIT_MS),
+										error: CODES.key
+									}
 						)
-					);
+						.where(eq(checkEntry.id, entry.id));
+					continue;
 				}
-				if ((recent.get(payer) ?? 0) + (started.get(payer) ?? 0) >= perMinute) {
+			}
+			if (chosen.kind === 'claude') {
+				if ((await recentOf(payer)) + (started.get(payer) ?? 0) >= perMinute) {
 					paced += 1;
 					continue;
 				}
@@ -278,10 +396,17 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 			out.push({
 				entry: { ...entry, tries, status: 'taken', takenUntil: lease },
 				used: chosen,
-				lease
+				lease,
+				...(savedAt.has(entry.organizationId)
+					? { keySetAt: savedAt.get(entry.organizationId)! }
+					: {})
 			});
 		}
-		return { taken: out, paced };
+		return {
+			taken: out,
+			paced,
+			unopened: [...unopened].map(([organizationId, setAt]) => ({ organizationId, setAt }))
+		};
 	});
 }
 
@@ -304,7 +429,19 @@ async function fail(db: Db, t: Taken, error: unknown, now: Date): Promise<'faile
 			.returning({ id: checkEntry.id });
 		if (rows.length === 0) await addSpent(db, t);
 	};
-	if (keyOrCredit(error)) {
+	// A failure of a team's own key is written on the key, once for each failure (not for each retry), and the check
+	// waits for the key, never for Kairan's (ADR-0040 rule 10). The company's own message is never kept.
+	const ownKey = t.used.kind === 'claude' && t.used.paidBy === 'team';
+	const keyFailure = ownKey ? keyFailureOf(error) : null;
+	if (keyFailure) {
+		try {
+			await keyFailed(db, t.entry.organizationId, keyFailure, now, t.keySetAt);
+		} catch {
+			// The database is away: the entry below cannot be written either, and is tried again once its lease is up.
+		}
+	}
+	const keyWaits = ownKey ? keyFailure !== null : keyOrCredit(error);
+	if (keyWaits) {
 		// A key that stays bad for a week is left as it is, like any other check that cannot be done.
 		if (now.getTime() - t.entry.enqueuedAt.getTime() >= KEY_GIVE_UP_MS) {
 			await write({ status: 'failed', changes: null, error: CODES.key, finishedAt: now });
@@ -772,8 +909,16 @@ async function finishJob(
  */
 export async function drain(db: Db, now: Date, deps: Deps): Promise<DrainResult> {
 	if (deps.setting === 'off') return none();
-	const { taken, paced } = await take(db, now, deps);
+	const { taken, paced, unopened } = await take(db, now, deps);
 	const result = { ...none(), taken: taken.length, paced };
+	// A team's key that would not open is a key that is gone: said to its owner, once, and the entries waited above.
+	for (const { organizationId, setAt } of unopened) {
+		try {
+			await keyFailed(db, organizationId, 'gone', now, setAt);
+		} catch {
+			// The database is away: the next take finds the same key and says it again.
+		}
+	}
 	const jobs: { t: Taken; finish: Finish }[] = [];
 	// Reading goes one entry after another; the calls to the checker, once started, overlap.
 	for (const t of taken) {
@@ -790,7 +935,17 @@ export async function drain(db: Db, now: Date, deps: Deps): Promise<DrainResult>
 	}
 	for (const { t, finish } of jobs) {
 		try {
-			if ((await finish()) === 'done') result.done += 1;
+			if ((await finish()) === 'done') {
+				result.done += 1;
+				// The key answered: a failure it had is over.
+				if (t.used.kind === 'claude' && t.used.paidBy === 'team') {
+					try {
+						await keyWorked(db, t.entry.organizationId, now, t.keySetAt);
+					} catch {
+						// The database is away: the next success says it.
+					}
+				}
+			}
 		} catch (error) {
 			// Another worker has the entry now: it is theirs, and nothing of ours is written.
 			if (error instanceof Lost) {

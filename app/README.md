@@ -69,7 +69,8 @@ One place picks it: `src/lib/server/mediator/choose.ts`, from `MEDIATOR`, where 
 - `MEDIATOR=off` turns checking off. Everything else in Kairan works the same, and each change reads "The clash
   checker is off".
 - On the published site, with nothing set, it is Claude on Kairan's own key, or off when there is no key.
-  ADR-0031 has the whole table. Teams' own saved keys stay unused until a model passes the clash test.
+  ADR-0031 has the whole table, amended by ADR-0040: a team's own saved key is used only for a model with a passing
+  score in `evals/mediator/scores.json` (see "A team's own key" under Phase 5), and none is recorded yet.
 - The browser tests always use the practice checker (the `ai-off` project turns it off), whatever `.env` says,
   so running them never costs money.
 
@@ -200,6 +201,28 @@ records the tokens a Claude check of the same text would use, marked "practice, 
 - Known limit: an entry that failed late in one month and is taken again in the next keeps its earlier tokens, so its
   earlier spending moves into the new month, and last month's figure can drop after the fact. Only an entry still
   retrying across the turn is affected.
+
+### A team's own key (ADR-0040 rules 8 to 10, ADR-0031 amended)
+
+A team's saved key is used only for a model that has a recorded passing score. `evals/mediator/scores.json` lists
+each model scored on the labelled set: company, model, catch rate, correct rate, failed checks, set size, day, set,
+effort, runs and prompt hash. It
+is read by `src/lib/server/mediator/scores.ts`, which offers an entry only when it is well formed, its company has an
+adapter (Anthropic's) and it met the bar in `evals/mediator/score.ts` with no failed check. The list is empty today,
+so no team key is used and the Account page says so. A team key then runs the first offered model of its company, in
+file order; Kairan's own key keeps `CLAUDE_MODEL`.
+
+- `pnpm eval:mediator --mediator claude --model <id> --set holdout --runs 3 --record` (PAID, the owner's yes first)
+  adds the scored model to the file (worst of the runs), or replaces the entry of the same company and model. It
+  refuses, before any call, `--mediator practice`, `--limit`, the wording task, any set but `holdout`, any effort
+  but the app's, and fewer than 3 runs. The entry keeps the set, effort, runs and a hash of the clash instructions:
+  a change to those instructions voids every score, and the loader offers only entries with the current hash. The change to the file is a reviewed pull request.
+- A key that fails is written on the key (`team_key.failed_at`, `failure`: refused, no_credit, gone, other; never the
+  company's own message) with one `key.failed` entry for the failure, not for each retry. Checks wait as before
+  (30 minutes, given up after 7 days) and never move to Kairan's key. The first success clears it with
+  `key.working`; saving a new key clears it too. The team owner sees it on the Dashboard and the Account page.
+- The team's cap may go past Kairan's team ceiling whenever its checks run on its own key (a saved key from a company with an offered model). A failing key still counts as
+  the team's own: its checks wait for it and never move to Kairan's key.
 
 ## Try Phase 4 on your computer
 

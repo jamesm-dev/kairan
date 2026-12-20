@@ -24,7 +24,7 @@ const files = (dir: string): string[] =>
 		d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith('.ts') ? [join(dir, d.name)] : []
 	);
 
-// The team's key is opened by nothing until a model has passed the clash test (ADR-0022 rule 5).
+// The team's key is opened by nothing while no model is offered in scores.json (ADR-0040 rule 9).
 vi.mock('#lib/server/team/key.ts', async (original) => {
 	const actual = await original<typeof import('#lib/server/team/key.ts')>();
 	return { ...actual, teamKeyFor: vi.fn(actual.teamKeyFor) };
@@ -156,4 +156,35 @@ describe('a team’s saved key', () => {
 			await w.opened.close();
 		}
 	});
+});
+
+describe('the scheduled tick stays light', () => {
+	it('bundles no AI client, schema library, in-process database or $app module', async () => {
+		// What is really bundled, not the source text: the tick imports the settings and the limits, and one stray
+		// import (the clash prompt in claude.ts once pulled in the Anthropic client and zod) doubles its size.
+		const { build } = await import('vite');
+		const out = await build({
+			configFile: false,
+			logLevel: 'silent',
+			root: process.cwd(),
+			ssr: { noExternal: true },
+			resolve: { conditions: ['node'] },
+			build: {
+				write: false,
+				ssr: 'netlify/functions/tick.ts',
+				minify: false,
+				rollupOptions: { external: [/^node:/] }
+			}
+		});
+		const chunk = (Array.isArray(out) ? out[0] : out) as {
+			output: { modules: Record<string, unknown> }[];
+		};
+		const ids = Object.keys(chunk.output[0]!.modules);
+		expect(ids.length).toBeGreaterThan(50);
+		expect(ids.some((id) => id.includes('netlify/functions/tick.ts'))).toBe(true);
+		const heavy = ids.filter((id) =>
+			/[\\/](@anthropic-ai|@electric-sql)[\\/]|[\\/]zod[\\/]|zod@|pglite|\$app/.test(id)
+		);
+		expect(heavy).toEqual([]);
+	}, 60_000);
 });

@@ -467,6 +467,7 @@ export const NOT_ENTRY_TYPES: Record<string, string> = {
 	'state.json': 'a file name',
 	'submission.back_why': 'a column name',
 	'submission.renumbered': 'a column name',
+	'team_key.failed_at': 'a column name',
 	'team_key.provider': 'a column name'
 };
 

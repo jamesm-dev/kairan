@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { limitState, monthUsage, setCheckCap, type Month } from '#lib/server/checks/costs.ts';
+import { setCheckCap } from '#lib/server/checks/costs.ts';
+import { costsPage } from '#lib/server/checks/costs-page.ts';
 import { limitsNow } from '#lib/server/limits-now.ts';
-import { capReached, formatUsd, nextMonthStart } from '#lib/server/checks/prices.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { ownerOf } from '#lib/server/team/index.ts';
 import { actorOf, answer, refused, text } from '../form.ts';
@@ -13,43 +13,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const db = await getDb();
 	const owner = await ownerOf(db, locals.account.id);
 	if (!owner) error(404);
-	const { ceilings, now } = limitsNow();
-	const usage = await monthUsage(db, owner.organizationId, now);
-	const state = await limitState(db, owner.organizationId, now, ceilings);
-	return {
-		months: [shown('This month', usage.thisMonth), shown('Last month', usage.lastMonth)],
-		capCents: state.capCents,
-		kairanCapCents: state.kairanCapCents,
-		teamCeilingCents: ceilings.teamCents,
-		// Which limit holds new checks on Kairan's key right now, if any.
-		limit: state.onKairan,
-		// The team's own limit is reached, or only Kairan's limit for a team: the owner can raise the first, not the second.
-		ceilingHolds:
-			state.onKairan === 'team' &&
-			ceilings.teamCents <= state.capCents &&
-			capReached(state.teamKairanUsd, ceilings.teamCents),
-		resumes: nextMonthStart(now)
-	};
+	return costsPage(db, owner.organizationId, limitsNow());
 };
-
-/** A month as the page shows it: the estimates already worded, so the browser loads no price list. */
-const shown = (name: string, m: Month) => ({
-	name,
-	start: m.start,
-	entries: m.entries,
-	tokensIn: m.tokensIn,
-	tokensOut: m.tokensOut,
-	estimate: formatUsd(m.usd),
-	rows: m.rows.map((r) => ({
-		payer: r.payer,
-		model: r.model,
-		practice: r.practice,
-		entries: r.entries,
-		tokensIn: r.tokensIn,
-		tokensOut: r.tokensOut,
-		estimate: formatUsd(r.usd)
-	}))
-});
 
 /** Whole dollars and cents, as typed ("20", "7.5", "7.50"): a number of cents, or null. */
 function centsOf(raw: string): number | null {
@@ -64,7 +29,7 @@ export const actions = {
 		const data = await event.request.formData();
 		const cents = centsOf(text(data, 'cap'));
 		if (cents === null) return refused('cap', 'Give the limit in dollars, such as 20 or 7.50.');
-		const { ceilings, now } = limitsNow();
-		return answer('cap', await setCheckCap(await getDb(), actor, cents, now, ceilings));
+		const { ceilings, now, teamKeys } = limitsNow();
+		return answer('cap', await setCheckCap(await getDb(), actor, cents, now, ceilings, teamKeys));
 	}
 } satisfies Actions;

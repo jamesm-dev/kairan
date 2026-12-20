@@ -117,11 +117,19 @@
 					data.capCents
 				)} a month.
 			</p>
-			<p class={panelText}>
-				Kairan's limit for a team: ${dollars(data.teamCeilingCents)} a month. While Kairan pays for your
-				checks, your limit cannot go past it, so here it works at ${dollars(data.kairanCapCents)}.
-				Whoever runs Kairan sets it.
-			</p>
+			{#if data.ownKey}
+				<p class={panelText}>
+					Your team's own AI key runs your checks, so only your team's limit applies. Kairan's limit
+					for a team does not.
+				</p>
+			{:else}
+				<p class={panelText}>
+					Kairan's limit for a team: ${dollars(data.teamCeilingCents)} a month. While Kairan pays for
+					your checks, your limit cannot go past it, so here it works at ${dollars(
+						data.kairanCapCents
+					)}. Whoever runs Kairan sets it.
+				</p>
+			{/if}
 		</div>
 		<form method="POST" action="?/cap" use:enhance={submit} class="flex flex-wrap items-end gap-3">
 			<div>

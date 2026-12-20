@@ -663,7 +663,7 @@ describe('TSK-357611 / ADR-0023 the pace and the payer', () => {
 		}
 	});
 
-	it('never uses a team’s saved key until a model has passed the clash test, and keeps no key anywhere', async () => {
+	it('never uses a team’s saved key while scores.json offers no model, and keeps no key anywhere', async () => {
 		const w2 = await world();
 		try {
 			const teamKey = ['sk', 'ant', 'api03', 'T'.repeat(40)].join('-');
@@ -682,7 +682,7 @@ describe('TSK-357611 / ADR-0023 the pace and the payer', () => {
 			};
 			const now = w2.at(2);
 			expect(await drain(w2.db, now, deps)).toMatchObject({ taken: 2, paced: 1 });
-			// ADR-0022 rule 5: only Kairan's own key runs Claude for now.
+			// ADR-0040 rule 9: scores.json offers no model today, so only Kairan's own key runs Claude.
 			expect(new Set(claude.keys)).toEqual(new Set(['owner-key-for-a-test']));
 			const done = (await w2.entries()).filter((e) => e.status === 'done');
 			expect(done.every((e) => e.paidBy === null && e.checker === 'claude')).toBe(true);

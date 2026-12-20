@@ -2,8 +2,10 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { keyName, PROVIDERS, providerOf } from '#lib/ai-providers.ts';
+	import { keyFailureWords } from '#lib/key-failure.ts';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
 	import Day from '#lib/ui/Day.svelte';
+	import Moment from '#lib/ui/Moment.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import {
 		danger,
@@ -135,19 +137,51 @@
 					title="{keyName(keyFrom)} ending in {data.key.status.lastFour}"
 					action={keyActions}
 				>
-					Saved on <Day at={data.key.status.setAt} />. Kairan will use it only once a model from
-					{keyFrom.name} passes its clash test; nothing uses it yet.
+					Saved on <Day at={data.key.status.setAt} />.
+					{#if data.key.runs}
+						Your team’s checks run on it, with {data.key.runs}.
+					{:else if !data.key.here && data.key.offeredFor}
+						It is saved, but this site does not run team keys, so nothing uses it here.
+					{:else}
+						No model from {keyFrom.name} has passed Kairan’s clash test yet, so it is not used.
+					{/if}
 				</TileRow>
+				{#if data.key.status.failure && data.key.status.failedAt}
+					<p role="alert" class={problemBox}>
+						{keyFailureWords(data.key.status.failure)} Since <Moment
+							at={data.key.status.failedAt}
+						/>. Kairan does not use its own key in its place; checks go on when this key works again
+						or you replace it.
+					</p>
+				{/if}
 			{:else}
 				<TileRow icon="key" title="No key saved" action={data.key.ready ? keyActions : undefined}>
 					{#if data.key.ready}
-						Your team can bring its own key from {COMPANIES}, paid by your team. Kairan will use it
-						only once a model from that company passes its clash test. Nothing uses it yet.
+						Your team can bring its own key from {COMPANIES}, paid by your team. Kairan uses it only
+						for a model that has passed its clash test.
 					{:else}
 						Saving a key is not switched on for this site yet.
 					{/if}
 				</TileRow>
 			{/if}
+			<div class="space-y-1 text-sm text-mute" id="offered-models">
+				{#if data.key.offered.length === 0}
+					<p>
+						No model has passed Kairan’s clash test yet, so a saved key is not used. Checks run on
+						Kairan’s own key.
+					</p>
+				{:else}
+					<p>Models that passed Kairan’s clash test, which a saved key may be used for:</p>
+					<ul role="list" class="space-y-0.5">
+						{#each data.key.offered as m (m.company + m.model)}
+							<li>
+								{m.model} ({m.company}): finds {Math.round(m.caught * 100)}% of clashes, flags
+								correct {Math.round(m.correct * 100)}%, on {m.cases} cases, scored on {m.date}.
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
 			{#if keySaved}
 				<p role="status" class={savedBox}>Key saved.</p>
 			{:else if keyRemoved}

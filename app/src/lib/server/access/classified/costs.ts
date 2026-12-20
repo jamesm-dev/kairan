@@ -20,6 +20,7 @@ export const classified: Classified = {
 		'checks/costs.stopFor',
 		'checks/costs.teamSpends',
 		'checks/costs.heldTeams',
+		'checks/costs.ownKeys',
 		'checks/costs.dueTeams',
 		'checks/costs.anyOf',
 		'checks/costs.heldFor',

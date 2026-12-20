@@ -2,7 +2,8 @@
  * The settings the clash checker's functions read, and the post that starts the background function.
  * Light on purpose: the scheduled function imports this and must not bundle the worker or the AI client.
  */
-import { chooseMediator, TEAM_KEYS_ALLOWED, type MediatorSetting } from '../mediator/choose.ts';
+import { chooseMediator, type MediatorSetting } from '../mediator/choose.ts';
+import { offeredModels } from '../mediator/scores.ts';
 
 /** `MEDIATOR`: one of three words, or unset. Anything else stops the work rather than being guessed at. */
 export function settingOf(raw: string | undefined): MediatorSetting | undefined {
@@ -20,7 +21,8 @@ export function settingOf(raw: string | undefined): MediatorSetting | undefined 
 export function checkerIsOff(env: Record<string, string | undefined>): boolean {
 	const setting = settingOf(env.MEDIATOR);
 	if (setting === 'off') return true;
-	if (TEAM_KEYS_ALLOWED) return false;
+	// A team's own key may run for a model that met the bar, whatever Kairan's own key is.
+	if (offeredModels().length > 0) return false;
 	return (
 		chooseMediator({
 			setting,

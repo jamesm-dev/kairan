@@ -5,13 +5,14 @@ import { SYSTEM_PROMPT } from '#lib/server/mediator/claude.ts';
 import { WORDING_PROMPT } from '#lib/server/mediator/claude-suggest.ts';
 import { PRACTICE_MODEL } from '#lib/server/mediator/practice.ts';
 import type { Suggester } from '#lib/server/mediator/suggest.ts';
+import { BAR } from './bar.ts';
 import type { Case, WordingCase } from './cases.ts';
 
 /** One case checked once. A check that failed has no result, and counts as having found nothing. */
 export type Outcome = { case: Case; result: CheckResult | null; error?: string };
 
-/** From SPECS, "Mediator quality bar". */
-export const BAR = { caught: 0.95, correct: 0.9 };
+/** From SPECS, "Mediator quality bar" (in bar.ts, which the app reads too). */
+export { BAR };
 
 /** USD per million tokens, in and out (the prices are in checks/prices.ts, the one place for them). */
 export const PRICES: Record<string, readonly [number, number]> = {

@@ -7,7 +7,7 @@ import { and, eq, gte, isNull, lt, or, sql, type AnyColumn } from 'drizzle-orm';
 import { record } from '#lib/server/db/record.ts';
 import { checkEntry, organization, teamKey } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { TEAM_KEYS_ALLOWED } from '#lib/server/mediator/choose.ts';
+import { modelFor, offeredModels, type ScoredModel } from '#lib/server/mediator/scores.ts';
 import { PRACTICE_MODEL } from '#lib/server/mediator/practice.ts';
 import { NOT_OWNER, ownerOf, type Done } from '#lib/server/team/index.ts';
 import { TEAM_CAP_SET } from '#lib/server/team/events.ts';
@@ -367,16 +367,21 @@ export async function limitState(
 }
 
 /**
- * What a document's changes wait on, for the words on its pages: the limit that holds entries Kairan's key
- * would pay (no team key is used yet, ADR-0040 rule 9). Null when nothing holds them.
+ * What a document's changes wait on, for the words on its pages: the limit that holds the team's entries, as
+ * they would be paid for (by the team's own key when a model is offered for it, ADR-0040 rule 9, else Kairan's).
+ * Null when nothing holds them.
  */
 export async function limitOn(
 	db: Db,
 	organizationId: string,
 	now: Date,
-	ceilings: Ceilings
+	ceilings: Ceilings,
+	/** Whether the settings let a team's own key run (`usesTeamKey`): false, and no key is looked for. */
+	teamKeys = true
 ): Promise<Limit | null> {
-	return stopFor(await teamSpend(db, organizationId, now), ceilings, 'kairan', () =>
+	const own = teamKeys ? await ownKeys(db, [organizationId]) : new Map();
+	const payer = own.has(organizationId) ? 'team' : 'kairan';
+	return stopFor(await teamSpend(db, organizationId, now), ceilings, payer, () =>
 		siteUsage(db, now)
 	);
 }
@@ -388,6 +393,8 @@ export async function limitOn(
 export type Limits = {
 	ceilings: Ceilings;
 	now: Date;
+	/** Whether the site's settings let a team's own key run its checks (`usesTeamKey`). */
+	teamKeys?: boolean;
 	memo?: Map<string, Promise<Limit | null>>;
 };
 
@@ -395,7 +402,7 @@ export type Limits = {
 export function heldFor(db: Db, organizationId: string, limits: Limits): Promise<Limit | null> {
 	const kept = limits.memo?.get(organizationId);
 	if (kept) return kept;
-	const asked = limitOn(db, organizationId, limits.now, limits.ceilings);
+	const asked = limitOn(db, organizationId, limits.now, limits.ceilings, limits.teamKeys ?? true);
 	limits.memo?.set(organizationId, asked);
 	return asked;
 }
@@ -408,18 +415,50 @@ export async function hasDueNotHeld(
 	db: Db,
 	now: Date,
 	ceilings: Ceilings,
-	pageSize = TEAM_PAGE
+	pageSize = TEAM_PAGE,
+	/** Whether the settings let a team's own key run (`usesTeamKey`): false, and no key is looked for. */
+	teamKeys = true
 ): Promise<boolean> {
 	// A page of teams at a time, the ones waiting longest first; the first page with a free team answers.
 	for (let page = 0; ; page++) {
 		const teams = await dueTeams(db, now, page, pageSize);
-		// With a team key allowed, a team's entries may be paid by it, which only the team's own cap stops.
-		const held = await heldTeams(db, teams, now, ceilings, () =>
-			TEAM_KEYS_ALLOWED ? 'team' : 'kairan'
+		// A team whose key is used (a model is offered for its company) pays for its own entries, which only the
+		// team's own cap stops; a keyless team is held by Kairan's ceilings, and must not wake the worker.
+		const own = teamKeys ? await ownKeys(db, teams) : new Map();
+		const held = await heldTeams(db, teams, now, ceilings, (id) =>
+			own.has(id) ? 'team' : 'kairan'
 		);
 		if ([...held.values()].some((limit) => limit === null)) return true;
 		if (teams.length < pageSize) return false;
 	}
+}
+
+/**
+ * The teams among these whose own key would be used (ADR-0040 rule 9): a saved key from a company with an offered
+ * model, in ONE grouped read, and the model it runs. A key that is failing is still here: its checks wait for it
+ * and never fall to Kairan's key. Keys are not opened here.
+ */
+export async function ownKeys(
+	db: Db,
+	organizationIds: string[],
+	offered: ScoredModel[] = offeredModels()
+): Promise<Map<string, { provider: string; model: string; failing: boolean }>> {
+	const out = new Map<string, { provider: string; model: string; failing: boolean }>();
+	if (organizationIds.length === 0 || offered.length === 0) return out;
+	const rows = await db
+		.select({
+			organizationId: teamKey.organizationId,
+			provider: teamKey.provider,
+			failing: sql<boolean>`${teamKey.failedAt} is not null`
+		})
+		.from(teamKey)
+		.where(anyOf(teamKey.organizationId, organizationIds));
+	for (const r of rows) {
+		const model = modelFor(r.provider, offered);
+		if (model)
+			out.set(r.organizationId, { provider: r.provider, model, failing: r.failing === true });
+	}
+	return out;
 }
 
 /** One page of the teams that have something due, the ones whose oldest due entry is oldest first. */
@@ -448,7 +487,9 @@ export async function setCheckCap(
 	actorId: string,
 	cents: number,
 	now: Date,
-	ceilings: Ceilings
+	ceilings: Ceilings,
+	/** Whether the settings let a team's own key run its checks (`usesTeamKey`). */
+	teamKeys = true
 ): Promise<Done> {
 	const owner = await ownerOf(db, actorId);
 	if (!owner) return { ok: false, problem: NOT_OWNER };
@@ -457,16 +498,17 @@ export async function setCheckCap(
 			ok: false,
 			problem: `Give a limit from $0 to ${formatUsd(MOST_CAP_CENTS / 100)} a month, such as 20 or 7.50.`
 		};
-	const [own] = await db
-		.select({ id: teamKey.organizationId })
-		.from(teamKey)
-		.where(eq(teamKey.organizationId, owner.organizationId));
-	// A team's own key is the team's money; until a model passes (rule 9) every check is on Kairan's key.
-	const onOwnKey = TEAM_KEYS_ALLOWED && own !== undefined;
+	// A team's own key is the team's money whenever it is the one that runs (a model is offered for its company):
+	// a failing key too, as its checks wait for it and never move to Kairan's key. Otherwise Kairan's key pays and
+	// its ceiling holds (rule 9). Kairan's ceilings count only what Kairan's key paid, so this opens no door.
+	const own = teamKeys
+		? (await ownKeys(db, [owner.organizationId])).get(owner.organizationId)
+		: undefined;
+	const onOwnKey = own !== undefined;
 	if (!onOwnKey && cents > ceilings.teamCents)
 		return {
 			ok: false,
-			problem: `Kairan pays for this team's checks, so the limit cannot go past ${MONEY(ceilings.teamCents)} a month. That ceiling is set by whoever runs Kairan.`
+			problem: `Kairan's key pays for this team's checks until your team's own key runs them, so the limit cannot go past ${MONEY(ceilings.teamCents)} a month. That ceiling is set by whoever runs Kairan.`
 		};
 	let was = 0;
 	await record(

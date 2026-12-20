@@ -378,7 +378,7 @@ test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', 
 		// A row like the others: its buttons open a sheet with the companies and the one field.
 		const section = page.getByRole('region', { name: 'Your team’s AI key' });
 		await expect(section).toContainText('Anthropic, OpenAI, Google, Mistral, xAI or DeepSeek');
-		await expect(section).toContainText('Nothing uses it yet.');
+		await expect(section).toContainText('only for a model that has passed its clash test');
 		await expect(section.getByText('No key saved')).toBeVisible();
 		const sheet = page.locator('#team-key');
 		const company = (name: RegExp) => sheet.getByRole('radio', { name });
@@ -400,7 +400,10 @@ test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', 
 		await expect(sheet).toBeHidden();
 		await expect(section.getByRole('status')).toHaveText('Key saved.');
 		await expect(section.getByText('An Anthropic key ending in AbC1')).toBeVisible();
-		await expect(section).toContainText('only once a model from Anthropic passes its clash test');
+		await expect(section).toContainText(
+			'No model from Anthropic has passed Kairan’s clash test yet, so it is not used.'
+		);
+		await expect(section.locator('#offered-models')).toContainText('No model has passed');
 		await expect(page.locator('#key')).toHaveValue('');
 
 		// Another company's key under the wrong name is caught, and the sheet stays on the company chosen.

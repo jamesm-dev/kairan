@@ -15,6 +15,9 @@ import { getDb } from '#lib/server/db/index.ts';
 import { changeSetting, SettingRefused, settingsOf } from '#lib/server/notices/settings.ts';
 import { clearSessionCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
+import { checkedInScores } from '#lib/server/mediator/scores.ts';
+import { limitsNow } from '#lib/server/limits-now.ts';
+import { keyView } from '#lib/server/team/key-view.ts';
 import { keyLock } from '#lib/server/team/key-secret.ts';
 import { removeTeamKey, setTeamKey, teamKeyStatus } from '#lib/server/team/key.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -45,10 +48,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const db = await getDb();
 	const id = locals.account.id;
 	const key = await teamKeyStatus(db, id);
+	const ready = (await keyLock()) !== null;
 	return {
 		codesLeft: await recoveryCodesLeft(db, id),
 		// For a team owner only: whose key, its last four, and whether this site can save one at all.
-		key: key && { ...key, ready: (await keyLock()) !== null },
+		// Also the models a team's key may be used for: only those that passed the clash test, each with its score and
+		// date (ADR-0040 rule 9), and the one this team's key would run, if any.
+		key: key && {
+			...key,
+			ready,
+			...keyView(checkedInScores, key.status, ready && limitsNow().teamKeys)
+		},
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id)),
 		// Keys for an AI assistant: name, made, last used. Never the key itself: only its hash is stored.
 		assistantKeys: await listTokens(db, id),

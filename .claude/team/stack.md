@@ -116,7 +116,12 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   advises: no code path lets it change official text.
 - **Pitfalls at this version:**
   - `mediator/choose.ts` is the one place that picks the checker. Never branch on `MEDIATOR` or a key
-    anywhere else; `TEAM_KEYS_ALLOWED` stays false until a model passes the clash test.
+    anywhere else. A team's own key runs only a model that `offeredModels()` (`mediator/scores.ts`) offers
+    from `evals/mediator/scores.json`, and only where `usesTeamKey` (`mediator/choose.ts`) allows it. Nothing is
+    offered until `pnpm eval:mediator --mediator claude --model <id> --set holdout --runs 3 --record` (paid: ask the
+    owner) records a passing score, and a change to the clash instructions voids every score.
+  - The scheduled tick must not reach `mediator/claude.ts`, which loads the Anthropic client and zod. Code that
+    only needs the clash instructions imports `mediator/prompt.ts`. `checks/boundary.test.ts` builds the tick to check.
   - Worker code is bundled into Netlify functions: no `$app/*`, no PGlite and no `__KAIRAN_HOSTED__` in
     `checks/`, `jobs/` or what they import. `hosted` is passed in.
   - `DATABASE_URL` is Supabase's transaction pooler: never a session-level advisory lock or session state.

@@ -1,6 +1,7 @@
-import { CHECKS_SITE_CEILING, CHECKS_TEAM_CEILING } from '$app/env/private';
+import { CHECKS_SITE_CEILING, CHECKS_TEAM_CEILING, MEDIATOR } from '$app/env/private';
 import type { Limits } from './checks/costs.ts';
-import { ceilingsOf } from './checks/settings.ts';
+import { ceilingsOf, settingOf } from './checks/settings.ts';
+import { usesTeamKey } from './mediator/choose.ts';
 
 /**
  * Kairan's ceilings from the site's settings, and now: what a page needs to say that a monthly limit holds a
@@ -12,6 +13,8 @@ export const limitsNow = (): Limits => ({
 		CHECKS_SITE_CEILING: CHECKS_SITE_CEILING?.toString()
 	}),
 	now: new Date(),
+	// Whether a team's own key can run its checks here: the same settings the worker reads.
+	teamKeys: usesTeamKey(settingOf(MEDIATOR), __KAIRAN_HOSTED__),
 	// One answer per team for this load, however many places word a waiting change.
 	memo: new Map()
 });

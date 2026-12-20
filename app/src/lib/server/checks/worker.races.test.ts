@@ -126,8 +126,6 @@ describe('a step taken out of a change at the same revision', () => {
 				paidBy: null,
 				model: 'fake-model'
 			});
-			// What the call reported (7 in, 5 out) plus what the practice suggester records for the wording it
-			// was asked for (ADR-0040 rule 3): never less than what was reported.
 			// What the call reported (7 in, 5 out) plus what the practice suggester recorded for the wording it was
 			// asked for (about four characters a token, ADR-0040 rule 3).
 			expect(old).toMatchObject({ tokensIn: 22, tokensOut: 21 });

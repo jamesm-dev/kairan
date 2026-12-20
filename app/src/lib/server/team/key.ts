@@ -21,7 +21,14 @@ const VERSION = 'v2';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-export type KeyStatus = { provider: ProviderId; lastFour: string; setAt: Date } | null;
+export type KeyStatus = {
+	provider: ProviderId;
+	lastFour: string;
+	setAt: Date;
+	/** When the key last failed and why, as one of four fixed codes (key-health.ts); both null while it works. */
+	failedAt: Date | null;
+	failure: 'refused' | 'no_credit' | 'gone' | 'other' | null;
+} | null;
 
 /** What is bound into a sealed key: it opens only for the same team and the same company. */
 const boundTo = (organizationId: string, provider: ProviderId) => `${organizationId}/${provider}`;
@@ -176,6 +183,13 @@ const knownProvider = (value: string): ProviderId => {
 	return provider.id;
 };
 
+/** A failure code the database holds (its check allows no other). */
+const knownFailure = (value: string): NonNullable<NonNullable<KeyStatus>['failure']> => {
+	if (value !== 'refused' && value !== 'no_credit' && value !== 'gone' && value !== 'other')
+		throw new Error('team_key.failure holds a code that is not known.');
+	return value;
+};
+
 /** The team's key as the owner sees it: whose, its last four characters, and when. Owners only. */
 export async function teamKeyStatus(
 	db: Db,
@@ -184,10 +198,24 @@ export async function teamKeyStatus(
 	const owner = await ownerOf(db, actorId);
 	if (!owner) return null;
 	const [row] = await db
-		.select({ provider: teamKey.provider, lastFour: teamKey.lastFour, setAt: teamKey.setAt })
+		.select({
+			provider: teamKey.provider,
+			lastFour: teamKey.lastFour,
+			setAt: teamKey.setAt,
+			failedAt: teamKey.failedAt,
+			failure: teamKey.failure
+		})
 		.from(teamKey)
 		.where(eq(teamKey.organizationId, owner.organizationId));
-	return { status: row ? { ...row, provider: knownProvider(row.provider) } : null };
+	return {
+		status: row
+			? {
+					...row,
+					provider: knownProvider(row.provider),
+					failure: row.failure === null ? null : knownFailure(row.failure)
+				}
+			: null
+	};
 }
 
 /** Adds the team's key, or replaces it. Refused when `lock` is null: the site has no secret yet. */
@@ -209,7 +237,10 @@ export async function setTeamKey(
 		provider: checked.provider,
 		sealed: seal(lock, owner.organizationId, checked.provider, checked.key),
 		lastFour: checked.key.slice(-4),
-		setAt: now
+		setAt: now,
+		// A new key is a new start: whatever the old one did is not held against it.
+		failedAt: null,
+		failure: null
 	};
 	let entry = said(owner, now, 'key.added', null, checked.provider);
 	try {
@@ -285,15 +316,15 @@ export async function teamKeyFor(
 	db: Db,
 	lock: Buffer | null,
 	organizationId: string
-): Promise<{ provider: ProviderId; key: string } | null> {
+): Promise<{ provider: ProviderId; key: string; setAt: Date } | null> {
 	if (!lock) return null;
 	const [row] = await db
-		.select({ provider: teamKey.provider, sealed: teamKey.sealed })
+		.select({ provider: teamKey.provider, sealed: teamKey.sealed, setAt: teamKey.setAt })
 		.from(teamKey)
 		.where(eq(teamKey.organizationId, organizationId));
 	if (!row) return null;
 	const provider = providerOf(row.provider);
 	if (!provider) return null;
 	const key = unseal(lock, organizationId, provider.id, row.sealed);
-	return key === null ? null : { provider: provider.id, key };
+	return key === null ? null : { provider: provider.id, key, setAt: row.setAt };
 }

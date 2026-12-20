@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 		older: olderFrom(url),
 		budget,
 		permissions: held,
-		checker: checkerInUse(),
+		checker: await checkerInUse(db, params.id),
 		limits
 	});
 	if (!pending || !history) error(404, 'There is no document here.');

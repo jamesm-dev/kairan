@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const history = await documentHistory(db, locals.account.id, params.id, {
 		older: olderFrom(url),
 		budget,
-		checker: checkerInUse(),
+		checker: await checkerInUse(db, params.id),
 		limits
 	});
 	if (!pending || !history) error(404, 'There is no document here.');

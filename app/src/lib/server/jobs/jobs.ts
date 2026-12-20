@@ -39,8 +39,16 @@ export function tick(
 		off = false,
 		mailer = null,
 		base = '',
-		ceilings = DEFAULT_CEILINGS
-	}: { off?: boolean; mailer?: Mailer | null; base?: string; ceilings?: Ceilings } = {}
+		ceilings = DEFAULT_CEILINGS,
+		teamKeys = true
+	}: {
+		off?: boolean;
+		mailer?: Mailer | null;
+		base?: string;
+		ceilings?: Ceilings;
+		/** Whether the settings let a team's own key run its checks (`usesTeamKey`), passed in by the caller. */
+		teamKeys?: boolean;
+	} = {}
 ) {
 	return runJob(
 		db,
@@ -57,7 +65,7 @@ export function tick(
 						if (
 							!last ||
 							clock().getTime() - last.getTime() >= DAY ||
-							(!off && (await hasDueNotHeld(db, clock(), ceilings)))
+							(!off && (await hasDueNotHeld(db, clock(), ceilings, undefined, teamKeys)))
 						)
 							await startCheck();
 					}

@@ -91,7 +91,7 @@ test.describe('TSK-1E2A52 the monthly limit on checks', () => {
 		await page.waitForLoadState('networkidle');
 		await page.getByLabel('Limit in dollars').fill('5000');
 		await page.getByRole('button', { name: 'Set the limit' }).click();
-		await expect(page.getByRole('alert')).toContainText('Kairan pays for this team');
+		await expect(page.getByRole('alert')).toContainText("Kairan's key pays for this team");
 	});
 
 	test('anyone but the team owner finds nothing at Costs', async ({ page }, info) => {
