@@ -100,7 +100,7 @@ Phase 5 adds what a real team needs: what checks cost and a monthly limit, a ful
 The demo has a document, **Customer promises**, that the owner changed four times last month and three times this month. The free practice checker checked each change at the time, so Costs has both months. The limit is set $5 above this month's estimate, room for a few hundred practice checks, and `viewer@kairan.test` has an open access reset link.
 
 1. **Costs and the limit.** Open Team, then Costs. This month and last month show by who paid and by model, with a row marked "practice, no money spent". Set the limit to 0, change any document (for example, edit one of your own), and open its Activity: the change says "Not checked yet: this team's monthly limit for checks is reached", and the Dashboard says checks are waiting. Put the limit back (the page showed the old value first) and the check runs within a minute.
-2. **A full copy.** Open Team, then Full copy, give your password, and download the zip. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
+2. **A full copy.** Open Team, then Full copy, give your password, and download the zip. A team makes one copy every ten minutes and ten a day, so a second try straight away says to wait. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
 3. **A reset link, end to end.** On Team, a member shows "Access reset link open until …" with Withdraw: that is the link the demo made for `viewer@kairan.test` (it lasts 24 hours from when the demo was made; its address was never kept). To try one, press "Reset access" beside `lead@kairan.test`, copy the link (it shows once), and open it in a private window. Choose a new password, see the ten new recovery codes, and sign in with it. This changes that person's demo password: delete `.pglite/` to start again.
 4. **The privacy page.** Open `/privacy` signed out: what Kairan keeps, what goes to the AI company, the cookies, and how long things are kept.
 5. **Accessibility.** In `app/`, `pnpm test:e2e --project=iphone tests/a11y.e2e.ts` checks the main screens with axe, signed out and signed in, and walks the keyboard from sign-in to another member agreeing.
@@ -118,7 +118,8 @@ and reset links, the sealed team key, drafts, notices and emails, the words peop
 wording suggestions (their entries stay, with their words empty). It is signed with a key drawn from
 `TEAM_KEY_SECRET` under its own label, so without that secret the page says a full copy is not switched on
 (on your computer, a secret kept next to the data stands in, as for the team key). It is built in memory, with the
-size limit one published request can return; above it the page says so and nothing is half sent.
+size limit one published request can return; above it the page says so and nothing is half sent. A team makes
+one copy every ten minutes and at most ten a day; a try past that says when to come back, before any table is read.
 
 To put a team back, whoever runs Kairan uses a command, never a page. It goes into a database that is migrated
 and nobody uses yet. The database address and the secret go in a git-ignored env file, `app/.env.restore`

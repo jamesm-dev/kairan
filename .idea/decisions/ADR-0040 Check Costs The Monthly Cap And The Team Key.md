@@ -3,7 +3,7 @@ title: ADR-0040 Check Costs The Monthly Cap And The Team Key
 created: 2026-12-20
 updated: 2026-12-20
 tags: [adr, decision, mediator, access]
-status: proposed
+status: accepted
 decision: The team owner sees each month's checks, tokens and estimated cost; a monthly cap per team, never above the ceilings whoever runs Kairan sets for Kairan's own key, makes new checks wait, visibly, until the month turns or a limit is raised; a team's own key is used only for a model with a recorded passing score, and when it fails checks wait and the team owner sees why, never switching to Kairan's key
 supersedes:
 superseded_by:
@@ -107,6 +107,41 @@ The owner can overturn any of it. Revised the same day after a security review.
     replaced. The company's own message is never shown or stored, because some repeat part of the key
     ([[ADR-0021 Password Changes Account Deletion And The Team Key]] rule 5). As with the limits, it is shown, not sent.
 
+## As built
+
+Built in Phase 5 on its branch, 2026-12-20: the costs and limits in 6a52a63, the team key in 5c83fe9 and 711e2bc.
+Details the build settled within the rules above:
+
+- A team's limit starts at $20 a month. Kairan's ceilings are the settings `CHECKS_TEAM_CEILING` (default 20) and
+  `CHECKS_SITE_CEILING` (default 100), in dollars; a value that is not a whole number stops the site from starting,
+  and neither is ever read as no limit.
+- A limit is read in the same transaction that takes entries, so a month passes it only by what was already running
+  (a worker takes three at a time). Every call is counted, including one that answered and then failed and one whose
+  entry another worker took over, in the month of the entry's last try. Known limit: an entry still retrying when the
+  month turns carries its earlier spending into the new month.
+- Held teams are weighed a page at a time, so none can starve the others, and the schedule does not wake the worker
+  for entries a limit holds. Migration 0020 indexes finished checks for the month's sums.
+- Rule 9: each entry of `scores.json` also keeps the set, the effort, the number of runs and a hash of the clash
+  instructions. A model is offered only for a run over the whole held-back set, at the app's effort, with three runs
+  or more, no failed check, the bar met and the current instructions, from a company with an adapter (only
+  Anthropic's today). `--record` refuses anything else before any paid call. A team key runs the first offered model
+  of its company; Kairan's own key keeps its model. Whether a team key runs at all is the site's `MEDIATOR` setting.
+- Rule 10: only a refused key (401), no credit (402, or a 400 that says the credit balance is too low) and a gone key
+  (403, 404) mark the key. Any other answer, the document being too large included, is an ordinary retry. One entry
+  says the key failed and one that it works again; saving a new key clears it, and a report about a key that has
+  since been replaced changes nothing. A key that will not open waits 30 minutes at a time and is given up after
+  7 days. A failing key still counts as the team's own for its cap: its checks wait for it.
+- The Costs page says when the team's own key runs its checks, so only the team's limit applies. The scheduled job
+  stays free of the AI client, which a test checks by building it.
+- Known limit: with a team key, the wording suggester runs on the model scored for clashes, which was not scored
+  for wording.
+- After the security review ([[ADR-0042 The Phase 5 Security Review]]), in 443ae7d: every call's tokens are counted before its answer is read. A
+  call that times out or loses its connection is counted at the most it could cost (the request's bytes over 3
+  in, the answer's whole allowance out); one that never left this server costs nothing. A cut-off, refused or
+  timed-out answer ends the check at once. Calls time out at 140 seconds, under the worker's 5-minute lease, with
+  no retries of their own, and an input too large to be answered in that time makes no call: the page says so. A
+  check's payer never changes once it has spent.
+
 ## Consequences
 
 - The owner can see what the checker costs per team before a real team uses it. No team can spend more of the
@@ -126,5 +161,5 @@ The owner can overturn any of it. Revised the same day after a security review.
 ## Related
 
 - Builds on: [[ADR-0008 The Mediator Runs After Submit And Only Advises]] · [[ADR-0022 A Team AI Key From Six Companies]] · [[ADR-0031 How The Clash Checker Is Picked]]
-- Companions: [[ADR-0039 A Full Copy Of A Team And Its Restore]] · [[ADR-0041 Access Reset Links]]
+- Companions: [[ADR-0039 A Full Copy Of A Team And Its Restore]] · [[ADR-0041 Access Reset Links]] · [[ADR-0042 The Phase 5 Security Review]]
 - Epics: [[Safe To Rely On]] · [[Own AI Key Per Workspace]]

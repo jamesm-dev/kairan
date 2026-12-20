@@ -121,12 +121,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.40, 1.44 and 1.65 s after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 1.09, 1.02 and 1.58 s; one Phase 4 run straight after the full test run read 2.36 s. 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 114.7, 108.3 and 113.4 ms over 100 requests after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 86.4, 83.9 and 101.7 ms: about 20 ms more, not yet traced to one of the parts Phase 4 added to the page. One Phase 4 run straight after the full test run read 192.4 ms. 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.08, 1.19 and 0.98 s after Phase 5, 2026-12-20. 1.40, 1.44 and 1.65 s after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 1.09, 1.02 and 1.58 s; one Phase 4 run straight after the full test run read 2.36 s. 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 77.6, 87.7 and 88.8 ms over 100 requests after Phase 5, 2026-12-20. 114.7, 108.3 and 113.4 ms over 100 requests after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 86.4, 83.9 and 101.7 ms: about 20 ms more, not yet traced to one of the parts Phase 4 added to the page. One Phase 4 run straight after the full test run read 192.4 ms. 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
 | Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | on this computer, Ana's open Dashboard shows Ben's change within 2 seconds (live-notices.e2e.ts), 2026-12-19. Production: not yet measured; the published signal is switched off until the Supabase test |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.3 KB after Phase 4, 2026-12-20: the owner's panel loads only where it is used. 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.4 KB after Phase 5, 2026-12-20. 79.3 KB after Phase 4, 2026-12-20: the owner's panel loads only where it is used. 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -361,3 +361,29 @@ drafts that remember the text they started from, warn their author and list what
 - **Added to the plan:** [[ADR-0037 Document Owners Sign-Off And Overrides]] and
   [[ADR-0038 Reopening Freshness And Draft Warnings]], both accepted with what the build settled and its known
   limits. ADR-0037 asks the owner three questions.
+
+### 2026-12-20 — Phase 5, built on its branch
+
+Built in `app/` in 50cbf85, ac82722, 56f2408, 62d3d42, 4364679, 6a52a63, c85039f, 76fed29, d3bb3de, 5c83fe9 and
+711e2bc: a signed full copy of a team for its owner, and `pnpm restore` to put it into an empty database; access
+reset links the team owner makes for a member; a public privacy page; every check costed, with a Costs page, a
+monthly limit per team and Kairan's own ceilings; accessibility checks on the main screens; a team's own AI key
+that runs only a model with a recorded passing score, and says when it fails; and the demo's Customer promises
+document. Then a security review of the whole app ([[ADR-0042 The Phase 5 Security Review]]) and its fixes in
+7402ba2, cda4fed and 443ae7d, and c9e0622 for a browser test.
+
+- **Ran green:** lint, types, 2,007 unit tests, 519 browser tests (59 skipped), the build and the Netlify check,
+  at 443ae7d. Three browser tests failed in that run and passed alone: two iPhone pages were cut off by the page
+  loading itself again, and a live notice from another test landed on one laptop layout check. The Costs test,
+  which had failed that way twice, now lets each page settle, and passed 24 of 24 on iPhone.
+- **Performance budget:** see the table, three runs with nothing else running. The document page's server time
+  read 78 to 89 ms, below Phase 4's figures, which were taken at another time and not side by side with these. Its
+  scripts are 79.4 KB, 0.6 KB under the budget.
+- **Not done:** an organization running the mediator on its own key needs a model with a passing score on the
+  held-back set, a paid run that waits for the owner's yes, so no model is offered yet (TSK-1AA277). Migrations
+  0019 and 0020 are not on Supabase, which needs the owner's yes. The month with a real team comes at release.
+  Nothing is deployed.
+- **Added to the plan:** [[ADR-0039 A Full Copy Of A Team And Its Restore]], [[ADR-0040 Check Costs The Monthly Cap And The Team Key]],
+  [[ADR-0041 Access Reset Links]] and [[ADR-0042 The Phase 5 Security Review]], all accepted with what the build
+  settled. ADR-0042 asks the owner to set a monthly spend limit on the AI company's account before a key goes on
+  the published site.

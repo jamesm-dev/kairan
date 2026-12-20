@@ -19,7 +19,7 @@ status: active
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | in-progress |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | in-progress |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | verified |
-| 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | planned |
+| 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | in-progress |
 
 Phase status: `planned` → `in-progress` → `verified` (`/setup`: every criterion it can check is met) →
 `done` (`/ship`: the release is live).
@@ -245,10 +245,10 @@ her reason."
 **Epics.** [[Own AI Key Per Workspace]] · [[Safe To Rely On]]
 
 **Exit criteria**
-- [ ] A full copy downloads, and restoring it into an empty database gives the same documents and record.
-- [ ] The security review has no open serious finding.
+- [x] A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20
+- [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
-- [ ] A monthly cost cap pauses checks and says so.
+- [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on

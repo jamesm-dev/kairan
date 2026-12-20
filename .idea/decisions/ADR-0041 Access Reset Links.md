@@ -3,7 +3,7 @@ title: ADR-0041 Access Reset Links
 created: 2026-12-20
 updated: 2026-12-20
 tags: [adr, decision, access]
-status: proposed
+status: accepted
 decision: The team owner makes a one-time link, valid for 24 hours, that lets one member of the team set a new password; it ends that member's sessions and gives new recovery codes, and the record and the member's Account page show it
 supersedes:
 superseded_by:
@@ -54,6 +54,22 @@ The owner can overturn any of it. Revised the same day after a security review.
 5. **After a restore** the restore command prints the team owner's link once on the screen, never into a log or
    a file; the team owner then makes links for everyone else.
 
+## As built
+
+Built in Phase 5 on its branch, 2026-12-20 (62d3d42). Details the build settled within the rules above:
+
+- The link is an address, `/reset/<link>`. Every link that does not work, whatever the reason, gets one identical
+  answer, and a client that looks up too many links is told to wait.
+- The owner's own id is compared in any letter case, so no spelling of it makes a link for themselves. Two uses of
+  one link at once: exactly one wins. The 24 hours are also capped by the code itself, whatever the stored row says.
+- Sign-in refuses an account with no password outright, in the time a wrong password takes, so a restored person
+  gets in only through a link.
+- The restore command makes the team owner's link through the same service, `makeRestoreLink`.
+- After the security review ([[ADR-0042 The Phase 5 Security Review]]), in 7402ba2: a sign-in under way when a link is used gets no session; the
+  member's own password change or recovery code also withdraws an open link, with one entry in the record for
+  each, so the team owner sees why it went away; every answer of the reset page, its script path included, is
+  never stored.
+
 ## Consequences
 
 - A person who lost their password and their codes can get back in without email.
@@ -64,6 +80,7 @@ The owner can overturn any of it. Revised the same day after a security review.
 
 ## Related
 
+- Rule 2 amended by: [[ADR-0042 The Phase 5 Security Review]] (the member's own password change or recovery code withdraws an open link too)
 - Builds on: [[ADR-0003 Password Sign-In And Invite Links]] · [[ADR-0024 Live Notices To People And Their Assistants]]
 - Companions: [[ADR-0039 A Full Copy Of A Team And Its Restore]] · [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]
 - Epic: [[Safe To Rely On]]

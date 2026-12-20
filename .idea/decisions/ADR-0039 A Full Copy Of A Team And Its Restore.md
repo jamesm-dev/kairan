@@ -3,7 +3,7 @@ title: ADR-0039 A Full Copy Of A Team And Its Restore
 created: 2026-12-20
 updated: 2026-12-20
 tags: [adr, decision, knowing-why]
-status: proposed
+status: accepted
 decision: The team owner downloads one signed zip of the team's documents and whole record, built from a written list of columns, without passwords, keys, drafts or anyone's private words; a command run by whoever runs Kairan restores it into a database nobody uses yet, checked file by file, and prints a one-time link for the team owner to sign in again
 supersedes:
 superseded_by:
@@ -109,6 +109,30 @@ The owner can overturn any of it. Revised the same day after a security review.
    and in an assistant's words appears nowhere in the zip. Tests also show that an edited file, a wrong signature
    and a database that already holds the team are refused, and that nothing is written then.
 
+## As built
+
+Built in Phase 5 on its branch, 2026-12-20 (ac82722, 56f2408 and 62d3d42). Details the build settled within the rules above:
+
+- The copy is one zip: a manifest and one file for each table, each counted and hashed, signed with a key drawn from
+  `TEAM_KEY_SECRET` under a label of its own, never the team key's lock. Without that secret the page says the copy
+  is not switched on. On a computer, a secret kept next to the local data stands in, as it does for the team key.
+- What is copied comes from one written list (`backup/columns.ts`): every table and column is copied or left out on
+  purpose, and a test fails when the database gains one that is in neither, or a kind of record entry the list does
+  not know. Suggestions are copied only for the kinds the list names, so a new kind stays out until it is decided.
+- The copy is built in memory, each table measured before it is read, within what one published request can return.
+  Above that the page says so, nothing is half sent and nothing is recorded. A copy adds one record entry with counts
+  only, and tells nobody.
+- The restore is `pnpm restore`, with its database address and secret in the git-ignored `app/.env.restore`, never
+  on the command line. `--check` reads and tries everything and writes nothing. It refuses a wrong signature, an
+  edited file, another format or migration, a file or table bigger than it should be, rows of another team, a
+  database that already holds the team or any id of the copy, and an address that is not a database, and writes
+  nothing then. With no `TEAM_KEY_SECRET` it refuses at once.
+- Everyone comes back with an empty password, which sign-in refuses outright. The command prints the team owner's
+  one-time link once ([[ADR-0041 Access Reset Links]] rule 5), and `--link <team id>` makes it again. The team owner
+  adds the team key again.
+- After the security review ([[ADR-0042 The Phase 5 Security Review]]), in 443ae7d: one copy per team every 10 minutes and ten a day, counted before
+  any table is read, each refusal with its own words; the size estimate counts what is written.
+
 ## Consequences
 
 - A team can keep its own copy before the database plan has backups, and the owner has a tested way back from
@@ -130,5 +154,5 @@ The owner can overturn any of it. Revised the same day after a security review.
 ## Related
 
 - Builds on: [[ADR-0005 One Event Log With Current-State Tables]] · [[ADR-0021 Password Changes Account Deletion And The Team Key]] · [[ADR-0034 Assistants Work Through Personal Keys]]
-- Companions: [[ADR-0040 Check Costs The Monthly Cap And The Team Key]] · [[ADR-0041 Access Reset Links]]
+- Companions: [[ADR-0040 Check Costs The Monthly Cap And The Team Key]] · [[ADR-0041 Access Reset Links]] · [[ADR-0042 The Phase 5 Security Review]]
 - Epic: [[Safe To Rely On]]

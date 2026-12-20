@@ -97,7 +97,9 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
 - **Pitfalls at this version:** one connection per process, so queries run one after another. Drizzle
   wraps database errors: the real message is in `error.cause`. `db/postgres.ts` must never import
   PGlite, because the Netlify functions are packaged from it. Vite's `build()` call builds only the
-  browser half; use `createBuilder().buildApp()` or the command line.
+  browser half; use `createBuilder().buildApp()` or the command line. A heavy download (the team zip, PDF,
+  Word) calls `claimDownload` (`documents/download/limit.ts`) before it reads anything; a password check that
+  then writes re-checks the hash it verified inside its transaction, so a reset made meanwhile wins (ADR-0042).
 - **Never:** update or delete an event, log what a person wrote, or migrate on a request.
 
 ### implementer — mediator
@@ -106,6 +108,11 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   API and to the text by `verify()`.
 - **Pitfalls at this version:** Opus 5.5 and Sonnet 5.5 refuse `temperature`, forced tools and turning
   thinking off; set `effort` explicitly.
+  - Every call to Claude goes through `callClaude` (`mediator/answer.ts`), never `messages.parse` or `create`
+    directly: it counts usage before the answer is read, and a timeout or broken connection at the most it could
+    cost. `readAnswer` throws `Unusable` for a cut-off, refused or timed-out answer, which is never retried.
+  - The size limits (`MOST_CHANGES`, `MOST_PASS_BYTES`, `MOST_STEP_BYTES`) come from `FIT_TOKENS`, what fits in
+    one call's time. Changing `ANSWER_TOKENS`, `CALL_TIMEOUT_MS` or the worker's lease means deriving them again.
 - **Never:** read the holdout set, or let a finding through that does not quote both sides exactly.
 
 ### implementer — checker
@@ -131,7 +138,8 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
     `checks/added.ts`. Do not write a second copy.
   - `kick()` runs only after the commit, never inside `record()`'s transaction. It never throws.
   - `check_entry.error` and `job_run.error` hold fixed codes (`CODES` in the worker), never message text:
-    a message may carry a person's words or a key.
+    a message may carry a person's words or a key. `too_large` and `answer_unusable` end a check for good, and
+    the document and History pages say so; an entry that has spent keeps its payer (`payer_changed` requeues).
   - The checker's text (why, quotes, suggestions) is plain data: never `{@html}`, never an instruction.
   - Laptop checks use the practice checker, so unit tests that submit and drain see practice findings: a
     change to a number or a time next to the line it edits is flagged (the demo's "9:30" against "9:00").
@@ -169,7 +177,7 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   - Person-typed text pushed to an assistant is quoted and cleaned (`tools/kairan-channel/quote.ts`: control and
     `\p{Cf}` characters out), marked as information, never an instruction. Tool descriptions say the same.
   - `lib/live/listen.ts` is loaded lazily from `(app)/+layout.svelte`, and the document page is at its 80 KB
-    script budget (79.3 KB at the end of Phase 4, 2026-12-20; re-measured at each phase's end): import nothing new there eagerly, and measure with `pnpm perf`.
+    script budget (79.4 KB at the end of Phase 5, 2026-12-20; re-measured at each phase's end): import nothing new there eagerly, and measure with `pnpm perf`.
   - Netlify functions never import `$app/*`, PGlite or `__KAIRAN_HOSTED__` (`tests/netlify.smoke.ts`);
     `/dev/outbox` is 404 when hosted.
   - Known limits, accepted for Phase 3 and to be written into the agent-work ADR: (1) `respond`'s evidence check

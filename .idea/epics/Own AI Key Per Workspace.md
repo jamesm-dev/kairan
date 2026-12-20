@@ -18,9 +18,9 @@ An organization can run the mediator on its own AI account, on models that have 
 ## Acceptance criteria
 
 - [x] An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged — verified by key.test.ts (the team owner adds, replaces and removes it, nobody else can; stored sealed, opened only with the same secret for the same team and company; the record names the company, never the key or its last four; a refusal never repeats what was pasted) and accounts.e2e.ts (shown by its company and last four, the page never holds it), e209a14, cb8d915 and ba44ed7, 2026-12-17 (3 pts) ^tsk-78d964
-- [ ] Only models that met the bar on the labelled set are offered, each with its score and date (2 pts) ^tsk-bf6306
+- [x] Only models that met the bar on the labelled set are offered, each with its score and date — verified by scores.test.ts (offered only for a held-back run at the app's effort with 3 or more runs, no failed checks, the bar met and the current instructions), record.test.ts (`--record` refuses anything else before a paid call), key-view.test.ts (Account lists each with its score and date) and worker.teamkey.test.ts (a team key runs only an offered model, and none while the list is empty), 5c83fe9 and 711e2bc, 2026-12-20. None is offered yet: no paid scoring run has been made (2 pts) ^tsk-bf6306
 - [ ] At least one model from a second provider has been scored on the labelled set (3 pts) ^tsk-1aa277
-- [ ] A key that fails says so to the Admin, and checks wait rather than switching to the owner's key (2 pts) ^tsk-e91020
+- [x] A key that fails says so to the Admin, and checks wait rather than switching to the owner's key — verified by worker.teamkey.test.ts (401, 402, a credit-balance 400, 403 and 404 mark the key once with a fixed code and none of the company's words; its checks wait and never use Kairan's key; a key that will not open waits and gives up after 7 days; a key saved since is not blamed), key-failure.test.ts and key-view.test.ts (the team owner sees the reason and since when), 5c83fe9 and 711e2bc, 2026-12-20 (2 pts) ^tsk-e91020
 
 ## Approach
 

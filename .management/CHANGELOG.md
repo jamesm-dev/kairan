@@ -12,6 +12,17 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-20
 
+Phase 5 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+
+- The team owner downloads a full copy of the team as a signed zip: its documents, record, people and settings, and no secret. Restored into an empty database, every row is back and the pages read the same — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0039](../.idea/decisions/ADR-0039%20A%20Full%20Copy%20Of%20A%20Team%20And%20Its%20Restore.md)
+- Every check is costed. The team owner sets a monthly limit on the Costs page, which shows this month's and last month's spend; a check past the limit, or past Kairan's own ceilings, waits and says why, and runs when the month turns or the limit is raised — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0040](../.idea/decisions/ADR-0040%20Check%20Costs%20The%20Monthly%20Cap%20And%20The%20Team%20Key.md)
+- A team owner can give a member who lost their password and recovery codes a one-time reset link that works for 24 hours; using it signs every device out, gives new recovery codes and keeps the member's documents — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0041](../.idea/decisions/ADR-0041%20Access%20Reset%20Links.md)
+- A public privacy page says what Kairan keeps, what goes to the AI company, the cookies it sets and how long things are kept — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md)
+- A team's own AI key runs only models with a recorded passing score on the held-back set; none is offered yet, because no paid scoring run has been made. A failing key is marked once and shown to the team owner, and its checks wait rather than move to Kairan's key — [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md), [ADR-0040](../.idea/decisions/ADR-0040%20Check%20Costs%20The%20Monthly%20Cap%20And%20The%20Team%20Key.md)
+- A security review of the whole app, and the fixes it called for: every call to Claude is counted whatever its answer, a sign-in under way gets no session after a password change or reset, and heavy downloads and full copies are limited — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md), [ADR-0042](../.idea/decisions/ADR-0042%20The%20Phase%205%20Security%20Review.md)
+- The demo gains Customer promises, a document checked last month and this month so Costs shows both, a limit set $5 above this month, and an open reset link for the viewer; app/README.md says how to try them
+- Migrations 0019 and 0020 add the monthly cap, reset links, a failure mark on a team's key and an index for the month's sums. They are not on Supabase yet: that needs the owner's yes before any release
+
 Phase 4 is built on its branch, merged into develop in #52. The checks pass on this computer. Not released.
 
 - A document can have an owner. The team owner, or its creator while they can read it, names one and turns sign-off on or off with a reason, on the document's Owner page; every reader sees who owns it — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md), [ADR-0037](../.idea/decisions/ADR-0037%20Document%20Owners%20Sign-Off%20And%20Overrides.md)
