@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-20
 tags: [roadmap, project]
 status: active
 ---
@@ -222,7 +222,7 @@ properly, and old sections do not rot unnoticed.
 - [x] A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20
 - [x] A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20
 
-> [!note] Built on 2026-12-20, on its branch
+> [!note] Built on 2026-12-20, merged into develop in #52
 > Every exit criterion is met on this computer, and the demo runs as owners-demo.e2e.ts with the demo
 > people. Overriding and the owner's settings stay on the web, as ADR-0037 rule 12 says. Migrations 0017
 > and 0018 are not on Supabase yet, which needs the owner's yes. Nothing is deployed.

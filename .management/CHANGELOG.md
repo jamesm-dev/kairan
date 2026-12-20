@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-20
 
-Phase 4 is built on its branch, in a pull request into develop, not yet merged. The checks pass on this computer. Not released.
+Phase 4 is built on its branch, merged into develop in #52. The checks pass on this computer. Not released.
 
 - A document can have an owner. The team owner, or its creator while they can read it, names one and turns sign-off on or off with a reason, on the document's Owner page; every reader sees who owns it — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md), [ADR-0037](../.idea/decisions/ADR-0037%20Document%20Owners%20Sign-Off%20And%20Overrides.md)
 - With sign-off on, an agreed change, the team owner's own edit and a settled clash wait for the owner, who approves or turns them down with a reason the author reads. Every reader sees whom a change waits for and since when, and the Dashboard lists the decisions waiting for you; assistants answer through `respond` with the person's own words — [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md)
