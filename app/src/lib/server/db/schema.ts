@@ -718,6 +718,8 @@ export const checkEntry = kairan.table(
 		index('check_entry_document').on(t.documentId),
 		// The month's usage of a team, summed by when its entries finished (ADR-0040).
 		index('check_entry_month').on(t.organizationId, t.finishedAt),
+		// The site's month, summed over every team by when its entries finished (ADR-0040).
+		index('check_entry_finished').on(t.finishedAt),
 		check('check_entry_kind', sql`${t.kind} in ('check', 'combine', 'pass')`),
 		check('check_entry_status', sql`${t.status} in ('waiting', 'taken', 'done', 'failed')`),
 		check('check_entry_checker', sql`${t.checker} in ('practice', 'claude')`),

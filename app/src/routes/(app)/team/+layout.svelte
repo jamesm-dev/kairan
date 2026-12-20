@@ -18,7 +18,8 @@
 			href: resolve('/(app)/team/backup'),
 			label: 'Full copy',
 			current: path.startsWith('/team/backup')
-		}
+		},
+		{ href: resolve('/(app)/team/costs'), label: 'Costs', current: path.startsWith('/team/costs') }
 	]);
 </script>
 

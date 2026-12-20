@@ -1,4 +1,4 @@
-import { checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
+import { ceilingsOf, checkerIsOff, postToBackground } from '#lib/server/checks/settings.ts';
 import { loggable } from '#lib/server/errors.ts';
 import { openPostgres } from '#lib/server/db/postgres.ts';
 import { mailerFor } from '#lib/server/email/mailer.ts';
@@ -17,6 +17,8 @@ export default async () => {
 			() => new Date(),
 			{
 				off: checkerIsOff(process.env),
+				// Kairan's own ceilings: a held entry is not worth starting the worker for (ADR-0040).
+				ceilings: ceilingsOf(process.env),
 				// Published, so the outbox is never used; without EMAIL_API_KEY nothing is sent at all.
 				mailer: mailerFor(db, { hosted: true, apiKey: process.env.EMAIL_API_KEY }),
 				base: process.env.URL?.trim() ?? ''

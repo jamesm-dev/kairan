@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { hasDue } from '#lib/server/checks/line.ts';
+import { DEFAULT_CEILINGS, hasDueNotHeld, type Ceilings } from '#lib/server/checks/costs.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { askDue } from '#lib/server/freshness/index.ts';
 import { emailRun } from '#lib/server/email/sweep.ts';
@@ -24,7 +24,8 @@ const DAY = 24 * 60 * 60 * 1000;
  * nobody on the site, and asks one person about each section past its freshness window (ADR-0038). Then it starts the background job whenever the waiting line has something due, so a
  * lost start delays a check and never drops it (ADR-0023 rule 3), and otherwise once a day, so the job
  * shows up in /health. `off`: the checker is set off, so nothing in the line can be taken and only the
- * daily start remains. Both leave a row saying they ran. After them come the emails for what nobody picked
+ * daily start remains. Entries a monthly limit holds are not due for this (`ceilings`, ADR-0040): they would start
+ * the job every minute for the rest of the month. Both leave a row saying they ran. After them come the emails for what nobody picked
  * up, the reminders before a deadline, and the daily summary (ADR-0024). Each part fails apart from the
  * others: a document that cannot be brought up to date, a failed email or a refused one never stops the
  * checks or the rounds, and the run then counts as failed. A mailer that refuses (no email service yet) is
@@ -37,8 +38,9 @@ export function tick(
 	{
 		off = false,
 		mailer = null,
-		base = ''
-	}: { off?: boolean; mailer?: Mailer | null; base?: string } = {}
+		base = '',
+		ceilings = DEFAULT_CEILINGS
+	}: { off?: boolean; mailer?: Mailer | null; base?: string; ceilings?: Ceilings } = {}
 ) {
 	return runJob(
 		db,
@@ -55,7 +57,7 @@ export function tick(
 						if (
 							!last ||
 							clock().getTime() - last.getTime() >= DAY ||
-							(!off && (await hasDue(db, clock())))
+							(!off && (await hasDueNotHeld(db, clock(), ceilings)))
 						)
 							await startCheck();
 					}

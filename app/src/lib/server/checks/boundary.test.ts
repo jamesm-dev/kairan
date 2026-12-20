@@ -65,6 +65,7 @@ describe('a hostile checker', () => {
 			const before = await snapshot();
 			const last = (await w.events()).at(-1)!.id;
 			const hostile: Mediator = {
+				usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 				check: () =>
 					Promise.resolve({
 						contradictions: [

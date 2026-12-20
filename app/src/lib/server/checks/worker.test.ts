@@ -51,6 +51,7 @@ const submitted = async (who: string, text: string, reason: string, now: Date, d
 const spy = (answer?: (input: CheckInput) => Promise<CheckResult>) => {
 	const asked: CheckInput[] = [];
 	const mediator: Mediator = {
+		usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 		check: (input) => {
 			asked.push(structuredClone(input));
 			return answer ? answer(input) : practiceMediator().check(input);
@@ -84,8 +85,9 @@ describe('TSK-F61FD0 a check finds a clash with an official line', () => {
 			status: 'done',
 			checker: 'practice',
 			model: PRACTICE_MODEL,
-			tokensIn: 0,
-			tokensOut: 0,
+			// The practice checker records what a Claude check of the same text would use (ADR-0040 rule 3).
+			tokensIn: 48,
+			tokensOut: 100,
 			misquoted: 0,
 			paidBy: null,
 			changes: null,

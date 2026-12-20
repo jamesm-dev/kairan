@@ -41,6 +41,7 @@ function spy(
 ) {
 	const asked: CheckInput[] = [];
 	const mediator: Mediator = {
+		usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 		check: async (input) => {
 			asked.push(structuredClone(input));
 			await during?.(asked.length);
@@ -123,10 +124,13 @@ describe('a step taken out of a change at the same revision', () => {
 				changes: null,
 				checker: 'practice',
 				paidBy: null,
-				model: 'fake-model',
-				tokensIn: 7,
-				tokensOut: 5
+				model: 'fake-model'
 			});
+			// What the call reported (7 in, 5 out) plus what the practice suggester records for the wording it
+			// was asked for (ADR-0040 rule 3): never less than what was reported.
+			// What the call reported (7 in, 5 out) plus what the practice suggester recorded for the wording it was
+			// asked for (about four characters a token, ADR-0040 rule 3).
+			expect(old).toMatchObject({ tokensIn: 22, tokensOut: 21 });
 			expect(fresh).toMatchObject({ status: 'waiting', kind: 'check' });
 			expect(await written(w)).toEqual(NOTHING);
 		} finally {

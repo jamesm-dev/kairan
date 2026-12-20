@@ -190,8 +190,8 @@
 	<p class="mt-3">
 		The team owner can download a full copy of the team, from the Team pages, after typing their
 		password again. Nobody else can, and no assistant’s key can. Each download is one entry in the
-		record, with how much it held and none of its content. The copy stays off until the site’s
-		TEAM_KEY_SECRET setting is set.
+		record, with how much it held and none of its content. On the published site, the copy stays off
+		until the TEAM_KEY_SECRET setting is set.
 	</p>
 	<p class="mt-3">
 		<b class="font-semibold">It holds</b> the team and its roles and departments; its members past and
@@ -210,8 +210,9 @@
 		The copy is one signed file. Anyone who holds it can read the team’s documents and record, so
 		keep it as carefully as the site itself. Putting a copy back is a command run by whoever runs
 		Kairan, never a page, and only into a database that does not hold the team yet. After that
-		nobody has a password: the command shows a one-time link for the team owner once, the team owner
-		makes one for each member, and the team owner saves the team’s AI key again.
+		nobody brought back by the copy has a password: the command shows a one-time link for the team
+		owner once, the team owner makes one for each member, and the team owner saves the team’s AI key
+		again.
 	</p>
 
 	<h2 class={h2} id="cookies">Cookies</h2>

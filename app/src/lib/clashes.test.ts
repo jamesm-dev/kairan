@@ -269,7 +269,9 @@ describe('TSK-FD6E81 status words and backoff', () => {
 			checking: 'Checking',
 			off: 'The clash checker is off',
 			practice: 'Checked by the practice checker',
-			checked: 'Checked for clashes'
+			checked: 'Checked for clashes',
+			teamLimit: "Not checked yet: this team's monthly limit for checks is reached",
+			siteLimit: "Not checked yet: Kairan's monthly limit for checks is reached"
 		});
 		expect(s('unchecked', null)).toBe('Not checked for clashes yet');
 		expect(s('checking', 'claude')).toBe('Checking');
@@ -277,6 +279,23 @@ describe('TSK-FD6E81 status words and backoff', () => {
 		expect(s('checked', 'practice')).toBe('Checked by the practice checker');
 		expect(s('checked', 'claude')).toBe('Checked for clashes');
 		expect(s('checked', 'claude', true)).toBe('Checked for clashes');
+		// A monthly limit holds only a check that is waiting; a checked change and an off checker keep their words.
+		const held = (
+			heldBy: 'team' | 'site' | null,
+			entry: 'unchecked' | 'checked' = 'unchecked',
+			off = false
+		) =>
+			statusWords({
+				entry,
+				checker: entry === 'checked' ? 'claude' : null,
+				mediatorOff: off,
+				heldBy
+			});
+		expect(held('team')).toBe(STATUS.teamLimit);
+		expect(held('site')).toBe(STATUS.siteLimit);
+		expect(held(null)).toBe(STATUS.notChecked);
+		expect(held('team', 'checked')).toBe(STATUS.checked);
+		expect(held('team', 'unchecked', true)).toBe(STATUS.off);
 	});
 	it('backs off 1, 2, 4, 8 minutes, then stops after the last try', () => {
 		const now = new Date('2026-12-18T10:00:00Z');

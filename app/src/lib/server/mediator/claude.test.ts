@@ -56,6 +56,13 @@ const bad: Answer = {
 };
 
 describe('the Claude mediator (TSK-357611, TSK-5B45B9)', () => {
+	it('reports what an answer that gave nothing usable still cost (TSK-1E2A52)', async () => {
+		const { client } = fake([null]);
+		const mediator = claudeMediator(client, options);
+		expect(mediator.usage()).toEqual({ tokensIn: 0, tokensOut: 0 });
+		await expect(mediator.check(input)).rejects.toThrow('no usable answer');
+		expect(mediator.usage()).toEqual({ tokensIn: 10, tokensOut: 5 });
+	});
 	it('throws away a misquote, asks once more, and adds up the count', async () => {
 		const { client, calls } = fake([bad, good]);
 		const result = await claudeMediator(client, options).check(input);

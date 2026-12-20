@@ -54,8 +54,13 @@ export function nextMonthStart(now: Date): Date {
 	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 }
 
-/** Whether the spending (dollars) has reached the cap (cents). A cap of 0 is always reached. */
+/**
+ * Whether the spending (dollars) has reached the cap (cents). A cap of 0 is always reached, and so is any
+ * spending or cap that is not a finite number (NaN, missing): a sum that went wrong never means no limit.
+ */
 export function capReached(spentUsd: number, capCents: number): boolean {
+	if (typeof spentUsd !== 'number' || !Number.isFinite(spentUsd)) return true;
+	if (typeof capCents !== 'number' || !Number.isFinite(capCents)) return true;
 	return spentUsd * 100 >= capCents - 1e-9;
 }
 

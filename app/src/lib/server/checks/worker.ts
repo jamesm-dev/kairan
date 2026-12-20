@@ -34,10 +34,13 @@ import { verify, type CheckResult, type Mediator } from '../mediator/mediator.ts
 import { practiceMediator } from '../mediator/practice.ts';
 import { practiceSuggester, type Suggester } from '../mediator/suggest.ts';
 import { changeId } from './changes.ts';
+import { anyOf, DEFAULT_CEILINGS, dueTeams, heldTeams, TEAM_PAGE, type Ceilings } from './costs.ts';
 import { lastEditorOf, pairsOf, prepareCheck, type OtherRef } from './input.ts';
 import { isDue } from './line.ts';
 import type { CheckEntry } from './line.ts';
 import {
+	addedTokens,
+	addTokens,
 	finishQuietly,
 	Gone,
 	Lost,
@@ -76,6 +79,10 @@ export type Deps = {
 	perMinute?: number;
 	/** How long a worker may hold an entry before another may take it over. */
 	leaseMs?: number;
+	/** Kairan's own ceilings (`ceilingsOf`), in cents. Left out: the defaults, never no limit (ADR-0040 rule 6). */
+	ceilings?: Ceilings;
+	/** How many teams one take weighs at a time: tests only. */
+	teamPage?: number;
 };
 
 export const BATCH = 3;
@@ -115,7 +122,13 @@ export type DrainResult = {
 
 const none = (): DrainResult => ({ taken: 0, done: 0, failed: 0, retried: 0, paced: 0 });
 
-type Taken = { entry: CheckEntry; used: Used; lease: Date };
+type Taken = {
+	entry: CheckEntry;
+	used: Used;
+	lease: Date;
+	/** What the calls made for this entry have cost so far, failed ones too: set once the entry is read. */
+	spent?: () => { tokensIn: number; tokensOut: number };
+};
 
 /** A key that does not work, or an account with no credit left: waiting longer may mend it, trying does not. */
 function keyOrCredit(error: unknown): boolean {
@@ -136,20 +149,59 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 	const lease = new Date(now.getTime() + leaseMs);
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(${TAKE_LOCK})`);
-		const due = await tx
-			.select()
-			.from(checkEntry)
-			.where(isDue(now))
-			.orderBy(asc(checkEntry.enqueuedAt), asc(checkEntry.id))
-			.limit(batch * 4)
-			.for('update', { skipLocked: true });
-		const keys = new Map<string, { provider: string; key: string } | null>();
 		const recent = new Map<string | null, number>();
 		const started = new Map<string | null, number>();
 		const out: Taken[] = [];
 		let paced = 0;
+		// The teams with something due, a page at a time, the ones waiting longest first. A page whose teams a limit
+		// (or the setting) holds all is passed over for the next, so held teams never keep others from being taken, and
+		// no take weighs more than a page of teams however many wait.
+		let due: CheckEntry[];
+		const picked = new Map<string, { chosen: Used; payer: string | null }>();
+		for (let page = 0; ; page++) {
+			const teams = await dueTeams(tx, now, page, deps.teamPage ?? TEAM_PAGE);
+			// A team's key is not even opened until a model has passed the clash test (ADR-0022 rule 5).
+			for (const organizationId of teams) {
+				const key = TEAM_KEYS_ALLOWED ? await teamKeyFor(tx, deps.lock, organizationId) : null;
+				const chosen = chooseMediator({
+					setting: deps.setting,
+					hosted: deps.hosted,
+					teamKey: key,
+					ownerKey: deps.ownerKey
+				});
+				if (chosen.kind === 'off') continue;
+				picked.set(organizationId, {
+					chosen,
+					payer: chosen.kind === 'claude' && chosen.paidBy === 'team' ? organizationId : null
+				});
+			}
+			// The limits are read here, in the transaction that takes entries, under the take lock, for the page at
+			// once in a few queries: a month's spending is what the entries cost, so no more than the entries in
+			// flight can pass a limit.
+			const limits = await heldTeams(
+				tx,
+				[...picked.keys()],
+				now,
+				deps.ceilings ?? DEFAULT_CEILINGS,
+				(id) => (picked.get(id)?.payer ? 'team' : 'kairan')
+			);
+			const open = [...picked.keys()].filter((id) => limits.get(id) === null);
+			if (open.length > 0) {
+				due = await tx
+					.select()
+					.from(checkEntry)
+					.where(and(isDue(now), anyOf(checkEntry.organizationId, open)))
+					.orderBy(asc(checkEntry.enqueuedAt), asc(checkEntry.id))
+					.limit(batch * 4)
+					.for('update', { skipLocked: true });
+				break;
+			}
+			if (teams.length < (deps.teamPage ?? TEAM_PAGE)) return { taken: out, paced };
+			picked.clear();
+		}
 		for (const entry of due) {
 			if (out.length >= batch) break;
+			const { chosen, payer } = picked.get(entry.organizationId)!;
 			// A change has one check that counts: the newest. An older one that waits is out of date (its
 			// steps were revised, or taken out), and is finished without a call.
 			if (entry.kind === 'check' && entry.submissionId) {
@@ -181,21 +233,6 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 					continue;
 				}
 			}
-			if (!keys.has(entry.organizationId))
-				// A team's key is not even opened until a model has passed the clash test (ADR-0022 rule 5).
-				keys.set(
-					entry.organizationId,
-					TEAM_KEYS_ALLOWED ? await teamKeyFor(tx, deps.lock, entry.organizationId) : null
-				);
-			const chosen = chooseMediator({
-				setting: deps.setting,
-				hosted: deps.hosted,
-				teamKey: keys.get(entry.organizationId) ?? null,
-				ownerKey: deps.ownerKey
-			});
-			if (chosen.kind === 'off') continue;
-			const payer =
-				chosen.kind === 'claude' && chosen.paidBy === 'team' ? entry.organizationId : null;
 			if (chosen.kind === 'claude') {
 				if (!recent.has(payer)) {
 					// When an entry was taken is its lease, less the lease's length.
@@ -250,62 +287,89 @@ async function take(db: Db, now: Date, deps: Deps): Promise<{ taken: Taken[]; pa
 
 /** The entry did not work out: another try later, or, after the last, left as it is. */
 async function fail(db: Db, t: Taken, error: unknown, now: Date): Promise<'failed' | 'retried'> {
+	// What the failed call cost stays on the entry, whatever happens to it next: a check that fails again and
+	// again still counts toward the monthly limits (ADR-0040). It is added to what the entry carries, and if the
+	// entry is no longer this worker's it is added all the same.
+	const paid = spentOn(t);
 	const mine = and(
 		eq(checkEntry.id, t.entry.id),
 		eq(checkEntry.status, 'taken'),
 		eq(checkEntry.takenUntil, t.lease)
 	);
+	const write = async (set: Partial<typeof checkEntry.$inferInsert>) => {
+		const rows = await db
+			.update(checkEntry)
+			.set({ ...set, ...paid })
+			.where(mine)
+			.returning({ id: checkEntry.id });
+		if (rows.length === 0) await addSpent(db, t);
+	};
 	if (keyOrCredit(error)) {
 		// A key that stays bad for a week is left as it is, like any other check that cannot be done.
 		if (now.getTime() - t.entry.enqueuedAt.getTime() >= KEY_GIVE_UP_MS) {
-			await db
-				.update(checkEntry)
-				.set({ status: 'failed', changes: null, error: CODES.key, finishedAt: now })
-				.where(mine);
+			await write({ status: 'failed', changes: null, error: CODES.key, finishedAt: now });
 			return 'failed';
 		}
 		// Not the document's fault and no try used: it waits for a mended key or a topped-up account.
-		await db
-			.update(checkEntry)
-			.set({
-				status: 'waiting',
-				notBefore: new Date(now.getTime() + KEY_WAIT_MS),
-				error: CODES.key
-			})
-			.where(mine);
+		await write({
+			status: 'waiting',
+			notBefore: new Date(now.getTime() + KEY_WAIT_MS),
+			error: CODES.key
+		});
 		return 'retried';
 	}
 	const code = error instanceof BadInput ? CODES.input : CODES.failed;
 	const tries = t.entry.tries + 1;
 	const next = code === CODES.input ? null : nextTryAt(tries, now);
 	if (next === null) {
-		await db
-			.update(checkEntry)
-			.set({ status: 'failed', tries, changes: null, error: code, finishedAt: now })
-			.where(mine);
+		await write({ status: 'failed', tries, changes: null, error: code, finishedAt: now });
 		return 'failed';
 	}
-	await db
-		.update(checkEntry)
-		.set({ status: 'waiting', tries, notBefore: next, error: code })
-		.where(mine);
+	await write({ status: 'waiting', tries, notBefore: next, error: code });
 	return 'retried';
 }
 
 class BadInput extends Error {}
 
+/**
+ * The columns that add what this worker's calls cost to what the entry already carries (the model, when the call was
+ * Claude's and the entry has none yet). Nothing when no call was made.
+ */
+function spentOn(t: Taken) {
+	const used = t.spent?.();
+	const tokensIn = clampInt(used?.tokensIn);
+	const tokensOut = clampInt(used?.tokensOut);
+	if (tokensIn + tokensOut === 0) return {};
+	return {
+		...addedTokens(tokensIn, tokensOut),
+		...(t.used.kind === 'claude' && !t.entry.model ? { model: t.used.model } : {})
+	};
+}
+
+/**
+ * This worker lost the entry to another while its call ran: nothing of the answer is written, but the call was paid
+ * for. Its tokens are added to the entry, whoever has it now, so the limits count them.
+ */
+async function addSpent(db: Db, t: Taken): Promise<void> {
+	const used = t.spent?.();
+	const tokensIn = clampInt(used?.tokensIn);
+	const tokensOut = clampInt(used?.tokensOut);
+	if (tokensIn + tokensOut === 0) return;
+	await addTokens(db, t.entry.id, tokensIn, tokensOut);
+}
+
 /** The change went official while it was read: back in the line at once, no try used. */
 async function putBack(db: Db, t: Taken, now: Date, paid: Outcome | null = null): Promise<void> {
 	// A call already made keeps what it cost on the waiting entry (the columns are counts, so it does not look
 	// done), and the next call adds to it.
-	await db
+	const rows = await db
 		.update(checkEntry)
 		.set({
 			status: 'waiting',
 			notBefore: now,
 			error: null,
 			...(paid
-				? { model: paid.model, tokensIn: paid.tokensIn, tokensOut: paid.tokensOut, ms: paid.ms }
+				? { model: paid.model, ...addedTokens(paid.tokensIn, paid.tokensOut), ms: paid.ms }
 				: {})
 		})
 		.where(
@@ -314,7 +378,10 @@ async function putBack(db: Db, t: Taken, now: Date, paid: Outcome | null = null)
 				eq(checkEntry.status, 'taken'),
 				eq(checkEntry.takenUntil, t.lease)
 			)
-		);
+		)
+		.returning({ id: checkEntry.id });
+	// The entry is another worker's now: the call was paid for all the same.
+	if (rows.length === 0 && paid) await addTokens(db, t.entry.id, paid.tokensIn, paid.tokensOut);
 }
 
 const fitsLength = (step: string, suggested: string) =>
@@ -384,6 +451,13 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 		}
 		await renew();
 		const mediator = mediatorFor(deps, used);
+		// The wording suggester is made later, once the check has answered: its calls count as well.
+		let wording: Suggester | null = null;
+		t.spent = () => {
+			const a = mediator.usage();
+			const b = wording?.usage() ?? { tokensIn: 0, tokensOut: 0 };
+			return { tokensIn: a.tokensIn + b.tokensIn, tokensOut: a.tokensOut + b.tokensOut };
+		};
 		const began = performance.now();
 		const called = settle(() => mediator.check(p.input));
 		return async () => {
@@ -443,6 +517,7 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 			const labels: { sectionId: string; label: (typeof LABELS)[number] }[] = [];
 			const suggestions: SuggestionToWrite[] = [];
 			const suggester = suggesterFor(deps, used);
+			wording = suggester;
 			const around = p.input.document.sections;
 			const asking: { sectionId: string; words: string }[] = [];
 			for (const [i, step] of p.own.entries()) {
@@ -502,8 +577,8 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 			const outcome: Outcome = {
 				checker,
 				model: String(res.model ?? used.kind).slice(0, 200),
-				tokensIn: clampInt(entry.tokensIn + clampInt(res.tokensIn) + clampInt(spent.tokensIn)),
-				tokensOut: clampInt(entry.tokensOut + clampInt(res.tokensOut) + clampInt(spent.tokensOut)),
+				tokensIn: clampInt(clampInt(res.tokensIn) + clampInt(spent.tokensIn)),
+				tokensOut: clampInt(clampInt(res.tokensOut) + clampInt(spent.tokensOut)),
 				ms: clampInt(entry.ms + Math.max(res.ms, performance.now() - began)),
 				misquoted: clampInt(res.misquoted) + checked.misquoted,
 				now
@@ -525,7 +600,10 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 					await finishQuietly(db, t, now, outcome);
 					return 'skipped';
 				}
-				if (error instanceof Lost) return 'skipped';
+				if (error instanceof Lost) {
+					await addSpent(db, t);
+					return 'skipped';
+				}
 				if (error instanceof Requeue) {
 					await putBack(db, t, now, outcome);
 					return 'skipped';
@@ -555,6 +633,7 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 		return quiet;
 	await renew();
 	const suggester = suggesterFor(deps, used);
+	t.spent = () => suggester.usage();
 	const ctx: Ctx = {
 		documentId: entry.documentId,
 		organizationId: entry.organizationId,
@@ -568,6 +647,7 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 		return {
 			checker,
 			model: used.kind === 'claude' ? used.model : suggester.name,
+			// What earlier tries of this entry already cost stays in the total.
 			tokensIn: clampInt(spent.tokensIn),
 			tokensOut: clampInt(spent.tokensOut),
 			ms: clampInt(performance.now() - began),
@@ -600,7 +680,7 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 					text: s.text
 				});
 			}
-			return finishJob(db, t, ctx, outcomeOf(), rows, quiet);
+			return finishJob(db, t, ctx, outcomeOf(), rows);
 		};
 	}
 
@@ -615,26 +695,19 @@ async function start(db: Db, t: Taken, deps: Deps, now: Date): Promise<Finish> {
 		await renew();
 		const text = answered.v;
 		if (typeof text !== 'string' || text.trim() === '') throw new Error('empty');
-		return finishJob(
-			db,
-			t,
-			ctx,
-			outcomeOf(),
-			[
-				{
-					kind: 'combined',
-					submissionId: entry.submissionId,
-					sectionId: entry.sectionId,
-					foundClashId: entry.foundClashId,
-					// The versions as they stood, so taking it later can tell whether they still do.
-					seen: JSON.stringify(versions),
-					baseVersion: doc.version,
-					was: null,
-					text
-				}
-			],
-			quiet
-		);
+		return finishJob(db, t, ctx, outcomeOf(), [
+			{
+				kind: 'combined',
+				submissionId: entry.submissionId,
+				sectionId: entry.sectionId,
+				foundClashId: entry.foundClashId,
+				// The versions as they stood, so taking it later can tell whether they still do.
+				seen: JSON.stringify(versions),
+				baseVersion: doc.version,
+				was: null,
+				text
+			}
+		]);
 	};
 }
 
@@ -674,14 +747,20 @@ async function finishJob(
 	l: Lease,
 	ctx: Ctx,
 	outcome: Outcome,
-	suggestions: SuggestionToWrite[],
-	quiet: Finish
+	suggestions: SuggestionToWrite[]
 ): Promise<Done> {
 	try {
 		await writeSuggestions(db, l, { ctx, outcome, suggestions });
 	} catch (error) {
-		if (error instanceof Lost) return 'skipped';
-		if (error instanceof Gone) return quiet();
+		if (error instanceof Lost) {
+			await addSpent(db, l as Taken);
+			return 'skipped';
+		}
+		if (error instanceof Gone) {
+			// Nothing is written, but the call was made: it keeps what it cost.
+			await finishQuietly(db, l, ctx.now, outcome);
+			return 'skipped';
+		}
 		throw error;
 	}
 	return 'done';
@@ -714,7 +793,14 @@ export async function drain(db: Db, now: Date, deps: Deps): Promise<DrainResult>
 			if ((await finish()) === 'done') result.done += 1;
 		} catch (error) {
 			// Another worker has the entry now: it is theirs, and nothing of ours is written.
-			if (error instanceof Lost) continue;
+			if (error instanceof Lost) {
+				try {
+					await addSpent(db, t);
+				} catch {
+					// The database is away: the count is short by this call, and nothing else is lost.
+				}
+				continue;
+			}
 			try {
 				result[await fail(db, t, error, now)] += 1;
 			} catch {

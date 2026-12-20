@@ -46,7 +46,14 @@ export type CheckResult = {
 	ms: number;
 };
 
-export type Mediator = { check(input: CheckInput): Promise<CheckResult> };
+export type Mediator = {
+	check(input: CheckInput): Promise<CheckResult>;
+	/**
+	 * Tokens spent so far by this mediator, answers that failed included: a call that answered and then
+	 * failed still cost money, and the monthly limits count it (ADR-0040). The practice one counts what it read.
+	 */
+	usage(): { tokensIn: number; tokensOut: number };
+};
 
 /** The words a change stands for: its new text, or for a removal the text it would take away. */
 export const changeText = (change: Change) => change.after ?? change.before ?? '';

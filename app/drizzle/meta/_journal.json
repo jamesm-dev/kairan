@@ -141,6 +141,13 @@
       "when": 1797727146256,
       "tag": "0019_team_upkeep",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797737067286,
+      "tag": "0020_check_entry_finished",
+      "breakpoints": true
     }
   ]
 }

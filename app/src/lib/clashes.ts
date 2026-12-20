@@ -207,17 +207,27 @@ export const STATUS = {
 	checking: 'Checking',
 	off: 'The clash checker is off',
 	practice: 'Checked by the practice checker',
-	checked: 'Checked for clashes'
+	checked: 'Checked for clashes',
+	/** A monthly limit holds the check (ADR-0040 rule 4 and 5); it runs when the month turns or the limit is raised. */
+	teamLimit: "Not checked yet: this team's monthly limit for checks is reached",
+	siteLimit: "Not checked yet: Kairan's monthly limit for checks is reached"
 } as const;
+
+/** Which monthly limit holds a check: the team's own, or Kairan's for the whole site. */
+export type HeldBy = 'team' | 'site';
 
 /** The words for where a change stands with the checker. */
 export function statusWords(a: {
 	entry: 'unchecked' | 'checking' | 'checked';
 	checker: Checker | null;
 	mediatorOff: boolean;
+	/** The limit that holds this change's waiting check, if one does. */
+	heldBy?: HeldBy | null;
 }): string {
 	if (a.entry === 'checked') return a.checker === 'practice' ? STATUS.practice : STATUS.checked;
 	if (a.mediatorOff) return STATUS.off;
+	if (a.entry === 'unchecked' && a.heldBy)
+		return a.heldBy === 'site' ? STATUS.siteLimit : STATUS.teamLimit;
 	return a.entry === 'checking' ? STATUS.checking : STATUS.notChecked;
 }
 

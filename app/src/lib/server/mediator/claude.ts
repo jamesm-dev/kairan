@@ -65,7 +65,10 @@ export function claudeMediator(
 	client: Anthropic,
 	{ model, effort }: { model: string; effort: Effort }
 ): Mediator {
+	// Every answer's tokens are kept as they come, so a call that fails afterwards is still counted (ADR-0040).
+	const used = { tokensIn: 0, tokensOut: 0 };
 	return {
+		usage: () => ({ ...used }),
 		async check(input) {
 			const started = performance.now();
 			const total = { tokensIn: 0, tokensOut: 0, misquoted: 0 };
@@ -80,6 +83,8 @@ export function claudeMediator(
 				});
 				total.tokensIn += response.usage.input_tokens;
 				total.tokensOut += response.usage.output_tokens;
+				used.tokensIn += response.usage.input_tokens;
+				used.tokensOut += response.usage.output_tokens;
 				if (!response.parsed_output) {
 					throw new Error(`The mediator gave no usable answer (${response.stop_reason}).`);
 				}

@@ -36,10 +36,10 @@ describe('practice checker', () => {
 		expect(result.labels).toEqual({ c1: 'contradiction', c2: 'addition' });
 		expect(result).toMatchObject({
 			model: PRACTICE_MODEL,
-			tokensIn: 0,
-			tokensOut: 0,
+			tokensOut: 100,
 			misquoted: 0
 		});
+		expect(result.tokensIn).toBeGreaterThan(0);
 		expect(isPractice(result)).toBe(true);
 	});
 

@@ -1,0 +1,1 @@
+CREATE INDEX "check_entry_finished" ON "kairan"."check_entry" USING btree ("finished_at");

@@ -85,6 +85,15 @@ describe('TSK-1E2A52 what a check costs', () => {
 		expect(capReached(0.07 * 3, 21)).toBe(true);
 	});
 
+	it('TSK-1E2A52: treats spending or a cap that is not a finite number as reached, never as no limit', () => {
+		expect(capReached(NaN, 2000)).toBe(true);
+		expect(capReached(Infinity, 2000)).toBe(true);
+		expect(capReached(undefined as unknown as number, 2000)).toBe(true);
+		expect(capReached(0, NaN)).toBe(true);
+		expect(capReached(0, undefined as unknown as number)).toBe(true);
+		expect(capReached(0, Infinity)).toBe(true);
+	});
+
 	it('writes dollars for a page', () => {
 		expect(formatUsd(0)).toBe('$0.00');
 		expect(formatUsd(-1)).toBe('$0.00');

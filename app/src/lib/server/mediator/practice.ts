@@ -8,6 +8,7 @@ import {
 	type Label,
 	type Mediator
 } from './mediator.ts';
+import { practiceTokens } from '../checks/prices.ts';
 
 /**
  * The free "practice" checker (ADR-0031): rules only, no key, no network. It finds the same subject
@@ -16,6 +17,12 @@ import {
  * Everything it returns carries the model name below, so pages can mark it as practice.
  */
 export const PRACTICE_MODEL = 'kairan-practice';
+
+/**
+ * What the practice checker records as the tokens it used (ADR-0040 rule 3): about what a check of the same text
+ * would use, so the limits can be tried on a computer. The answer counts a small fixed amount. No money is spent.
+ */
+export const PRACTICE_TOKENS_OUT = 100;
 
 export const isPractice = (result: { model: string }) => result.model === PRACTICE_MODEL;
 
@@ -164,16 +171,25 @@ function keepsAll(before: string, after: string) {
 }
 
 export function practiceMediator(): Mediator {
+	const used = { tokensIn: 0, tokensOut: 0 };
 	return {
+		usage: () => ({ ...used }),
 		check(input: CheckInput): Promise<CheckResult> {
 			const started = performance.now();
 			const found = findClashes(input);
 			const checked = verify(input, { contradictions: found, labels: labelAll(input) });
+			const read = [
+				...input.document.sections.map((s) => s.text),
+				...input.changes.flatMap((c) => [c.before ?? '', c.after ?? '', c.reason])
+			].join('\n');
+			const tokensIn = practiceTokens(read);
+			used.tokensIn += tokensIn;
+			used.tokensOut += PRACTICE_TOKENS_OUT;
 			return Promise.resolve({
 				...checked,
 				model: PRACTICE_MODEL,
-				tokensIn: 0,
-				tokensOut: 0,
+				tokensIn,
+				tokensOut: PRACTICE_TOKENS_OUT,
 				ms: performance.now() - started
 			});
 		}

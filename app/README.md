@@ -244,6 +244,32 @@ a full copy holds, change the page in the same piece of work. `privacy.test.ts` 
 lists and that it names no AI company the app does not call; `tests/privacy.e2e.ts` walks it with script
 off.
 
+### Costs and the monthly limits
+
+The team owner's **Team, Costs** page adds up the checks of this month and last month, by who paid (Kairan's key
+or the team's) and by model, with tokens and an estimate. It is an estimate from the tokens and a price list in
+`src/lib/server/checks/prices.ts`, in calendar months (UTC), not the AI company's bill. The free practice checker
+records the tokens a Claude check of the same text would use, marked "practice, no money spent".
+
+- **The team's limit** starts at $20 a month. When the month's estimate reaches it, new checks wait, untouched,
+  and each change says "Not checked yet: this team's monthly limit for checks is reached". They run, oldest first,
+  when the month turns or the owner raises the limit. The team owner sees it under "Waiting for you" on the
+  Dashboard; nothing is sent, because a notice always belongs to a document.
+- **Kairan's ceilings** are for whoever runs Kairan: `CHECKS_TEAM_CEILING` (most one team may cost on Kairan's
+  key a month, default 20 dollars) and `CHECKS_SITE_CEILING` (all teams together, default 100). A team's limit
+  cannot be set above the team ceiling while Kairan pays; at the site ceiling every team's checks on Kairan's key
+  wait ("Kairan's monthly limit for checks is reached"). A setting that is not a whole number stops the site from
+  starting. Neither is ever read as "no limit".
+- Try it on your computer: sign in as `demo@kairan.test`, open Team, Costs, set the limit to 0, change a
+  document, and watch Activity say the check waits. Raise the limit and it is checked within a minute.
+- A limit is read in the same transaction that takes entries, so a month can pass it only by what was already
+  running (a worker takes three at a time). A call that answered and then failed is counted too: its tokens are kept
+  on the entry and counted in the month of its last try, so a document whose check keeps failing still reaches the
+  limit. The schedule does not start the worker for entries a limit holds.
+- Known limit: an entry that failed late in one month and is taken again in the next keeps its earlier tokens, so its
+  earlier spending moves into the new month, and last month's figure can drop after the fact. Only an entry still
+  retrying across the turn is affected.
+
 ## Where things are
 
 | Folder                                        | Holds                                                                      |

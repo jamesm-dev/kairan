@@ -30,6 +30,7 @@ describe('the laptop runner', () => {
 			let fail = true;
 			const deps = practiceDeps({
 				mediator: () => ({
+					usage: () => ({ tokensIn: 0, tokensOut: 0 }),
 					check: (input) =>
 						fail ? Promise.reject(new Error('down')) : practiceMediator().check(input)
 				})
