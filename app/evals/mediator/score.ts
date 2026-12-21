@@ -1,6 +1,6 @@
 import { type CheckResult, type Mediator, pairKey } from '#lib/server/mediator/mediator.ts';
 import { createHash } from 'node:crypto';
-import { PRICES as CLAUDE_PRICES } from '#lib/server/checks/prices.ts';
+import { CLAUDE_PRICES, OPENAI_PRICES } from '#lib/server/checks/prices.ts';
 import { SYSTEM_PROMPT } from '#lib/server/mediator/claude.ts';
 import { WORDING_PROMPT } from '#lib/server/mediator/claude-suggest.ts';
 import { PRACTICE_MODEL } from '#lib/server/mediator/practice.ts';
@@ -17,12 +17,15 @@ export { BAR };
 /** USD per million tokens, in and out (the prices are in checks/prices.ts, the one place for them). */
 export const PRICES: Record<string, readonly [number, number]> = {
 	...CLAUDE_PRICES,
+	...OPENAI_PRICES,
 	// The free practice checker: no tokens, no cost. In the evals it costs nothing, unlike on a team's bill.
 	[PRACTICE_MODEL]: [0, 0]
 };
 
-/** The models `--mediator claude` may use: every priced one except the free practice checker. */
-export const CLAUDE_MODELS = Object.keys(PRICES).filter((m) => m !== PRACTICE_MODEL);
+/** The models `--mediator claude` may use: Claude's priced ones only. */
+export const CLAUDE_MODELS = Object.keys(CLAUDE_PRICES);
+/** The models `--mediator openai` may use: OpenAI's priced ones only (ADR-0043 rule 7). */
+export const OPENAI_MODELS = Object.keys(OPENAI_PRICES);
 
 /** The pairs a check missed and the ones it made up. Arguable pairs are in neither. */
 export function compare({ case: { expected }, result }: Outcome) {
@@ -168,12 +171,13 @@ export async function suggestAndJudge(
 
 /** Why these flags cannot be used, or null. Pure, so a test can pin each refusal. */
 export function flagProblem(flags: { mediator?: string; model?: string; effort?: string }) {
-	if (flags.mediator !== 'claude' && (flags.model || flags.effort)) {
+	if (flags.mediator !== 'claude' && flags.mediator !== 'openai' && (flags.model || flags.effort)) {
 		// Otherwise a free practice check would be saved under the name of a model it never used.
-		return "Add --mediator claude to choose a model or effort (it costs money and needs the owner's yes); the free practice checker has neither.";
+		return "Add --mediator claude or --mediator openai to choose a model or effort (it costs money and needs the owner's yes); the free practice checker has neither.";
 	}
-	if (flags.model && !CLAUDE_MODELS.includes(flags.model)) {
-		return `--model must be one of: ${CLAUDE_MODELS.join(', ')}`;
+	const models = flags.mediator === 'openai' ? OPENAI_MODELS : CLAUDE_MODELS;
+	if (flags.model && !models.includes(flags.model)) {
+		return `--model must be one of: ${models.join(', ')}`;
 	}
 	return null;
 }

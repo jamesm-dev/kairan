@@ -33,6 +33,12 @@ export type Chosen =
 			kind: 'claude';
 			key: string;
 			paidBy: 'team' | 'owner';
+			/**
+			 * Whose model runs: Anthropic's through `claudeMediator`, or OpenAI's through `openaiMediator` (ADR-0043).
+			 * Kairan's own key is always Anthropic's. The kind stays `claude`: it means a paid model, and the stored
+			 * `checker` value is unchanged.
+			 */
+			company: 'anthropic' | 'openai';
 			/** Kairan's own key runs CLAUDE_MODEL; a team's key runs the model its scores offer. */
 			model: string;
 			effort: typeof CLAUDE_EFFORT;
@@ -53,14 +59,20 @@ export function chooseMediator({
 	if (setting === 'practice') return { kind: 'practice' };
 	if (setting === undefined && !hosted) return { kind: 'practice' };
 
-	// Only Anthropic has an adapter today, and a team's key is used only for a model that met the bar: with none
-	// offered, a saved key is never used. A key from another company is ignored.
+	// Anthropic and OpenAI have an adapter, and a team's key is used only for a model that met the bar: with none
+	// offered for its company, a saved key is never used. A key from any other company is ignored.
 	const model = teamKey ? modelFor(teamKey.provider, offered) : null;
-	if (teamKey && model && teamKey.provider === 'anthropic' && teamKey.key.trim() !== '') {
+	if (
+		teamKey &&
+		model &&
+		(teamKey.provider === 'anthropic' || teamKey.provider === 'openai') &&
+		teamKey.key.trim() !== ''
+	) {
 		return {
 			kind: 'claude',
 			key: teamKey.key.trim(),
 			paidBy: 'team',
+			company: teamKey.provider,
 			model,
 			effort: CLAUDE_EFFORT
 		};
@@ -70,6 +82,7 @@ export function chooseMediator({
 			kind: 'claude',
 			key: ownerKey.trim(),
 			paidBy: 'owner',
+			company: 'anthropic',
 			model: CLAUDE_MODEL,
 			effort: CLAUDE_EFFORT
 		};

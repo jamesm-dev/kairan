@@ -31,12 +31,12 @@ Return every step with the same id, in the same order. Fix spelling, spacing and
 
 A step's text is Markdown: keep its structure exactly, including the list marker, nested lines, code, tables and every line break (and a final line break if there is one).`;
 
-const WordingAnswer = z.object({
+export const WordingAnswer = z.object({
 	changed: z.boolean().describe('False when the step needs no better wording'),
 	text: z.string().describe('The suggested wording, or the step unchanged')
 });
-const CombineAnswer = z.object({ text: z.string().describe('The combined step') });
-const PassAnswer = z.object({
+export const CombineAnswer = z.object({ text: z.string().describe('The combined step') });
+export const PassAnswer = z.object({
 	steps: z.array(z.object({ id: z.string(), text: z.string() }))
 });
 

@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_MODELS, PRICES as EVAL_PRICES } from '../../../../evals/mediator/score.ts';
+import {
+	CLAUDE_MODELS,
+	OPENAI_MODELS,
+	PRICES as EVAL_PRICES
+} from '../../../../evals/mediator/score.ts';
 import { CLAUDE_MODEL } from '../mediator/choose.ts';
 import { PRACTICE_MODEL } from '../mediator/practice.ts';
 import {
 	capReached,
+	CLAUDE_PRICES,
 	estimateUsd,
 	formatUsd,
 	monthStart,
 	nextMonthStart,
+	OPENAI_PRICES,
 	PRICES,
 	practiceTokens,
 	priceOf
@@ -15,22 +21,33 @@ import {
 import { ceilingsOf, dollarsOf } from './settings.ts';
 
 describe('TSK-1E2A52 what a check costs', () => {
-	it('lists the three Claude models, and the evals still price practice at nothing', () => {
-		expect(Object.keys(PRICES).sort()).toEqual([
+	it('lists the three Claude models and the three OpenAI ones, each company apart, and practice at nothing', () => {
+		expect(Object.keys(CLAUDE_PRICES).sort()).toEqual([
 			'claude-haiku-5-5',
 			'claude-opus-5-5',
 			'claude-sonnet-5-5'
 		]);
+		expect(OPENAI_PRICES).toEqual({
+			'gpt-6.3-astra': [8, 40],
+			'gpt-6.2-sol': [2, 10],
+			'gpt-6-luna': [0.1, 0.5]
+		});
+		expect(PRICES).toEqual({ ...CLAUDE_PRICES, ...OPENAI_PRICES });
 		expect(EVAL_PRICES).toEqual({ ...PRICES, [PRACTICE_MODEL]: [0, 0] });
 		expect(EVAL_PRICES[PRACTICE_MODEL]).toEqual([0, 0]);
-		expect(CLAUDE_MODELS).toEqual(Object.keys(PRICES));
+		// Each scoring command takes its own company's models only.
+		expect(CLAUDE_MODELS).toEqual(Object.keys(CLAUDE_PRICES));
+		expect(OPENAI_MODELS).toEqual(Object.keys(OPENAI_PRICES));
 	});
 
 	it('prices a listed model, practice as Claude, and anything else as the dearest', () => {
 		expect(priceOf('claude-sonnet-5-5')).toEqual([2, 10]);
 		expect(priceOf(PRACTICE_MODEL)).toEqual(PRICES[CLAUDE_MODEL]);
-		for (const other of ['gpt-9', '', null, undefined, 'toString', '__proto__'])
+		for (const other of ['', null, undefined, 'toString', '__proto__'])
 			expect(priceOf(other as string), String(other)).toEqual([4, 20]);
+		// OpenAI's prices are read, and a GPT model that is not listed is counted at OpenAI's dearest (TSK-BEE698).
+		expect(priceOf('gpt-6.2-sol')).toEqual([2, 10]);
+		expect(priceOf('gpt-9')).toEqual([8, 40]);
 	});
 
 	it('works the cost out from the tokens, taking odd counts as none', () => {

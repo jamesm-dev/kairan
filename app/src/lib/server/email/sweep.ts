@@ -14,6 +14,7 @@
  *
  * Packaged into the Netlify functions: nothing here may import `$app/*` or the in-process database.
  */
+import { createHash } from 'node:crypto';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
 import { renderEmail, type EmailItem } from '#lib/email.ts';
 import { holdersOf } from '#lib/server/access/index.ts';
@@ -139,6 +140,21 @@ async function release(db: Db, parts: Part[]): Promise<void> {
 	}
 }
 
+/**
+ * What makes one email the same email in a run that is tried again: the notices and reminders in it, as a hash.
+ * A fixed 71 characters, and no address or words (the email service keeps it for 24 hours).
+ */
+function keyOf(parts: Part[]): string {
+	const marks = parts
+		.map((p) =>
+			p.mark.t === 'notice'
+				? `notice:${p.mark.id}:${p.item.about}`
+				: `reminder:${p.mark.accountId}:${p.mark.documentId}:${p.mark.deadline.toISOString()}`
+		)
+		.sort();
+	return `kairan-${createHash('sha256').update(marks.join('\n')).digest('hex')}`;
+}
+
 /** Sends each person one email for everything they have had no time to pick up. */
 async function deliver(
 	db: Db,
@@ -156,7 +172,7 @@ async function deliver(
 				won.map((w) => w.item),
 				base
 			);
-			await mailer.send({ to: p.to, ...mail }, now);
+			await mailer.send({ to: p.to, ...mail, key: keyOf(won) }, now);
 			result.sent += 1;
 		} catch (error) {
 			// Given back: the next run tries again. Nothing of the error is kept, it may repeat an address.

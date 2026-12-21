@@ -16,7 +16,7 @@ import {
 import type { Score } from './score.ts';
 
 export type RecordInput = {
-	mediator: 'claude' | 'practice';
+	mediator: 'claude' | 'openai' | 'practice';
 	task: 'clash' | 'wording';
 	/** `--limit` was given: the set was cut short. */
 	limited: boolean;
@@ -24,7 +24,7 @@ export type RecordInput = {
 	set: string;
 	effort: string;
 	model: string;
-	/** The company of the model; the app has an adapter for Anthropic's only. */
+	/** The company of the model: Anthropic's or OpenAI's, the two the app has an adapter for. */
 	company: string;
 	/** Each run's score, from `score()`. */
 	runs: Score[];
@@ -35,7 +35,7 @@ export type RecordInput = {
 
 /**
  * Why a run cannot be recorded, or null. Asked before any paid call and again when the entry is made: only a real
- * clash run of the claude checker, over the whole held-back set, at the effort the app uses, at least three runs.
+ * clash run of the claude or openai checker, over the whole held-back set, at the effort the app uses, at least three runs.
  */
 export function recordProblem(i: {
 	mediator: string;
@@ -45,7 +45,8 @@ export function recordProblem(i: {
 	effort: string;
 	runs: number;
 }): string | null {
-	if (i.mediator !== 'claude') return 'the practice checker is not a model a team key can run.';
+	if (i.mediator !== 'claude' && i.mediator !== 'openai')
+		return 'the practice checker is not a model a team key can run.';
 	if (i.task !== 'clash') return 'only the clash test is recorded.';
 	if (i.limited) return '--limit leaves cases out of the set.';
 	if (i.set !== 'holdout') return 'only a score on the held-back set (--set holdout) counts.';

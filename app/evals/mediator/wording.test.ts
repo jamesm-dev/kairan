@@ -144,8 +144,8 @@ describe('the eval command line, pinned', () => {
 		).toBeNull();
 	});
 
-	it('refuses --model and --effort without --mediator claude', () => {
-		const say = 'Add --mediator claude to choose a model or effort';
+	it('refuses --model and --effort without --mediator claude or openai', () => {
+		const say = 'Add --mediator claude or --mediator openai to choose a model or effort';
 		expect(flagProblem({ mediator: 'practice', model: 'claude-opus-5-5' })).toContain(say);
 		expect(flagProblem({ mediator: 'practice', effort: 'low' })).toContain(say);
 		expect(flagProblem({ mediator: 'practice' })).toBeNull();

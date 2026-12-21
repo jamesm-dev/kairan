@@ -289,15 +289,17 @@ describe('email and reminders', () => {
 		expect((await outbox()).map((m) => m.toAddress)).toEqual([catAddress]);
 	});
 
-	it('the placeholder refuses in plain words and marks nothing', async () => {
+	it('a mailer that refuses stops the run in plain words and marks nothing', async () => {
 		const t = await asked();
-		const placeholder = mailerFor(db(), { hosted: true, apiKey: 'a key' })!;
-		await expect(placeholder.send({} as Mail, t.at)).rejects.toThrow(MailRefused);
+		const placeholder: Mailer = {
+			name: 'outbox',
+			send: () => Promise.reject(new MailRefused())
+		};
 		const now = new Date(t.at.getTime() + 16 * MIN);
 		expect(await emailSweep(db(), now, placeholder)).toEqual({
 			sent: 0,
 			failed: 0,
-			refused: 'No email service is set up yet.'
+			refused: 'The email service cannot send now.'
 		});
 		const marked = await db().select().from(notice).where(eq(notice.accountId, t.cat));
 		expect(marked.every((n) => n.emailedAt === null)).toBe(true);
@@ -305,11 +307,15 @@ describe('email and reminders', () => {
 		expect(await emailSweep(db(), now, outboxMailer(db()))).toMatchObject({ sent: 2 });
 	});
 
-	it('is chosen in one place: the outbox on a computer, a placeholder or nothing once published', () => {
+	it('is chosen in one place: the outbox on a computer, Resend or nothing once published', () => {
 		expect(mailerFor(db(), { hosted: false })?.name).toBe('outbox');
 		expect(mailerFor(db(), { hosted: false, apiKey: 'x' })?.name).toBe('outbox');
-		expect(mailerFor(db(), { hosted: true, apiKey: 'a key' })?.name).toBe('placeholder');
-		expect(mailerFor(db(), { hosted: true, apiKey: '  ' })).toBeNull();
+		const from = 'Kairan <hello@mail.example>';
+		expect(mailerFor(db(), { hosted: true, apiKey: 'test-key', from })?.name).toBe('resend');
+		// A key with no sender address sends nothing, and never falls back to anything else.
+		expect(mailerFor(db(), { hosted: true, apiKey: 'test-key' })).toBeNull();
+		expect(mailerFor(db(), { hosted: true, apiKey: 'test-key', from: ' ' })).toBeNull();
+		expect(mailerFor(db(), { hosted: true, apiKey: '  ', from })).toBeNull();
 		expect(mailerFor(db(), { hosted: true })).toBeNull();
 	});
 

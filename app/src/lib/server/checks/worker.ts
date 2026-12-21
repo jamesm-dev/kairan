@@ -8,6 +8,7 @@
  * nothing here may import `$app/*` or the in-process database.
  */
 import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { splitBlocks } from '#lib/documents/markdown/index.ts';
 import { nextTryAt, type Checker } from '#lib/clashes.ts';
@@ -33,6 +34,8 @@ import {
 } from '../mediator/answer.ts';
 import { claudeMediator } from '../mediator/claude.ts';
 import { claudeSuggester } from '../mediator/claude-suggest.ts';
+import { openaiMediator } from '../mediator/openai.ts';
+import { openaiSuggester } from '../mediator/openai-suggest.ts';
 import {
 	chooseMediator,
 	usesTeamKey,
@@ -87,6 +90,8 @@ export type Deps = {
 	lock: Buffer | null;
 	/** How a key becomes a client: replaced in tests, which never reach the network. */
 	client?: (key: string) => Anthropic;
+	/** The same for a team's OpenAI key (ADR-0043): replaced in tests, which never reach the network. */
+	openaiClient?: (key: string) => OpenAI;
 	/** Replaces the checker itself: tests only. */
 	mediator?: (used: Used) => Mediator;
 	/** Replaces the suggester: tests only. */
@@ -113,6 +118,20 @@ export { CALL_TIMEOUT_MS };
 /** The client of one Claude call: it gives up after `CALL_TIMEOUT_MS` and the SDK never tries again by itself. */
 export const claudeClient = (apiKey: string) =>
 	new Anthropic({ apiKey, timeout: CALL_TIMEOUT_MS, maxRetries: 0 });
+/**
+ * The client of one OpenAI call (TSK-BEE698): the key and nothing else. The address is OpenAI's own, written here, so
+ * neither the environment (`OPENAI_BASE_URL`) nor a team can send a key or a document anywhere else (ADR-0022);
+ * the organisation and project the SDK would read from the environment are left out too.
+ */
+export const openaiClient = (apiKey: string) =>
+	new OpenAI({
+		apiKey,
+		baseURL: 'https://api.openai.com/v1',
+		organization: null,
+		project: null,
+		timeout: CALL_TIMEOUT_MS,
+		maxRetries: 0
+	});
 /** After a key or credit error the entry waits this long, and it uses no try. */
 export const KEY_WAIT_MS = 30 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -182,16 +201,27 @@ function keyOrCredit(error: unknown): boolean {
 /**
  * What a failed call on a team's own key says about the key, from the SDK's status alone (never its message, which
  * may repeat part of the key; the one text test only asks whether it names the credit balance): refused (401), out of
- * credit (402, or a 400 naming the credit balance) or gone (403, 404). Anything else (a 400 or 413 the document
- * caused, a 429, a 5xx, a dropped connection, our own error) says nothing about the key and is an ordinary failure.
+ * credit (402, a 400 naming the credit balance, or an OpenAI 429 whose code or type says the balance is spent) or gone
+ * (403, 404). Anything else (a 400 or 413 the document caused, any other 429, a 5xx, a dropped connection, our own
+ * error) says nothing about the key and is an ordinary failure.
  */
 export function keyFailureOf(error: unknown): KeyFailure | null {
 	const e = error as { status?: unknown; message?: unknown } | null;
 	const status = typeof e?.status === 'number' ? e.status : null;
 	if (status === 401) return 'refused';
 	if (status === 402) return 'no_credit';
-	if (status === 400 && typeof e?.message === 'string' && /credit balance/i.test(e.message))
+	if (error instanceof OpenAI.APIError) {
+		// OpenAI says a spent balance in the error's code or type on a 429, never in its words (ADR-0043 rule 9); any
+		// other 429 is a rate limit and is tried again.
+		const spent = (v: unknown) => v === 'credit_balance_exhausted' || v === 'insufficient_quota';
+		if (status === 429 && (spent(error.code) || spent(error.type))) return 'no_credit';
+	} else if (
+		status === 400 &&
+		typeof e?.message === 'string' &&
+		/credit balance/i.test(e.message)
+	) {
 		return 'no_credit';
+	}
 	if (status === 403 || status === 404) return 'gone';
 	return null;
 }
@@ -631,6 +661,10 @@ const settle = <T>(run: () => Promise<T>) =>
 function mediatorFor(deps: Deps, used: Used): Mediator {
 	if (deps.mediator) return deps.mediator(used);
 	if (used.kind === 'practice') return practiceMediator();
+	if (used.company === 'openai') {
+		const client = deps.openaiClient ? deps.openaiClient(used.key) : openaiClient(used.key);
+		return openaiMediator(client, { model: used.model, effort: used.effort });
+	}
 	const client = deps.client ? deps.client(used.key) : claudeClient(used.key);
 	return claudeMediator(client, { model: used.model, effort: used.effort });
 }
@@ -638,6 +672,10 @@ function mediatorFor(deps: Deps, used: Used): Mediator {
 function suggesterFor(deps: Deps, used: Used): Suggester {
 	if (deps.suggester) return deps.suggester(used);
 	if (used.kind === 'practice') return practiceSuggester();
+	if (used.company === 'openai') {
+		const client = deps.openaiClient ? deps.openaiClient(used.key) : openaiClient(used.key);
+		return openaiSuggester(client, { model: used.model, effort: used.effort });
+	}
 	const client = deps.client ? deps.client(used.key) : claudeClient(used.key);
 	return claudeSuggester(client, { model: used.model, effort: used.effort });
 }
