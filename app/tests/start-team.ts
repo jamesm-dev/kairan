@@ -12,6 +12,9 @@ export async function startTeam(
 	who: { email: string; password: string; teamName?: string; baseURL?: string }
 ): Promise<{ teamName: string }> {
 	const info = test.info();
+	// Three pages and two sign-ins before the test's own work: on a phone during a full run that alone can take
+	// most of a 30-second test, so each team started gives the test (or hook) 30 seconds more.
+	info.setTimeout(info.timeout + 30_000);
 	const browser = page.context().browser();
 	if (!browser) throw new Error('startTeam needs a page of a browser, not a persistent context.');
 	const teamName = who.teamName ?? `Team ${who.email.split('@')[0]}`;
@@ -63,5 +66,7 @@ export async function startTeam(
 	await page.waitForLoadState('networkidle');
 	await page.getByRole('button', { name: `Start ${teamName}` }).click();
 	await expect(page).toHaveURL(/\/team$/);
+	// The address changes before the team page has finished loading: a visit started now can be cut off by it.
+	await page.waitForLoadState('networkidle');
 	return { teamName };
 }

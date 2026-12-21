@@ -89,7 +89,13 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   sets (`#lib/time-zone.ts`: `zoneOf`, `formatMoment`, `formatDay`); never format one in the server's
   own zone. Rendered Markdown is styled in `lib/ui/markdown.css`, which is outside any layer and beats
   Tailwind classes there. A static route beside `[id]` (`/documents/vault`) needs
-  `data-sveltekit-reload` on links and forms to it, or the client router opens `[id]`.
+  `data-sveltekit-reload` on links and forms to it, or the client router opens `[id]`. Routes stay
+  resolved in the browser (ADR-0046): every page is one more entry in the route list each page carries,
+  counted in the document page's script budget, even a page that sends no script (`csr = false`).
+  Prefer one `[param]` page over near-identical twins. Never set `router.resolution: 'server'`: a failed
+  route request leaves a tap doing nothing, and WebKit failed it under load. A page outside the document
+  page's circle that imports one of its components splits it into a file of its own (see
+  `DocumentBody.svelte`): check `pnpm perf` after adding one.
 - **Never:** put a rule about rounds, answers or access in a component.
 
 ### implementer — server

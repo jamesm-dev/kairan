@@ -1,5 +1,6 @@
 <script lang="ts">
-	import MarkdownBody from '#lib/ui/MarkdownBody.svelte';
+	// Through the document view, which keeps it in the document page's own file (see DocumentBody.svelte).
+	import { MarkdownBody } from '#lib/ui/DocumentBody.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

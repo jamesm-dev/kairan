@@ -36,7 +36,10 @@ export function authorizeUrl(
 
 /** The answer's text, or null once it passes MOST_BYTES: a large answer is never read whole. */
 async function readCapped(response: Response): Promise<string | null> {
-	if (Number(response.headers.get('content-length')) > MOST_BYTES) return null;
+	if (Number(response.headers.get('content-length')) > MOST_BYTES) {
+		await response.body?.cancel();
+		return null;
+	}
 	if (!response.body) return '';
 	const reader = response.body.getReader();
 	const chunks: Uint8Array[] = [];
@@ -62,7 +65,10 @@ async function ask(fetchFn: Fetch, url: string, init: RequestInit): Promise<unkn
 			redirect: 'error',
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});
-		if (!response.ok) return null;
+		if (!response.ok) {
+			await response.body?.cancel();
+			return null;
+		}
 		const body = await readCapped(response);
 		return body === null ? null : (JSON.parse(body) as unknown);
 	} catch {
