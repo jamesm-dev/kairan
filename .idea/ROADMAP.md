@@ -265,12 +265,12 @@ her reason."
 > [[ADR-0045 Sign-In With Google And GitHub]]. The same day the owner chose Resend for email and OpenAI as
 > the second AI company ([[ADR-0043 Resend Email And OpenAI As Second AI Company]]).
 
-> [!note] The three epics built on 2026-12-21, on their branch
+> [!note] The three epics built on 2026-12-21, merged into develop in #57
 > Every task of the three epics is done on this computer, with a stand-in for Google and GitHub, and the new exit
 > criterion is met. Resend sends email once the owner makes its account and a domain, and a team's OpenAI key runs
 > once an OpenAI model has a passing score. The document page stays under its script budget by trimming what the
-> new pages added to it ([[ADR-0046 Routes Stay In The Browser]]). Migrations 0021 and 0022 are not on Supabase
-> yet: that needs the owner's yes. Nothing is deployed.
+> new pages added to it ([[ADR-0046 Routes Stay In The Browser]]). Migrations 0021 and 0022 are on Supabase
+> since 2026-12-21, with the owner's yes. Nothing is deployed.
 
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
 day 3, and found out."

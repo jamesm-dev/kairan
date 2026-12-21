@@ -12,7 +12,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-21
 
-Invite-only teams, solo accounts with public links, and Google and GitHub sign-in are built on their branch, with Resend email and an OpenAI adapter. The checks pass on this computer. Not released.
+Invite-only teams, solo accounts with public links, and Google and GitHub sign-in are built and merged into develop in #57, with Resend email and an OpenAI adapter. The checks pass on this computer. Not released.
 
 - A team starts only from an invite or an approved request. Anyone can ask for access with an email, a role and a team name; a site admin, made only by a command run against the database, approves or declines each request on the Access requests page, and an approval gives a one-time link, open 7 days, that finishes signing up and starts their team — [Access Requests And Solo Accounts](../.idea/epics/Access%20Requests%20And%20Solo%20Accounts.md), [ADR-0044](../.idea/decisions/ADR-0044%20Invite-Only%20Teams%20And%20Solo%20Accounts.md)
 - Signing up any other way gives a solo account: its own documents, for itself alone, with no AI checks, no assistant keys and no Team page. Invited into a team later, the same account joins, and its own documents stay its own — [Access Requests And Solo Accounts](../.idea/epics/Access%20Requests%20And%20Solo%20Accounts.md)
@@ -20,9 +20,11 @@ Invite-only teams, solo accounts with public links, and Google and GitHub sign-i
 - "Continue with Google" and "Continue with GitHub" work, checking state and PKCE and trusting only a verified email. An address that already has an account connects them on Account instead, and can disconnect them without being left with no way in. On this computer a stand-in plays both — [Sign-In With Google And GitHub](../.idea/epics/Sign-In%20With%20Google%20And%20GitHub.md), [ADR-0045](../.idea/decisions/ADR-0045%20Sign-In%20With%20Google%20And%20GitHub.md)
 - Email goes out through Resend, with one idempotency key per email, once the owner sets the key and a sending address at a verified domain; a team's OpenAI key runs checks once an OpenAI model has a recorded passing score — [Email When Nobody Is Listening](../.idea/epics/Email%20When%20Nobody%20Is%20Listening.md), [Own AI Key Per Workspace](../.idea/epics/Own%20AI%20Key%20Per%20Workspace.md), [ADR-0043](../.idea/decisions/ADR-0043%20Resend%20Email%20And%20OpenAI%20As%20Second%20AI%20Company.md)
 - The document page's scripts go from 80.2 KB back under the 80 KB budget: one page serves both sign-in callbacks, and the public link page sends no script and no longer splits the document text's view into a file of its own. Routes stay resolved in the browser; asking the server for them left a tap doing nothing on an iPhone when that request failed — [ADR-0046](../.idea/decisions/ADR-0046%20Routes%20Stay%20In%20The%20Browser.md)
+- Where Google or GitHub sends someone back now sends no script: on an iPhone the page could load itself again, find its one-time sign-in used, and say sign-in stopped to someone it had just signed in. The header is hidden there, since it is written before a new account exists — [Sign-In With Google And GitHub](../.idea/epics/Sign-In%20With%20Google%20And%20GitHub.md)
 - The demo gains solo@kairan.test, an account with no team, and demo@kairan.test answers requests for access; app/README.md says how to try each part
-- Migrations 0021 and 0022 add access requests, public links, Google and GitHub links and the site admin mark. They are not on Supabase yet: that needs the owner's yes before any release
+- Migrations 0021 and 0022 add access requests, public links, Google and GitHub links and the site admin mark
 
+- On Supabase, with the owner's yes: migrations 0021 and 0022, applied together in one transaction after #57 merged. Checked there afterwards: 23 migrations recorded, the three new tables, the two new columns and the two rules that keep a public link on a solo document in place, and the example document and its 11 record entries unchanged
 - On Supabase, with the owner's yes: migrations 0012 to 0020, applied together in one transaction. Checked there afterwards: 21 migrations recorded, the new tables and columns in place, and the example document and its 11 record entries unchanged
 
 ## 2026-12-20
