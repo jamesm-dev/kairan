@@ -4,14 +4,21 @@
  * discards them, only while in that team and able to create documents, and none of it writes an
  * event (ADR-0015 rule 5). Creating the document removes its draft in the same change (createDocument).
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { MAX_NAME_BYTES } from '#lib/documents/files/names.ts';
 import { validateTitle } from '#lib/documents/markdown/index.ts';
 import { document, newDraft } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { importFile, type ImportInput } from '#lib/server/documents/import.ts';
-import { NOT_FOUND, isId, problem, type Done, type Member } from '#lib/server/team/index.ts';
-import { mayCreate } from './index.ts';
+import {
+	NOT_FOUND,
+	isId,
+	memberOf,
+	problem,
+	type Done,
+	type Member
+} from '#lib/server/team/index.ts';
+import { createDocument, mayCreate } from './index.ts';
 import { checkText } from './text.ts';
 import { oldTitlesStarting } from './titles.ts';
 
@@ -160,7 +167,7 @@ const NUMBERED = /^(.*\S)\s+(\d{1,4})\.0$/;
  */
 export async function freeTitle(
 	db: Db,
-	member: Member,
+	member: Member | null,
 	actorId: string,
 	title: string
 ): Promise<string> {
@@ -170,25 +177,36 @@ export async function freeTitle(
 	const prefix = base.toLowerCase();
 	const near = (column: typeof document.title | typeof newDraft.title) =>
 		sql`starts_with(lower(${column}), ${prefix})`;
-	const taken = new Set(
-		[
-			...(await db
+	// No team (a solo account, ADR-0044): only their own solo documents count, and they keep no drafts of new ones.
+	const rows = member
+		? [
+				...(await db
+					.select({ title: document.title })
+					.from(document)
+					.where(and(eq(document.organizationId, member.organizationId), near(document.title)))),
+				...(await db
+					.select({ title: newDraft.title })
+					.from(newDraft)
+					.where(
+						and(
+							eq(newDraft.accountId, actorId),
+							eq(newDraft.organizationId, member.organizationId),
+							near(newDraft.title)
+						)
+					)),
+				...(await oldTitlesStarting(db, member.organizationId, prefix)).map((title) => ({ title }))
+			]
+		: await db
 				.select({ title: document.title })
 				.from(document)
-				.where(and(eq(document.organizationId, member.organizationId), near(document.title)))),
-			...(await db
-				.select({ title: newDraft.title })
-				.from(newDraft)
 				.where(
 					and(
-						eq(newDraft.accountId, actorId),
-						eq(newDraft.organizationId, member.organizationId),
-						near(newDraft.title)
+						isNull(document.organizationId),
+						eq(document.ownerAccountId, actorId),
+						near(document.title)
 					)
-				)),
-			...(await oldTitlesStarting(db, member.organizationId, prefix)).map((title) => ({ title }))
-		].map((r) => r.title.trim().toLowerCase())
-	);
+				);
+	const taken = new Set(rows.map((r) => r.title.trim().toLowerCase()));
 	if (!taken.has(title.toLowerCase())) return title;
 	let highest = start;
 	for (const name of taken) {
@@ -222,9 +240,24 @@ export async function importNewDraft(
 	actorId: string,
 	file: ImportInput,
 	now: Date
-): Promise<Done<{ id: string }>> {
+): Promise<Done<{ id: string; title: string; notes: string[]; solo: boolean }>> {
 	const member = await mayCreate(db, actorId);
-	if (!member) return problem(NOT_FOUND);
+	if (!member) {
+		// An account in no team keeps no draft of a new document (a draft belongs to a team): its import becomes the
+		// document itself, with only that account on it, and says what it could not keep (ADR-0044, TSK-E287C9).
+		if (await memberOf(db, actorId)) return problem(NOT_FOUND);
+		const read = await importFile(file);
+		if (!read.ok) return problem(read.problem);
+		const title = await freeTitle(db, null, actorId, read.title);
+		const made = await createDocument(
+			db,
+			actorId,
+			{ title, text: read.markdown, departmentIds: [] },
+			now
+		);
+		if (!made.ok) return made;
+		return { ok: true, id: made.id, title, notes: read.notes, solo: true };
+	}
 	if ((await countOf(db, member, actorId)) >= MAX_NEW_DRAFTS) return problem(TOO_MANY_DRAFTS);
 	const read = await importFile(file);
 	if (!read.ok) return problem(read.problem);
@@ -242,5 +275,5 @@ export async function importNewDraft(
 			savedAt: now
 		})
 		.returning({ id: newDraft.id });
-	return { ok: true, id: made!.id };
+	return { ok: true, id: made!.id, title, notes: read.notes, solo: false };
 }

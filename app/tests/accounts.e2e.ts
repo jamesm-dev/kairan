@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { SEVERAL_PEOPLE } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
@@ -27,7 +28,7 @@ async function createAccount(page: Page, email: string, password = PASSWORD): Pr
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
 	const codes = await page.getByRole('listitem').allTextContents();
 	expect(codes).toHaveLength(10);
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
 	return codes.map((code) => code.trim());
 }
@@ -85,8 +86,6 @@ async function postSignin(
 		await new Promise((done) => setTimeout(done, 2000));
 	}
 }
-const newAccount = (request: APIRequestContext, email: string) =>
-	postSignin(request, 'create', { email, password: PASSWORD, confirm: PASSWORD });
 
 async function signIn(page: Page, email: string, password: string) {
 	await enterEmail(page, email);
@@ -115,7 +114,7 @@ test('TSK-186C54 a new email creates an account, shows the codes once, and signs
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
 	await expect(page.getByText('This is the only time they are shown.')).toBeVisible();
 	await expect(page.getByRole('listitem')).toHaveCount(10);
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 
 	await expect(page).toHaveURL(/\/dashboard$/);
 	await expect(page.getByText(`Welcome back, ${email}`)).toBeVisible();
@@ -320,17 +319,14 @@ test.describe('without JavaScript', () => {
 	});
 });
 
-test('TSK-186C54 Google and GitHub are shown, switched off, and say coming soon', async ({
+test('TSK-186C54 TSK-35B451 Google and GitHub are offered at every step once set up, and nothing says coming soon', async ({
 	page
 }, info) => {
+	// On a computer the stand-in plays both (ADR-0045), so both are set up here.
 	const check = async () => {
-		for (const name of ['Google', 'GitHub']) {
-			const button = page.getByRole('button', {
-				name: new RegExp(`Continue with ${name}.*coming soon`, 'i')
-			});
-			await expect(button).toBeVisible();
-			await expect(button).toBeDisabled();
-		}
+		for (const name of ['Google', 'GitHub'])
+			await expect(page.getByRole('link', { name: `Continue with ${name}` })).toBeVisible();
+		await expect(page.getByText(/coming soon/i)).toHaveCount(0);
 	};
 	await page.goto('/signin');
 	await check();
@@ -351,14 +347,15 @@ test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', 
 	test.describe.configure({ mode: 'serial', ...SEVERAL_PEOPLE });
 	const person = { email: '', password: PASSWORD };
 
-	test.beforeAll(async ({ playwright }, info) => {
+	// The account owns a team, started through an approved request (ADR-0044): its key is the team's.
+	test.beforeAll(async ({ browser }, info) => {
 		person.email = emailFor(info);
 		person.password = PASSWORD;
-		const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+		const context = await browser.newContext({ ...info.project.use });
 		try {
-			expect(await newAccount(request, person.email)).toBe(200);
+			await startTeam(await context.newPage(), person);
 		} finally {
-			await request.dispose();
+			await context.close();
 		}
 	});
 

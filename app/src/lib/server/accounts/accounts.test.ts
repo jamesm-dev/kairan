@@ -83,7 +83,8 @@ describe('accounts', () => {
 		expect(made.recoveryCodes.join('')).not.toMatch(/[01oli]/);
 		expect(await recoveryCodesLeft(db(), made.account.id)).toBe(10);
 		const read = await readSession(db(), made.session.token, later(DAY));
-		expect(read?.account).toEqual({ id: made.account.id, email });
+		// A session also says whether the account is a site admin (ADR-0044): not by default.
+		expect(read?.account).toEqual({ id: made.account.id, email, siteAdmin: false });
 		await signOut(db(), made.session.token);
 		expect(await readSession(db(), made.session.token, later(DAY))).toBeNull();
 		await signOut(db(), 'never-issued');

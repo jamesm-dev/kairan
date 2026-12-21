@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { providerOf, type ProviderId } from '#lib/ai-providers.ts';
 import { deleteAccount, ownerMustWait } from '#lib/server/accounts/delete.ts';
@@ -16,6 +16,7 @@ import { changeSetting, SettingRefused, settingsOf } from '#lib/server/notices/s
 import { clearSessionCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
 import { checkedInScores } from '#lib/server/mediator/scores.ts';
+import { methodsOf } from '#lib/server/sign-in/links.ts';
 import { limitsNow } from '#lib/server/limits-now.ts';
 import { keyView } from '#lib/server/team/key-view.ts';
 import { keyLock } from '#lib/server/team/key-secret.ts';
@@ -49,7 +50,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const id = locals.account.id;
 	const key = await teamKeyStatus(db, id);
 	const ready = (await keyLock()) !== null;
+	// An account in no team (ADR-0044 rule 5) has no assistant keys, no notices to set up and no team key.
+	const solo = !locals.member;
 	return {
+		solo,
+		// Whether it has a password: one that signs in only with Google or GitHub sets one first, to delete the account.
+		hasPassword: (await methodsOf(db, id)).hasPassword,
 		codesLeft: await recoveryCodesLeft(db, id),
 		// For a team owner only: whose key, its last four, and whether this site can save one at all.
 		// Also the models a team's key may be used for: only those that passed the clash test, each with its score and
@@ -61,11 +67,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		},
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id)),
 		// Keys for an AI assistant: name, made, last used. Never the key itself: only its hash is stored.
-		assistantKeys: await listTokens(db, id),
+		assistantKeys: solo ? [] : await listTokens(db, id),
 		// When an owner's reset link was last used on this account, and by whom (ADR-0041 rule 4).
 		lastReset: await lastReset(db, id),
 		// How each kind of notice reaches this person (TSK-2A0386, TSK-FAADCB).
-		noticeSettings: await settingsOf(db, id)
+		noticeSettings: solo ? [] : await settingsOf(db, id)
 	};
 };
 
@@ -122,6 +128,7 @@ export const actions = {
 	key: async (event) => {
 		const account = event.locals.account;
 		if (!account) redirect(303, resolve('/signin'));
+		if (!event.locals.member) error(404);
 		const data = await event.request.formData();
 		const result = await setTeamKey(
 			await getDb(),
@@ -141,6 +148,7 @@ export const actions = {
 	assistantKey: async (event) => {
 		const account = event.locals.account;
 		if (!account) redirect(303, resolve('/signin'));
+		if (!event.locals.member) error(404);
 		const data = await event.request.formData();
 		const result = await createToken(
 			await getDb(),
@@ -170,6 +178,7 @@ export const actions = {
 	notices: async (event) => {
 		const account = event.locals.account;
 		if (!account) redirect(303, resolve('/signin'));
+		if (!event.locals.member) error(404);
 		const data = await event.request.formData();
 		const db = await getDb();
 		try {

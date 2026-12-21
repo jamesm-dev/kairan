@@ -10,8 +10,10 @@ import {
 	SubscribeRequestSchema,
 	UnsubscribeRequestSchema
 } from '@modelcontextprotocol/sdk/types.js';
+import { isSoloDocument } from '#lib/server/access/index.ts';
 import { noticesFor } from '#lib/server/notices/read.ts';
-import type { Ctx } from './tools/context.ts';
+import { NOT_FOUND } from '#lib/server/team/index.ts';
+import { refused, type Ctx } from './tools/context.ts';
 import { documentTools } from './tools/documents.ts';
 import { draftTools } from './tools/drafts.ts';
 import { pendingTool } from './tools/pending.ts';
@@ -92,11 +94,31 @@ function noticesResource(server: McpServer, ctx: Ctx, live: boolean) {
 	});
 }
 
+/**
+ * Assistant keys are for a team's work (ADR-0044 rule 5), so a member's own solo document, made before they
+ * joined, is not there for any tool: every tool that names a document answers one as if it did not exist. It is
+ * done here, once, so a tool added later cannot forget it. A tool with no input is left as it is.
+ */
+function teamDocumentsOnly(server: McpServer, ctx: Ctx): void {
+	const register = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+	server.registerTool = ((name: string, config: { inputSchema?: unknown }, handler: unknown) => {
+		if (config.inputSchema === undefined) return register(name, config, handler);
+		const run = handler as (args: unknown, extra: unknown) => unknown;
+		const checked = async (args: unknown, extra: unknown) => {
+			const id = (args as { documentId?: unknown } | undefined)?.documentId;
+			if (typeof id === 'string' && (await isSoloDocument(ctx.db, id))) return refused(NOT_FOUND);
+			return run(args, extra);
+		};
+		return register(name, config, checked);
+	}) as typeof server.registerTool;
+}
+
 export function buildServer(ctx: Ctx, options: { live?: boolean } = {}): McpServer {
 	const server = new McpServer(
 		{ name: 'kairan', version: '1.0.0' },
 		{ instructions: INSTRUCTIONS }
 	);
+	teamDocumentsOnly(server, ctx);
 	documentTools(server, ctx);
 	draftTools(server, ctx);
 	pendingTool(server, ctx);

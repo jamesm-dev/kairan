@@ -52,6 +52,9 @@ export const ACTIVITY_PEOPLE = [
 	{ email: 'lead@kairan.test', role: 'Editor', departments: ['HR'] }
 ] as const;
 
+/** A solo person with no team (ADR-0044 rule 10, TSK-71A656): signs up as anyone may, and reaches only their own documents. */
+export const DEMO_SOLO_ACCOUNT = { email: 'solo@kairan.test', password: 'demo-password' };
+
 /** The other demo team, so the local copy shows that one team never sees another's documents. */
 export const DEMO_OTHER_ACCOUNT = { email: 'other@kairan.test', password: 'demo-password' };
 
@@ -1147,6 +1150,12 @@ async function seedDemoTeam(db: Db, ownerId: string, now: Date): Promise<void> {
 export async function seedDemoAccount(db: Db, now: Date): Promise<boolean> {
 	const existed = (await db.$count(account, eq(account.email, DEMO_ACCOUNT.email))) > 0;
 	const id = await demoAccountId(db, DEMO_ACCOUNT.email, now);
-	if (id) await seedDemoTeam(db, id, now);
+	if (id) {
+		await seedDemoTeam(db, id, now);
+		// The demo owner answers requests for access on a computer (ADR-0044 rule 10). Only here: this runs only
+		// against a local database, never the published one, where the mark is made by a command.
+		await db.update(account).set({ siteAdmin: true }).where(eq(account.id, id));
+	}
+	await demoAccountId(db, DEMO_SOLO_ACCOUNT.email, now, DEMO_SOLO_ACCOUNT.password);
 	return !existed && id !== null;
 }

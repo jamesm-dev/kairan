@@ -5,7 +5,7 @@ import { recoveryCodesLeft } from '#lib/server/accounts/index.ts';
 import { limitOn } from '#lib/server/checks/costs.ts';
 import { limitsNow } from '#lib/server/limits-now.ts';
 import { getDb } from '#lib/server/db/index.ts';
-import { listDocumentsFor } from '#lib/server/access/index.ts';
+import { listDocumentsFor, listOwnDocumentsFor } from '#lib/server/access/index.ts';
 import {
 	documentsWorkedOn,
 	markManyRead,
@@ -34,6 +34,8 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	const now = new Date();
 	// One query after another: each process holds one connection.
 	const documents = await listDocumentsFor(db, locals.account.id);
+	// Their own solo documents, listed apart from the team's (ADR-0044 rule 7).
+	const ownDocuments = await listOwnDocumentsFor(db, locals.account.id);
 	const waiting = await waitingFor(db, locals.account.id, now);
 	// Changes that wait for this person's yes or no as an owner: the same bounded lookup get_pending uses.
 	const decide = await ownerDecisions(db, locals.account.id);
@@ -87,6 +89,7 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	const keyFailing = keyView(checkedInScores, keyStatus ?? null).failing;
 	return {
 		documents,
+		own: ownDocuments,
 		waiting,
 		checksHeld,
 		keyFailing,

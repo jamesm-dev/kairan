@@ -17,7 +17,8 @@ the implementer — agents and notices, from the Phase 3 code and the lockfile, 
 | Build | Vite | 8.4.2 | app/pnpm-lock.yaml |
 | Database | Postgres: Supabase in production, PGlite in this process otherwise | postgres 4.3.0, PGlite 0.6.3 | app/pnpm-lock.yaml |
 | Data access | Drizzle ORM | 0.45.4 | app/pnpm-lock.yaml |
-| Mediator | `@anthropic-ai/sdk` with zod | 1.20.0, 4.6.7 | app/pnpm-lock.yaml, ADR-0002 |
+| Mediator | `@anthropic-ai/sdk` with zod; `openai` for a team's own OpenAI key | 1.20.0, 4.6.7; 7.80.0 | app/pnpm-lock.yaml, ADR-0002, ADR-0043 |
+| Email | Resend's HTTP API through `fetch` (no package); the local outbox otherwise | — | ADR-0043 |
 | Assistant tools, live helper | `@modelcontextprotocol/sdk` (the v1 line: Claude Code does not register a channel whose server negotiates the 2026-07-28 protocol) | 1.32.3 | app/pnpm-lock.yaml |
 | Unit tests | Vitest | 5.1.2 | app/pnpm-lock.yaml |
 | Browser tests | Playwright | 1.66.0 | app/pnpm-lock.yaml |
@@ -39,7 +40,8 @@ All run from `app/`. Empty means not wired up.
 | performance budget | `pnpm perf` |
 | new migration | `pnpm db:generate --name <what>` after changing `schema.ts` |
 | score the practice checker (free) | `pnpm eval:mediator` |
-| score a model (costs money) | `pnpm eval:mediator --mediator claude --model <id>` |
+| score a model (costs money) | `pnpm eval:mediator --mediator claude --model <id>` · `pnpm eval:mediator --mediator openai --model <id>` |
+| make someone a site admin | `node --env-file=.env.supabase scripts/site-admin.ts grant <email>` (`revoke` to undo) |
 
 ## Lanes
 
@@ -126,7 +128,10 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
     anywhere else. A team's own key runs only a model that `offeredModels()` (`mediator/scores.ts`) offers
     from `evals/mediator/scores.json`, and only where `usesTeamKey` (`mediator/choose.ts`) allows it. Nothing is
     offered until `pnpm eval:mediator --mediator claude --model <id> --set holdout --runs 3 --record` (paid: ask the
-    owner) records a passing score, and a change to the clash instructions voids every score.
+    owner) records a passing score, and a change to the clash instructions voids every score. An OpenAI key is the
+    same checker kind (`'claude'`) with `company: 'openai'`: `mediator/openai.ts` and `openai-suggest.ts` mirror the
+    Claude adapters, share `AnswerSchema`, send `store: false`, and the client's base URL is fixed in code
+    (`OPENAI_BASE_URL` is ignored).
   - The scheduled tick must not reach `mediator/claude.ts`, which loads the Anthropic client and zod. Code that
     only needs the clash instructions imports `mediator/prompt.ts`. `checks/boundary.test.ts` builds the tick to check.
   - Worker code is bundled into Netlify functions: no `$app/*`, no PGlite and no `__KAIRAN_HOSTED__` in
@@ -241,4 +246,5 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
 | `app/netlify/functions/` | Each file becomes a public address | It must refuse strangers (ADR-0010) |
 
 Never run automatically: `pnpm db:migrate` or `pnpm db:seed` against a real address, a push to the
-`deploy` branch, `pnpm eval:mediator --mediator claude` (it costs money).
+`deploy` branch, `pnpm eval:mediator --mediator claude` or `--mediator openai` (they cost money), or
+`scripts/site-admin.ts` against Supabase.

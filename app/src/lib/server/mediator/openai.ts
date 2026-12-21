@@ -105,7 +105,9 @@ export function openaiMediator(
 				const checked = verify(input, answer);
 				total.misquoted += checked.misquoted;
 				if (checked.misquoted > 0 && attempt === 1) continue;
-				return { ...checked, ...total, model: response.model, ms: performance.now() - started };
+				// The model asked for, not the one named in the answer: OpenAI answers with a dated name that is not on the
+				// price list, and a name off the list is priced at OpenAI's dearest rate.
+				return { ...checked, ...total, model, ms: performance.now() - started };
 			}
 		}
 	};

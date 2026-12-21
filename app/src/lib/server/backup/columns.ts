@@ -411,6 +411,8 @@ export const ENTRY_WORDS: Record<string, Words> = Object.fromEntries(
 		'document.converted',
 		'document.created',
 		'document.freshness',
+		'document.link_off',
+		'document.link_on',
 		'document.owner_edited',
 		'document.owner_set',
 		'document.placed',

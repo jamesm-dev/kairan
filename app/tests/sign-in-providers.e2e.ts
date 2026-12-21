@@ -1,0 +1,129 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+/**
+ * TSK-35B451, TSK-1D4EB6, TSK-5C104C, TSK-009456 (ADR-0045): Google and GitHub sign-in, played by the local
+ * stand-in (no real provider is called): the buttons show, a new address gets a solo account and its recovery
+ * codes, GitHub is connected on Account, and the person signs in through it. Needs the stand-in, so only where
+ * Google's and GitHub's settings are unset (as `playwright.config.ts` starts its servers).
+ */
+
+// Every test makes its own email, as the others do: tests in one browser run side by side.
+const emailFor = (info: TestInfo) =>
+	`${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
+
+/** The stand-in's page: which email to sign in as, and whether the provider has verified it. */
+async function playProvider(page: Page, name: 'Google' | 'GitHub', email: string, verified = true) {
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Sign in with ${name}`);
+	await page.getByLabel('Which email do you sign in as?').fill(email);
+	const box = page.getByLabel(`${name} has verified this email.`);
+	if (!verified) await box.uncheck();
+	await page.getByRole('button', { name: 'Sign in as this email' }).click();
+}
+
+async function signOut(page: Page) {
+	// On a phone the sidebar is a panel behind the Menu button.
+	const panel = page.locator('#app-sidebar');
+	const menu = page.getByRole('button', { name: 'Menu' });
+	await expect(panel).toHaveCount(1);
+	if ((await menu.isVisible()) && !(await panel.evaluate((el) => el.matches(':popover-open')))) {
+		await menu.click();
+	}
+	await panel.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+}
+
+test('both buttons are real links, and "Coming soon" is gone', async ({ page }) => {
+	await page.goto('/signin');
+	await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Continue with GitHub' })).toBeVisible();
+	await expect(page.getByText('Coming soon')).toHaveCount(0);
+});
+
+test('a new address signs in with Google: recovery codes, then a dashboard with no team', async ({
+	page
+}, info) => {
+	const email = emailFor(info);
+	await page.goto('/signin');
+	await page.getByRole('link', { name: 'Continue with Google' }).click();
+	await playProvider(page, 'Google', email);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	expect(await page.getByRole('listitem').allTextContents()).toHaveLength(10);
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	// Solo: no team page in the sidebar (ADR-0044).
+	await expect(page.locator('#app-sidebar').getByRole('link', { name: 'Team' })).toHaveCount(0);
+});
+
+test('an unverified email is refused, and the stand-in cancelled sends the person back', async ({
+	page
+}, info) => {
+	await page.goto('/signin/google');
+	await playProvider(page, 'Google', emailFor(info), false);
+	await expect(page.getByRole('alert')).toContainText('has not verified your email');
+	await page.goto('/signin/github');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('alert')).toContainText('did not finish signing in with GitHub');
+	await expect(page.getByRole('link', { name: 'Back to sign in' })).toBeVisible();
+});
+
+test('an address that already has an account is not joined to Google by itself', async ({
+	page
+}, info) => {
+	const email = emailFor(info);
+	// Made through GitHub first, so the address has an account (with no password).
+	await page.goto('/signin/github');
+	await playProvider(page, 'GitHub', email);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await signOut(page);
+	// The same address through Google is another provider account: refused, not joined.
+	await page.goto('/signin/google');
+	await playProvider(page, 'Google', email);
+	await expect(page.getByRole('alert')).toContainText('connect Google on your Account page');
+});
+
+test('connect GitHub on Account, sign out, and sign in with GitHub', async ({ page }, info) => {
+	const email = emailFor(info);
+	await page.goto('/signin/google');
+	await playProvider(page, 'Google', email);
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+
+	await page.goto('/account/sign-in');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How you sign in');
+	await expect(page.getByText('You have no password')).toBeVisible();
+	await page.getByRole('link', { name: 'Connect' }).click();
+	await playProvider(page, 'GitHub', email);
+	await expect(page).toHaveURL(/\/account\/sign-in$/);
+	await expect(page.getByText('Connected', { exact: false }).first()).toBeVisible();
+
+	// Google is one of two ways in: it can go. GitHub is then the only one: it cannot.
+	await page.getByRole('button', { name: 'Disconnect' }).first().click();
+	await expect(page.getByText('is disconnected.')).toBeVisible();
+	await page.getByRole('button', { name: 'Disconnect' }).click();
+	await expect(page.getByRole('alert')).toContainText('is your only way in');
+
+	await signOut(page);
+	await page.goto('/signin/github');
+	await playProvider(page, 'GitHub', email);
+	await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('an account with no password sets one on Account', async ({ page }, info) => {
+	const email = emailFor(info);
+	await page.goto('/signin/github');
+	await playProvider(page, 'GitHub', email);
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await page.goto('/account/sign-in');
+	await page.waitForLoadState('networkidle');
+	await page.getByLabel('New password', { exact: true }).fill('a password of enough length');
+	await page.getByLabel('Retype new password').fill('a password of enough length');
+	await page.getByRole('button', { name: 'Set password' }).click();
+	await expect(page.getByText('Your password is set.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Set password' })).toHaveCount(0);
+});
+
+test('the stand-in answers 404 for a name that is not a provider', async ({ request }) => {
+	expect((await request.get('/dev/sign-in/nobody')).status()).toBe(404);
+	expect((await request.get('/dev/sign-in/google/nothing')).status()).toBe(404);
+});

@@ -8,10 +8,28 @@ const WINDOW_MS = 15 * 60 * 1000;
 /** The limits, in one place. Wrong guesses that cost nothing before each further try has to wait: */
 export const FREE_FAILURES_PER_EMAIL = 5;
 export const FREE_FAILURES_PER_CLIENT = 50;
+/** Requests for access one client may make in a window before each further one waits (ADR-0044 rule 2). */
+export const FREE_ASKS_PER_CLIENT = 5;
+/**
+ * The same on a computer (`pnpm dev`, the browser tests): every visitor there is one address, and the browser
+ * tests ask for access for each team they start. The published build always uses FREE_ASKS_PER_CLIENT.
+ */
+export const FREE_ASKS_ON_A_COMPUTER = 1000;
 /** Lookups (lookupEmail, createAccount) one client may make in each 15-minute window. */
 export const LOOKUPS_PER_WINDOW = 100;
+/**
+ * The same on a computer with its in-process database (`pnpm dev`, the browser tests), where every visitor is one
+ * address. Only hooks.server.ts raises it, and only there: the published build and every Netlify function keep
+ * LOOKUPS_PER_WINDOW.
+ */
+export const LOOKUPS_ON_A_COMPUTER = 10_000;
+let lookupLimit = LOOKUPS_PER_WINDOW;
+export function countLookupsAsOnAComputer(): void {
+	lookupLimit = LOOKUPS_ON_A_COMPUTER;
+}
 
-type CounterKind = 'fail-email' | 'fail-client' | 'lookup-client';
+/** 'ask-client' counts a client's requests for access (ADR-0044), apart from its sign-in failures. */
+type CounterKind = 'fail-email' | 'fail-client' | 'lookup-client' | 'ask-client';
 
 /** The eight 16-bit groups of an IPv6 address (`::` expanded, a dotted tail converted). */
 function groupsOf(address: string): number[] {
@@ -150,7 +168,7 @@ export async function countLookup(db: Db, key: string, now: Date): Promise<numbe
 				windowStart: sql`case when ${expired} then ${stamp(now)} else ${attemptCounter.windowStart} end`,
 				lastAt: now
 			},
-			setWhere: sql`${expired} or ${attemptCounter.count} < ${LOOKUPS_PER_WINDOW}`
+			setWhere: sql`${expired} or ${attemptCounter.count} < ${lookupLimit}`
 		})
 		.returning({ count: attemptCounter.count });
 	if (counted.length > 0) return 0;

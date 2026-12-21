@@ -54,19 +54,20 @@ export async function offerPass(
 /**
  * The check of a change that is official at once, with no submission: a direct change on a document
  * without the gate, or the owner's own edit (ADR-0032 rule 1). `version` is the document's new version.
- * Call it inside the `record()` call that makes the change, and `kick()` after the commit.
+ * Call it inside the `record()` call that makes the change, and `kick()` after the commit. A document of no team
+ * (a solo document, ADR-0044) is never checked: no `organizationId`, no entry, so no call to any AI company.
  */
 export async function enqueueDirectCheck(
 	tx: Db,
 	input: {
 		documentId: string;
-		organizationId: string;
+		organizationId: string | null;
 		version: number;
 		changes: Change[];
 		now: Date;
 	}
 ): Promise<void> {
-	if (input.changes.length === 0) return;
+	if (input.changes.length === 0 || input.organizationId === null) return;
 	await enqueueCheck(tx, {
 		documentId: input.documentId,
 		organizationId: input.organizationId,

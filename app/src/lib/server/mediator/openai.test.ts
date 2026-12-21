@@ -72,7 +72,7 @@ describe('TSK-BEE698 the OpenAI mediator', () => {
 		expect(format.schema).toMatchObject({ type: 'object', additionalProperties: false });
 	});
 
-	it('returns a good answer with its tokens and the model that answered', async () => {
+	it('returns a good answer with its tokens and the model asked for, which the price list knows', async () => {
 		stub.reply(
 			completed(JSON.stringify(good), {
 				model: 'gpt-6.2-sol-2027',
@@ -85,7 +85,8 @@ describe('TSK-BEE698 the OpenAI mediator', () => {
 			misquoted: 0,
 			tokensIn: 40,
 			tokensOut: 12,
-			model: 'gpt-6.2-sol-2027',
+			// OpenAI answered with a dated name; the check is priced by the name it asked for.
+			model: 'gpt-6.2-sol',
 			labels: { c1: 'contradiction' }
 		});
 		expect(result.contradictions).toHaveLength(1);

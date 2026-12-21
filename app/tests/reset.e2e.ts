@@ -36,7 +36,7 @@ test('TSK-B58243 the owner makes a reset link; the member opens it signed out, s
 		await joiner.getByLabel('Password', { exact: true }).fill(PASSWORD);
 		await joiner.getByLabel('Retype password').fill(PASSWORD);
 		await joiner.getByRole('button', { name: 'Create account' }).click();
-		await joiner.getByRole('link', { name: 'Continue' }).click();
+		await joiner.getByRole('link', { name: 'Continue', exact: true }).click();
 		await joiner.getByRole('button', { name: /^Join / }).click();
 		await expect(joiner).toHaveURL(/\/dashboard$/);
 

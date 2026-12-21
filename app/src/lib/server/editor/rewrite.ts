@@ -154,7 +154,7 @@ export function rewrite(
 	doc: { id: string; version: number },
 	base: Section[],
 	text: string,
-	by: { organizationId: string; actorLabel: string; reason: string; at: Date },
+	by: { organizationId: string | null; actorLabel: string; reason: string; at: Date },
 	/** A step the new words always pair to (see `diffPinned`). */
 	pin?: string | null
 ): Rewrite | null {

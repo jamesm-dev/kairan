@@ -11,9 +11,9 @@
  * keeps its text and its base version, so its author is told the document changed. Nor is any waiting
  * change: one that changes a step the owner changed goes back to its author when its round closes.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { validateTitle } from '#lib/documents/markdown/index.ts';
-import { linkTargets } from '#lib/server/access/index.ts';
+import { can, linkTargets } from '#lib/server/access/index.ts';
 import { asChangesFromEvents } from '#lib/server/checks/changes.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { record } from '#lib/server/db/record.ts';
@@ -34,7 +34,7 @@ import {
 import type { LinkTarget } from './index.ts';
 import { lockDocument, rewrite, sectionsOf, STALE, Stop } from './rewrite.ts';
 import { checkText } from './text.ts';
-import { RENAMED, titleTaken } from './titles.ts';
+import { RENAMED, SOLO_LABEL, soloTitleTaken, titleTaken } from './titles.ts';
 
 /** The entry that marks an action in the record as the owner's own edit. */
 export const OWNER_EDITED = 'document.owner_edited';
@@ -55,20 +55,39 @@ export type OwnerEditor = {
 	links: LinkTarget[];
 };
 
-/** The actor's membership and the document, when they own the team it belongs to and it is in use. */
+/**
+ * The actor's membership and the document, when they own the team it belongs to and it is in use; or, with `member`
+ * null, when it is their own solo document (ADR-0044 rule 6), which has no team and which they alone change.
+ */
 async function owned(db: Db, actorId: string, documentId: unknown) {
+	if (!isId(documentId) || !isId(actorId)) return null;
+	const pick = {
+		id: document.id,
+		title: document.title,
+		version: document.version,
+		archivedAt: document.archivedAt
+	};
+	const [own] = await db
+		.select(pick)
+		.from(document)
+		.where(
+			and(
+				eq(document.id, documentId),
+				isNull(document.organizationId),
+				eq(document.ownerAccountId, actorId)
+			)
+		);
+	if (own) {
+		// An archived document is read-only, for its owner too, until it is brought back.
+		const ok = !own.archivedAt && (await can(db, actorId, own.id, 'doc:edit'));
+		return ok ? { member: null, doc: own } : null;
+	}
 	const member = await memberOf(db, actorId);
-	if (!member?.isOwner || !isId(documentId)) return null;
+	if (!member?.isOwner) return null;
 	const [doc] = await db
-		.select({
-			id: document.id,
-			title: document.title,
-			version: document.version,
-			archivedAt: document.archivedAt
-		})
+		.select(pick)
 		.from(document)
 		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
-	// An archived document is read-only, for its owner too, until it is brought back.
 	return doc && !doc.archivedAt ? { member, doc } : null;
 }
 
@@ -85,7 +104,7 @@ export async function openOwnerEditor(
 		text,
 		title: found.doc.title,
 		version: found.doc.version,
-		links: await linkTargets(db, actorId, found.member.organizationId, text)
+		links: await linkTargets(db, actorId, found.member?.organizationId ?? null, text)
 	};
 }
 
@@ -114,7 +133,7 @@ export async function ownerEdit(
 	let found = await owned(db, actorId, documentId);
 	if (!found) return problem(NOT_FOUND);
 	// A waiting change whose time was up before this edit comes before it in the record.
-	if ((await advanceDocument(db, found.doc.id, now)) > 0) {
+	if (found.member && (await advanceDocument(db, found.doc.id, now)) > 0) {
 		found = await owned(db, actorId, documentId);
 		if (!found) return problem(NOT_FOUND);
 	}
@@ -144,13 +163,15 @@ export async function ownerEdit(
 	}
 	const renamed = title !== doc.title;
 	if (renamed) {
-		const taken = await titleTaken(db, member.organizationId, title, doc.id);
+		const taken = member
+			? await titleTaken(db, member.organizationId, title, doc.id)
+			: await soloTitleTaken(db, actorId, title, doc.id);
 		if (taken) return problem(taken);
 	}
 
 	const by = {
-		organizationId: member.organizationId,
-		actorLabel: member.label,
+		organizationId: member?.organizationId ?? null,
+		actorLabel: member?.label ?? SOLO_LABEL,
 		reason: typed || NO_REASON_GIVEN,
 		at: now
 	};
@@ -159,7 +180,7 @@ export async function ownerEdit(
 	if (!change && !renamed) return problem('Nothing has changed.');
 	// With owner sign-off on, the team owner's text waits for the document's owner unless they are it (ADR-0037
 	// rule 3): no direct write to the sections. A new title is not a step and stays immediate.
-	const waits = change ? await ownerWait(db, doc.id, actorId) : null;
+	const waits = change && member ? await ownerWait(db, doc.id, actorId) : null;
 	const edit = waits ? null : change;
 	const entry = { ...by, documentId: doc.id, viaAgent: false };
 	try {
@@ -168,7 +189,8 @@ export async function ownerEdit(
 			await record(
 				db,
 				[
-					{ ...entry, type: OWNER_EDITED },
+					// A solo document's owner is no team owner: its entries say only what changed.
+					...(member ? [{ ...entry, type: OWNER_EDITED }] : []),
 					...(renamed ? [{ ...entry, type: RENAMED, before: doc.title, after: title }] : []),
 					...(edit?.events ?? [])
 				],
@@ -180,13 +202,15 @@ export async function ownerEdit(
 						throw new Stop(problem(STALE));
 					if (renamed) await tx.update(document).set({ title }).where(eq(document.id, doc.id));
 					// Signed off since it was looked at: nothing reaches the sections without the owner's yes.
-					if (edit && (await ownerWait(tx, doc.id, actorId))) throw new Stop(problem('Try again.'));
+					if (edit && member && (await ownerWait(tx, doc.id, actorId)))
+						throw new Stop(problem('Try again.'));
 					await edit?.write(tx);
 					// Official at once, and checked all the same (ADR-0032 rule 1).
 					if (edit)
 						await enqueueDirectCheck(tx, {
 							documentId: doc.id,
-							organizationId: member.organizationId,
+							// Null for a solo document: it is never checked.
+							organizationId: member?.organizationId ?? null,
 							version: edit.version,
 							changes: asChangesFromEvents(
 								edit.events,
@@ -197,8 +221,8 @@ export async function ownerEdit(
 						});
 				}
 			);
-		if (edit) void kick();
-		if (waits && change) {
+		if (edit && member) void kick();
+		if (waits && change && member) {
 			await submitForAgreement(
 				db,
 				{
@@ -237,7 +261,11 @@ export async function ownerEdit(
 		}
 		// Someone else took the title in the meantime: the unique rule answers for the one that lost.
 		if (renamed && uniqueViolation(error))
-			return problem((await titleTaken(db, member.organizationId, title, doc.id)) ?? 'Try again.');
+			return problem(
+				(member
+					? await titleTaken(db, member.organizationId, title, doc.id)
+					: await soloTitleTaken(db, actorId, title, doc.id)) ?? 'Try again.'
+			);
 		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
 		throw error;
 	}

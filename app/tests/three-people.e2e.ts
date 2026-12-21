@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { answers, history, SEVERAL_PEOPLE, submit, waiting } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 /**
  * Phase 1 exit criterion: three people play it from sign-up to an official SOP, one agreeing, one
@@ -128,7 +129,7 @@ test.describe('three people, from sign-up to an official SOP', () => {
 		await page.getByLabel('Retype password').fill(PASSWORD);
 		await page.getByRole('button', { name: 'Create account' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-		await page.getByRole('link', { name: 'Continue' }).click();
+		await page.getByRole('link', { name: 'Continue', exact: true }).click();
 	}
 
 	test('Ana agrees, Ben objects, Cara never answers: the deadline passes and it is official', async ({
@@ -144,9 +145,8 @@ test.describe('three people, from sign-up to an official SOP', () => {
 		const contexts = await Promise.all([1, 2, 3, 4].map(() => here(browser)));
 		const [owner, ana, ben, cara] = await Promise.all(contexts.map((c) => c.newPage()));
 		try {
-			// The owner signs up and owns a new team.
-			await signUp(owner!, emails.owner, '/team');
-			await expect(owner!).toHaveURL(/\/team$/);
+			// The owner asks for access, is approved, and starts a new team (ADR-0044).
+			await startTeam(owner!, { email: emails.owner, password: PASSWORD, baseURL: ORIGIN });
 			await owner!.waitForLoadState('networkidle');
 
 			// Three invite links, one for each person, who sign up through them and join.

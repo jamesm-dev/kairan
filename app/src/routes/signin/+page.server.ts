@@ -13,8 +13,8 @@ import {
 } from '#lib/server/accounts/index.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { loggable } from '#lib/server/errors.ts';
-import { createTeam } from '#lib/server/team/index.ts';
 import { samePath } from '#lib/server/same-path.ts';
+import { availableProviders } from '#lib/server/sign-in/live.ts';
 import { setSessionCookie } from '#lib/server/session-cookie.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -34,12 +34,23 @@ export const load: PageServerLoad = async ({ locals, request, url }) => {
 	const to = samePath(url.searchParams.get('to'), url.origin);
 	// Only a plain visit is sent on: the page that shows the recovery codes is itself a POST.
 	if (request.method === 'GET' && locals.account) redirect(303, to ?? resolve('/(app)/dashboard'));
+	const providers = await shownProviders(url.origin, locals.requestId);
 	if (!__KAIRAN_HOSTED__) {
 		const { DEMO_ACCOUNT } = await import('#lib/server/accounts/demo.ts');
-		return { demo: DEMO_ACCOUNT, to };
+		return { demo: DEMO_ACCOUNT, to, providers };
 	}
-	return { demo: null, to };
+	return { demo: null, to, providers };
 };
+
+/** Google and GitHub buttons, for the providers set up (ADR-0045). The page still works with none if this fails. */
+async function shownProviders(origin: string, requestId: string) {
+	try {
+		return await availableProviders(origin);
+	} catch (error) {
+		console.error(`${requestId} sign-in providers unavailable:`, loggable(error));
+		return [];
+	}
+}
 
 const field = (data: FormData, name: string) => {
 	const value = data.get(name);
@@ -125,15 +136,8 @@ export const actions = {
 		const to = returnTo(event, data);
 		if (!result.ok) return again(result.exists ? 'password' : 'create', email, result.problems, to);
 		await begin(event, result.account, result.session);
-		// Someone arriving by an invite link is about to join a team, so they get none of their own.
-		// If starting one fails they carry on, and the dashboard offers to start one.
-		if (!to?.startsWith('/invite/')) {
-			try {
-				await createTeam(await getDb(), result.account.id, '', new Date());
-			} catch (error) {
-				console.error(`${event.locals.requestId} starting a team failed:`, loggable(error));
-			}
-		}
+		// Signing up never starts a team (ADR-0044, TSK-FF1499): the account is solo until an invite link or an
+		// approved request's link brings it into one.
 		return {
 			step: 'codes',
 			email: result.account.email,

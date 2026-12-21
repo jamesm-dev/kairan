@@ -7,7 +7,8 @@
  */
 import { PERMISSIONS, type Permission } from '#lib/permissions.ts';
 
-export type Source = 'team' | 'department' | 'share' | 'owner';
+/** 'solo': the owner of a document of no team (ADR-0044 rule 6), who holds every permission on it. */
+export type Source = 'team' | 'department' | 'share' | 'owner' | 'solo';
 
 export type Grant = {
 	documentId: string;
@@ -30,7 +31,7 @@ export type Combined = {
 
 /** The ONE place the grants add up (rule 8). Keys are `documentId|accountId`. */
 export function combine(rows: Grant[]): Map<string, Combined> {
-	const order: Record<Source, number> = { team: 0, department: 1, share: 2, owner: 3 };
+	const order: Record<Source, number> = { team: 0, department: 1, share: 2, owner: 3, solo: 4 };
 	const found = new Map<string, Combined>();
 	const wording = new Map<string, { rank: number; text: string }[]>();
 	for (const row of rows) {
@@ -56,7 +57,9 @@ export function combine(rows: Grant[]): Map<string, Combined> {
 					? `${row.via}: ${row.roleName}`
 					: row.source === 'share'
 						? `Shared: ${row.roleName}`
-						: 'Team owner';
+						: row.source === 'solo'
+							? 'Your own document'
+							: 'Team owner';
 		const list = wording.get(key)!;
 		if (!list.some((w) => w.text === text)) list.push({ rank: order[row.source], text });
 	}

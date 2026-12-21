@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { startTeam } from './start-team.ts';
 
 const PASSWORD = 'correct horse battery';
 const WARNING =
@@ -7,17 +8,9 @@ const WARNING =
 // Each browser has its own database, but tests in one browser run side by side: every test makes its own names.
 const unique = (info: TestInfo) => `${info.project.name}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** A new account through the screen, ending on the dashboard; it owns a new team. */
+/** A new account that owns a team of its own: keys are for team members (ADR-0044 rule 5). */
 async function signUp(page: Page, email: string) {
-	await page.goto('/signin');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Continue', exact: true }).click();
-	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-	await page.getByLabel('Retype password').fill(PASSWORD);
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await startTeam(page, { email, password: PASSWORD });
 }
 
 const HEADERS = { accept: 'application/json, text/event-stream' };

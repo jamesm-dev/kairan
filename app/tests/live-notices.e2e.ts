@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { SEVERAL_PEOPLE, send, submit } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 /**
  * TSK-372AA7, TSK-E4C688 and TSK-B3DBC5 (the local channel): one person's open page shows another's change
@@ -24,7 +25,7 @@ async function signUp(page: Page, email: string, to: string) {
 	await page.getByLabel('Retype password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 }
 
 /** A new window for a person of the team made below, signed in at the password step (no email lookup). */
@@ -54,7 +55,7 @@ test.describe('TSK-372AA7 live notices', () => {
 		const joiner = await browser.newContext({ ...info.project.use });
 		try {
 			const first = await owner.newPage();
-			await signUp(first, ana, '/team');
+			await startTeam(first, { email: ana, password: PASSWORD });
 			await first.getByLabel('Role they get').selectOption({ label: 'Editor' });
 			await first.getByRole('button', { name: 'Create invite link' }).click();
 			const link = await first.getByLabel('Your invite link').inputValue();

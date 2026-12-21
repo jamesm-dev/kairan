@@ -15,6 +15,7 @@ import { record } from '#lib/server/db/record.ts';
 import { document, submission } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { Stop } from '#lib/server/editor/rewrite.ts';
+import { SOLO_LABEL } from '#lib/server/editor/titles.ts';
 import { advanceDocument } from '#lib/server/rounds/index.ts';
 import { isId, memberOf, NOT_FOUND, problem, type Done } from '#lib/server/team/index.ts';
 
@@ -26,15 +27,26 @@ export const WAITING =
 const ALREADY_ARCHIVED = 'This document is already archived.';
 const NOT_ARCHIVED = 'This document is not archived.';
 
-/** The actor's membership and the document, when it is in their team and they hold doc:read and doc:delete on it. */
+/**
+ * The actor's membership and the document, when it is in their team and they hold doc:read and doc:delete on it.
+ * `member` is null for their own solo document (ADR-0044), which has no team.
+ */
 async function held(db: Db, actorId: string, documentId: unknown) {
-	const member = await memberOf(db, actorId);
-	if (!member || !isId(documentId)) return null;
-	const [doc] = await db
-		.select({ id: document.id, archivedAt: document.archivedAt })
+	if (!isId(documentId)) return null;
+	const [row] = await db
+		.select({
+			id: document.id,
+			archivedAt: document.archivedAt,
+			organizationId: document.organizationId,
+			ownerAccountId: document.ownerAccountId
+		})
 		.from(document)
-		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
-	if (!doc) return null;
+		.where(eq(document.id, documentId));
+	if (!row) return null;
+	const doc = { id: row.id, archivedAt: row.archivedAt };
+	const solo = row.organizationId === null && row.ownerAccountId === actorId;
+	const member = solo ? null : await memberOf(db, actorId);
+	if (!solo && (!member || member.organizationId !== row.organizationId)) return null;
 	// The rule the Archived list uses (documentIdsWith): read and delete both.
 	const perms = await permissionsOn(db, actorId, doc.id);
 	if (!perms.has('doc:read') || !perms.has('doc:delete')) return null;
@@ -69,7 +81,7 @@ async function change(
 	if ('problem' in typed) return problem(typed.problem);
 	if (archive) {
 		// A change whose time was up before this comes first: it may leave nothing waiting.
-		if ((await advanceDocument(db, found.doc.id, now)) > 0) {
+		if (found.member && (await advanceDocument(db, found.doc.id, now)) > 0) {
 			found = await held(db, actorId, documentId);
 			if (!found) return problem(NOT_FOUND);
 		}
@@ -84,9 +96,9 @@ async function change(
 			[
 				{
 					documentId: doc.id,
-					organizationId: member.organizationId,
+					organizationId: member?.organizationId ?? null,
 					type: archive ? ARCHIVED : RESTORED,
-					actorLabel: member.label,
+					actorLabel: member?.label ?? SOLO_LABEL,
 					viaAgent: false,
 					at: now,
 					reason: typed.reason

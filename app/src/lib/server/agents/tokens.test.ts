@@ -26,7 +26,14 @@ describe('TSK-8E969D personal keys', () => {
 		opened = await openLocal('memory://');
 	});
 	afterAll(() => opened.close());
-	const { person } = shops(db);
+	const { person: bare } = shops(db);
+	/** Keys are for people in a team (ADR-0044): each person here has one of their own. */
+	const person = async () => {
+		const id = await bare();
+		const team = await createTeam(db(), id, 'Keys', T0);
+		if (!team.ok) throw new Error(team.problem);
+		return id;
+	};
 
 	const made = async (who: string, name: string, now = T0) => {
 		const k = await createToken(db(), who, { name }, now);
@@ -185,9 +192,14 @@ describe('TSK-8E969D, TSK-2E1F7E a request is judged by the database every time'
 	});
 
 	it('says a key whose person is in no team yet is not allowed here (403)', async () => {
+		// Made while in a team, and the team is gone from under it: nothing lets such a key through.
 		const lone = await person();
-		const k = await createToken(db(), lone, { name: 'Mine' }, T0);
-		if (!k.ok) throw new Error(k.problem);
+		const token = 'kairan_' + 'x'.repeat(43);
+		await db()
+			.insert(agentToken)
+			.values({ accountId: lone, name: 'Mine', fingerprint: fingerprintOf(token), createdAt: T0 });
+		const k = { token };
+		expect(await createToken(db(), lone, { name: 'Other' }, T0)).toMatchObject({ ok: false });
 		expect(await authenticate(db(), `Bearer ${k.token}`, '198.51.100.5', T0)).toMatchObject({
 			ok: false,
 			status: 403

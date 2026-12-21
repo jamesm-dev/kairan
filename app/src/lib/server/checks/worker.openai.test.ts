@@ -1,8 +1,8 @@
 /**
  * TSK-BEE698 a team's OpenAI key in the worker (ADR-0043 rules 8 and 9): used only for an offered OpenAI model, through
  * the OpenAI adapter; a refused key or a spent balance marks the key once with a fixed code and never repeats the
- * company's words; a plain rate limit is tried again; Kairan's key is never used for it. The company is a local stand-in
- * server: no network, no cost.
+ * company's words; a plain rate limit is tried again; a failing key never moves onto Kairan's key. The company is a
+ * local stand-in server: no network, no cost.
  */
 import OpenAI from 'openai';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -99,7 +99,7 @@ describe('TSK-BEE698 which key runs a check', () => {
 		}
 	});
 
-	it('waits when no OpenAI model is offered, and Kairan’s key is never used', async () => {
+	it('ignores a saved OpenAI key while no OpenAI model is offered: the team is checked as one with no key (ADR-0040 rule 9)', async () => {
 		const w = await team();
 		try {
 			// Claude has an offered model, OpenAI has none: the key is saved but not used, so Kairan's key checks.

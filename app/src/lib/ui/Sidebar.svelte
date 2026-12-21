@@ -39,6 +39,16 @@
 					}
 				]
 			: []),
+		...((page.data.siteAdmin as boolean | undefined)
+			? [
+					{
+						href: resolve('/(app)/admin/requests'),
+						label: 'Access requests',
+						icon: 'key' as const,
+						active: at('/admin/requests')
+					}
+				]
+			: []),
 		{ href: resolve('/(app)/account'), label: 'Account', icon: 'person', active: at('/account') }
 	]);
 

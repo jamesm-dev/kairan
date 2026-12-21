@@ -217,7 +217,7 @@
 					</fieldset>
 				</form>
 
-				<OtherSignIns />
+				<OtherSignIns providers={data.providers} {to} />
 				{#if data.demo}
 					<p class="rounded-r-lg border-l-[3px] border-ink bg-soft px-3 py-2 text-sm">
 						Trying it out? Use the demo account: <b class="font-semibold">{data.demo.email}</b> /
@@ -251,7 +251,7 @@
 						<button class={solid} type="submit">Sign in</button>
 					</fieldset>
 				</form>
-				<OtherSignIns />
+				<OtherSignIns providers={data.providers} {to} />
 				<form method="POST" action="?/forgot" use:enhance={submit}>
 					{@render back()}
 					<input type="hidden" name="email" value={email} />
@@ -302,7 +302,11 @@
 						<button class={solid} type="submit">Create account</button>
 					</fieldset>
 				</form>
-				<OtherSignIns />
+				<OtherSignIns providers={data.providers} {to} />
+				<p class="text-sm text-mute">
+					An account made here has no team. To start a team,
+					<a class={quiet} href={resolve('/request-access')}>ask for access</a>.
+				</p>
 			{:else if step === 'recover'}
 				<form method="POST" action="?/recover" use:enhance={submit} novalidate>
 					<fieldset disabled={pending} class="min-w-0 space-y-4">

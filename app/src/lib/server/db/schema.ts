@@ -1035,6 +1035,8 @@ export const accessRequest = kairan.table(
 		role: text('role').notNull(),
 		teamName: text('team_name').notNull(),
 		askedAt: instant('asked_at').notNull(),
+		// When the same address asked again and changed its waiting request: the admin sees it was changed.
+		changedAt: instant('changed_at'),
 		status: text('status').notNull().default('waiting'),
 		decidedAt: instant('decided_at'),
 		decidedBy: uuid('decided_by').references(() => account.id),
@@ -1053,6 +1055,11 @@ export const accessRequest = kairan.table(
 		check('access_request_status', sql`${t.status} in ('waiting', 'approved', 'declined')`),
 		check('access_request_decided', sql`(${t.status} = 'waiting') = (${t.decidedAt} is null)`),
 		check('access_request_link', sql`${t.linkHash} is null or ${t.status} = 'approved'`),
+		// A link always has its expiry, and an expiry always its link.
+		check(
+			'access_request_link_expiry',
+			sql`(${t.linkHash} is null) = (${t.linkExpiresAt} is null)`
+		),
 		check('access_request_used', sql`${t.usedAt} is null or ${t.organizationId} is not null`)
 	]
 );

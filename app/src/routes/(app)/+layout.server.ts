@@ -45,6 +45,8 @@ export const load: LayoutServerLoad = async ({ cookies, locals, depends, url }) 
 	depends('kairan:notices');
 	return {
 		sidebar: sidebarState(cookies.get(SIDEBAR_COOKIE)),
+		/** Whoever runs Kairan sees the Access requests item (ADR-0044). The page asks again: this only shows a link. */
+		siteAdmin: locals.account?.siteAdmin === true,
 		activityShare: activityShare(cookies.get(ACTIVITY_SHARE_COOKIE)),
 		/** Only what the sidebar and pages need: the team's name and whether this person owns it. */
 		member: locals.member

@@ -155,6 +155,13 @@
       "when": 1797826648561,
       "tag": "0021_invite_only_access",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797827531440,
+      "tag": "0022_access_request_changed",
+      "breakpoints": true
     }
   ]
 }
