@@ -305,13 +305,16 @@ export async function memberOf(db: Db, accountId: string): Promise<Member | null
 /**
  * A new team owned by the account, with the three built-in roles, and the owner as approver. Refused
  * when the account already belongs to a team. An empty name becomes a default made from nothing
- * personal (for example "My team").
+ * personal (for example "My team"). `from` is for a team an approved request starts (ADR-0044): its reason goes
+ * on the team's first entry, and `alsoWrite` runs in the same transaction, so the request is marked used with
+ * the team or not at all. An error thrown from it undoes the team and reaches the caller.
  */
 export async function createTeam(
 	db: Db,
 	accountId: string,
 	name: string,
-	now: Date
+	now: Date,
+	from?: { reason: string; alsoWrite: (tx: Db, organizationId: string) => Promise<void> }
 ): Promise<Done<{ member: Member }>> {
 	if (!isId(accountId)) return problem('Sign in first.');
 	if (await memberOf(db, accountId)) return problem('You already belong to a team.');
@@ -331,7 +334,7 @@ export async function createTeam(
 				at: now,
 				before: null,
 				after: teamName,
-				reason: null
+				reason: from?.reason ?? null
 			}
 		],
 		'You already belong to a team.',
@@ -352,6 +355,7 @@ export async function createTeam(
 			await tx
 				.insert(membership)
 				.values({ organizationId, accountId, roleId: approverId, label, joinedAt: now });
+			await from?.alsoWrite(tx, organizationId);
 		}
 	);
 	if (refused) return refused;

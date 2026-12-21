@@ -81,7 +81,8 @@ export async function downloadDocument(
 		.select({ organizationId: document.organizationId, createdAt: document.createdAt })
 		.from(document)
 		.where(eq(document.id, documentId));
-	if (!row?.organizationId) return null;
+	// No team: a solo document (ADR-0044), which can be read only by its owner, passed the check above.
+	if (!row) return null;
 
 	// Only documents this person can read are linked, the same as on the page.
 	const found = linkFinder(await linkTargets(db, accountId, row.organizationId, view.markdown));
@@ -96,17 +97,20 @@ export async function downloadDocument(
 
 	switch (kind) {
 		case 'md': {
-			const departments = await db
-				.select({ name: department.name })
-				.from(documentDepartment)
-				.innerJoin(
-					department,
-					and(
-						eq(department.id, documentDepartment.departmentId),
-						eq(department.organizationId, row.organizationId)
-					)
-				)
-				.where(eq(documentDepartment.documentId, documentId));
+			const orgId = row.organizationId;
+			const departments = orgId
+				? await db
+						.select({ name: department.name })
+						.from(documentDepartment)
+						.innerJoin(
+							department,
+							and(
+								eq(department.id, documentDepartment.departmentId),
+								eq(department.organizationId, orgId)
+							)
+						)
+						.where(eq(documentDepartment.documentId, documentId))
+				: [];
 			// When the official text last changed: its last section event, else when it was made.
 			const [last] = await db
 				.select({ at: max(event.at) })

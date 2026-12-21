@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { gateOf, makeDepartment, OWNER, send, signInAs } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 /**
  * TSK-707A42: the approval gate is the team owner's alone, and only for a department of their own
@@ -8,16 +9,9 @@ import { gateOf, makeDepartment, OWNER, send, signInAs } from './agreeing.ts';
 const PASSWORD = 'correct horse battery';
 const NOT_FOUND = 'That could not be found in your team.';
 
+/** The owner of another team, started through an approved request (ADR-0044). */
 async function signUp(page: Page, email: string) {
-	await page.goto('/signin');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Continue', exact: true }).click();
-	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-	await page.getByLabel('Retype password').fill(PASSWORD);
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await startTeam(page, { email, password: PASSWORD });
 }
 
 /** The gate form as the page's script sends it: the answer comes back as data, with its status. */

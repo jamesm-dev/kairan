@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { startTeam } from './start-team.ts';
 
 /**
  * TSK-1E2A52 what checks cost and the monthly limit (ADR-0040). A team of its own, made here, so a low limit
@@ -11,16 +12,8 @@ const originOf = (info: TestInfo) =>
 	new URL(info.project.use.baseURL ?? 'http://localhost:4173').origin;
 
 async function ownTeam(page: Page, info: TestInfo) {
-	await page.goto('/signin');
-	await page.getByLabel('Email').fill(emailFor(info));
-	await page.getByRole('button', { name: 'Continue', exact: true }).click();
-	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-	await page.getByLabel('Retype password').fill(PASSWORD);
-	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
-	await expect(page).toHaveURL(/\/dashboard$/);
-	// A new account starts a team of its own and owns it.
+	// An approved request starts a team of its own, which the new account owns (ADR-0044).
+	await startTeam(page, { email: emailFor(info), password: PASSWORD });
 	await page.goto('/team/costs');
 	await expect(page.getByRole('heading', { name: "The team's monthly limit" })).toBeVisible();
 	// The heading is there before the page's scripts have finished; a visit started now can be cut off by the

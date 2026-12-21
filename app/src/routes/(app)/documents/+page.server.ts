@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { getDb } from '#lib/server/db/index.ts';
-import { listDocumentsFor, mayArchiveAny } from '#lib/server/access/index.ts';
+import { listDocumentsFor, listOwnDocumentsFor, mayArchiveAny } from '#lib/server/access/index.ts';
 import { vaultChoices } from '#lib/server/documents/download/vault.ts';
 import { FORM_ROOM, formUpTo } from '#lib/server/documents/form-limit.ts';
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from '#lib/server/documents/import.ts';
@@ -20,12 +20,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const places = await createPlaces(db, locals.account.id);
 	return {
 		documents: await listDocumentsFor(db, locals.account.id),
+		// Their own solo documents, apart from the team's (ADR-0044 rule 7).
+		own: await listOwnDocumentsFor(db, locals.account.id),
+		solo: places.solo,
 		// What may go into an Obsidian vault zip: the team, and the departments the person may see.
 		vault: await vaultChoices(db, locals.account.id),
 		// Whether the person may archive anywhere: then the page links to the archived ones.
 		canArchive: await mayArchiveAny(db, locals.account.id),
 		// Only whether the person may create: the page needs no names.
-		canCreate: places.team || places.departments.length > 0,
+		canCreate: places.team || places.departments.length > 0 || places.solo,
 		// The person's own drafts of new documents (ADR-0017): nobody else sees them.
 		drafts: await listNewDrafts(db, locals.account.id),
 		importing: { accept: IMPORT_ACCEPT, maxBytes: IMPORT_MAX_BYTES, maxSize: MAX_SIZE },
@@ -70,6 +73,8 @@ export const actions = {
 			new Date()
 		);
 		if (!made.ok) return fail(400, { importProblem: made.problem });
+		// No team, so no draft to continue: the file is the document now, and the page says what it could not keep.
+		if (made.solo) return { imported: { id: made.id, title: made.title, notes: made.notes } };
 		redirect(303, `${resolve('/(app)/documents/new')}?draft=${made.id}`);
 	},
 	/** Removes one of the person's own drafts. Gone already: nothing to say. */

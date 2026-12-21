@@ -20,7 +20,8 @@ import { event, section, submission } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { openEditor } from '#lib/server/editor/index.ts';
 import { createInvite, createRole, joinWithInvite, NOT_FOUND } from '#lib/server/team/index.ts';
-import { call, keyFor, post, rpc, type ToolOut } from './call.fixture.ts';
+import { createToken } from '#lib/server/agents/tokens.ts';
+import { call, keyFor, keyKeptOutsideTeam, post, rpc, type ToolOut } from './call.fixture.ts';
 
 type Written = typeof event.$inferSelect;
 type Result = ToolOut & { isError: boolean };
@@ -261,9 +262,18 @@ describe('TSK-9D2A4C every action of Phase 1, through the agent endpoint', () =>
 						expect(missing.problem).toBe(NOT_FOUND);
 						expect(await row.run(s, s.stranger, s.id)).toEqual(missing);
 						expect(await row.run(s, s.holder, 'not-an-id')).toEqual(missing);
-						// Not in a team any more, or in none: the endpoint says so for every document, this one or not.
-						for (const outsider of [s.removed, await world.person()]) {
-							const k = await key(outsider);
+						// Not in a team any more, or in none: the endpoint says so for every document, this one or not. A person
+						// in no team cannot make a key (ADR-0044 rule 5), so theirs is one kept from a team they were in.
+						const never = await world.person();
+						expect((await createToken(db(), never, { name: 'Mine' }, NOW)).ok).toBe(false);
+						for (const outsider of [s.removed, never]) {
+							const k = await keyKeptOutsideTeam(
+								db(),
+								outsider,
+								`Kept by ${outsider.slice(0, 8)}`,
+								NOW
+							);
+							keys.set(outsider, k);
 							const here = await post(db(), rpc('tools/list'), { token: k.token, now: NOW });
 							expect(here.status).toBe(403);
 							const out = await row.run(s, outsider, s.id);

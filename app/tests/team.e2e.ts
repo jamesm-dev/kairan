@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { startTeam } from './start-team.ts';
 
 const PASSWORD = 'correct horse battery';
 const DEMO = { email: 'demo@kairan.test', password: 'demo-password' };
@@ -26,7 +27,7 @@ async function signUp(page: Page, email: string, to?: string) {
 	await page.getByLabel('Retype password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 }
 
 /** The sidebar: on a laptop always there; on a phone a panel behind the Menu button. */
@@ -48,12 +49,12 @@ async function closeSidebar(page: Page) {
 	}
 }
 
-test('TSK-3C608F TSK-A57FB4 a new account owns a new team, and its owner manages roles and departments', async ({
+test('TSK-3C608F TSK-A57FB4 an approved request starts a new team, and its owner manages roles and departments', async ({
 	page
 }, info) => {
 	const email = `${unique(info)}@example.test`;
-	await signUp(page, email);
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await startTeam(page, { email, password: PASSWORD });
+	await page.goto('/dashboard');
 
 	const panel = await sidebar(page);
 	await expect(panel.getByRole('link', { name: 'Team' })).toBeVisible();

@@ -19,6 +19,7 @@ import {
 	settingOf,
 	startLaptopRunner
 } from '#lib/server/checks/runner.ts';
+import { countLookupsAsOnAComputer } from '#lib/server/accounts/slowdown.ts';
 import { databaseUrl, getDb } from '#lib/server/db/index.ts';
 import { isPostgresUrl } from '#lib/server/db/postgres.ts';
 import { loggable } from '#lib/server/errors.ts';
@@ -59,7 +60,11 @@ export const init: ServerInit = () => {
 	// with the in-process database: on a real one, real notices would be marked as emailed into an outbox
 	// nothing sends from.
 	const url = databaseUrl();
-	if (url && !isPostgresUrl(url)) startLaptopTick({ db: getDb });
+	if (url && !isPostgresUrl(url)) {
+		startLaptopTick({ db: getDb });
+		// Every visitor here is one address: lookups are counted, but not held to the published site's limit.
+		countLookupsAsOnAComputer();
+	}
 };
 
 /**
@@ -111,13 +116,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// The time spent here, without the network: what `pnpm perf` reads on the live site.
 	response.headers.set('server-timing', `app;dur=${(performance.now() - started).toFixed(1)}`);
 	// An access reset link's page and its answer, whether it came as a page or as JSON, are never stored: the
-	// JSON answer skips the page's load, which sets the header for the page.
+	// JSON answer skips the page's load, which sets the header for the page. Likewise an approval's link and a
+	// public link (ADR-0044), whose page also never tells the next site its address.
+	const publicLink = event.route.id === '/s/[token]';
 	if (
-		(event.locals.account || event.route.id === '/reset/[token]') &&
+		(event.locals.account ||
+			event.route.id === '/reset/[token]' ||
+			event.route.id === '/join/[token]' ||
+			publicLink) &&
 		!response.headers.has('cache-control')
 	)
 		response.headers.set('cache-control', 'private, no-store');
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+	if (publicLink) response.headers.set('referrer-policy', 'no-referrer');
 	response.headers.set('x-request-id', event.locals.requestId);
 	return response;
 };

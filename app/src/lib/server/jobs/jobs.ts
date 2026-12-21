@@ -4,6 +4,7 @@ import type { Db } from '#lib/server/db/types.ts';
 import { askDue } from '#lib/server/freshness/index.ts';
 import { emailRun } from '#lib/server/email/sweep.ts';
 import { mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
+import { removeOldRequests } from '#lib/server/access-requests/retention.ts';
 import { dailySweep } from '#lib/server/notices/daily.ts';
 import { advanceAll } from '#lib/server/rounds/index.ts';
 import { lastSuccess, runJob } from './run.ts';
@@ -77,11 +78,15 @@ export function tick(
 						// One email for a person, whatever the reason: the notices and the reminders together.
 						const sent = await emailRun(db, clock(), mailer, { base });
 						if (sent.refused)
-							console.warn('Email: no email service is set up yet, so nothing was sent.');
+							console.warn(
+								'Email: the email service refused to send (not set up, a refused key, an unverified domain or a spent quota), so nothing was sent.'
+							);
 						if (sent.failed > 0)
 							throw new Error('Some emails could not be sent. They will be tried again.');
 					}
 				],
+				// Requests for access are kept 180 days after they were answered or their link ended (ADR-0044 rule 2).
+				['requests', () => removeOldRequests(db, clock())],
 				[
 					'daily',
 					async () => {

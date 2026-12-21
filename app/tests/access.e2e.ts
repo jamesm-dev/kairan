@@ -117,9 +117,19 @@ function dynamicRoutes(): string[] {
 /** Dynamic routes that are not about a document, each with the reason it is not walked. */
 const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 	'/invite/[token]': 'a one-use invite link, not a document: its own tests (team.e2e.ts) cover it',
+	'/join/[token]':
+		'a one-use approval link, not a document: access-requests.e2e.ts and access-requests/access-requests.test.ts cover it',
 	'/reset/[token]':
 		'a one-use access reset link, not a document: reset.e2e.ts and accounts/reset.test.ts cover it',
-	'/management/api/[...op]': 'the development dashboard, which is not in the built production app'
+	'/management/api/[...op]': 'the development dashboard, which is not in the built production app',
+	'/s/[token]':
+		'a public read-only link to a solo document, never a team’s (ADR-0044 rule 8): public-link.e2e.ts and links/routes.test.ts cover it',
+	'/signin/[provider]/callback':
+		'where Google or GitHub sends someone back, not a document: sign-in-providers.e2e.ts and sign-in/sign-in.test.ts cover it',
+	'/dev/sign-in/[provider]':
+		'the stand-in for Google and GitHub on a computer, missing when published: sign-in-providers.e2e.ts and sign-in/sign-in.test.ts cover it',
+	'/dev/sign-in/[provider]/[end]':
+		'the stand-in’s token and user answers, missing when published: sign-in/sign-in.test.ts covers it'
 };
 const DOCUMENT_ROUTES = [
 	'/documents/[id]',
@@ -128,6 +138,7 @@ const DOCUMENT_ROUTES = [
 	'/documents/[id]/edit',
 	'/documents/[id]/edit/review',
 	'/documents/[id]/fresh',
+	'/documents/[id]/link',
 	'/documents/[id]/owner',
 	'/documents/[id]/reopen'
 ];

@@ -235,7 +235,7 @@ test.describe('ADR-0016 TSK-E6F211 TSK-86B440 TSK-93C9D3 TSK-AEF7EF choosing who
 		await outsider.getByLabel('Retype password').fill('correct horse battery');
 		await outsider.getByRole('button', { name: 'Create account' }).click();
 		await expect(outsider.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-		await outsider.getByRole('link', { name: 'Continue' }).click();
+		await outsider.getByRole('link', { name: 'Continue', exact: true }).click();
 		await expect(outsider).toHaveURL(new RegExp(`${invitePath}$`));
 		await expect(outsider.getByText(`shared with you as`)).toContainText(title);
 		await outsider.getByRole('button', { name: /^Join / }).click();

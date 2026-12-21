@@ -35,6 +35,7 @@ export const NAME_WORDS =
 const TOO_MANY = `You have ${MAX_ACTIVE_KEYS} keys already. Withdraw one first.`;
 const NAME_TAKEN = 'You have a key with that name already. Pick another.';
 const GONE = 'Sign in again to make a key.';
+const NO_TEAM = 'Assistant keys are for people in a team.';
 
 export type Problem = { ok: false; problem: string };
 const problem = (words: string): Problem => ({ ok: false, problem: words });
@@ -89,6 +90,8 @@ export async function createToken(
 				.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
 				.for('update');
 			if (!live) return problem(GONE);
+			// Keys are for team members: an account in no team (ADR-0044 rule 5) cannot make one.
+			if (!(await memberOf(tx, accountId))) return problem(NO_TEAM);
 			const [held] = await tx
 				.select({ n: count() })
 				.from(agentToken)

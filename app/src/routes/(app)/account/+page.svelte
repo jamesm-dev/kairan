@@ -121,6 +121,9 @@
 		<TileRow icon="lock" title="Your password" action={changePassword}>
 			Changing it signs you out of every other browser. This one stays signed in.
 		</TileRow>
+		<TileRow icon="lock" title="How you sign in" href={resolve('/(app)/account/sign-in')}>
+			Password, Google and GitHub.
+		</TileRow>
 		{#if passwordSaved}
 			<p role="status" class={savedBox}>
 				Your password is changed. Every other browser is signed out; this one stays signed in.
@@ -192,9 +195,12 @@
 		</section>
 	{/if}
 
-	<NoticeSettings settings={data.noticeSettings} answer={form} />
+	<!-- An account in no team has neither (ADR-0044 rule 5). -->
+	{#if !data.solo}
+		<NoticeSettings settings={data.noticeSettings} answer={form} />
 
-	<Tokens keys={data.assistantKeys} answer={form} />
+		<Tokens keys={data.assistantKeys} answer={form} />
+	{/if}
 
 	<section class="space-y-3" aria-labelledby="codes-heading">
 		<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
@@ -242,13 +248,25 @@
 				icon="trash"
 				title="Delete your account"
 				danger
-				action={data.ownerMustWait ? undefined : deleteAccount}
+				action={data.ownerMustWait || !data.hasPassword ? undefined : deleteAccount}
 			>
-				Signs you out everywhere and removes your sign-in. What you wrote stays with your team. This
-				cannot be undone.
+				{#if data.solo}
+					Signs you out everywhere and removes your sign-in. Your documents can then be read by
+					nobody, and any link to them stops working. The words in them stay in Kairan’s record.
+					This cannot be undone.
+				{:else}
+					Signs you out everywhere and removes your sign-in. What you wrote stays with your team.
+					This cannot be undone.
+				{/if}
 			</TileRow>
 			{#if data.ownerMustWait}
 				<p class="pb-4 text-sm leading-relaxed sm:pl-15">{data.ownerMustWait}</p>
+			{:else if !data.hasPassword}
+				<p class="pb-4 text-sm leading-relaxed sm:pl-15">
+					<a class="underline" href={resolve('/(app)/account/sign-in')}>
+						Set a password first, then delete your account
+					</a>.
+				</p>
 			{/if}
 		</div>
 	</section>
@@ -406,7 +424,7 @@
 	</Sheet>
 {/if}
 
-{#if !data.ownerMustWait}
+{#if !data.ownerMustWait && data.hasPassword}
 	<Sheet
 		id={DELETE_SHEET}
 		title="Delete your account"
@@ -424,12 +442,21 @@
 				<fieldset disabled={leaving.pending} class="min-w-0 space-y-4">
 					<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
 						<li>You are signed out of every browser, this one too.</li>
-						<li>
-							Your sign-in, recovery codes and private drafts are removed, and you leave your team.
-						</li>
-						<li>
-							What you wrote stays in your team’s documents and history, shown as a former member.
-						</li>
+						{#if data.solo}
+							<li>Your sign-in, recovery codes and private drafts are removed.</li>
+							<li>
+								Your own documents can be read by nobody, and any link to them stops working. Their
+								words stay in Kairan’s record, which does not allow deleting.
+							</li>
+						{:else}
+							<li>
+								Your sign-in, recovery codes and private drafts are removed, and you leave your
+								team.
+							</li>
+							<li>
+								What you wrote stays in your team’s documents and history, shown as a former member.
+							</li>
+						{/if}
 					</ul>
 					{#if deleteProblems.form}
 						<p role="alert" class={problemBox}>{deleteProblems.form}</p>

@@ -50,7 +50,11 @@ export const COPIED: TableCopy[] = [
 		scope: { people: true },
 		key: ['id'],
 		columns: ['id', 'email', 'created_at', 'deleted_at'],
-		leftOut: { password_hash: 'a password, however it is stored, never leaves the site' },
+		leftOut: {
+			password_hash: 'a password, however it is stored, never leaves the site',
+			site_admin:
+				'whoever runs Kairan, made so by a command on the site: never carried by a team’s copy'
+		},
 		restoredAs: { password_hash: '' }
 	},
 	{
@@ -353,7 +357,12 @@ export const NOT_COPIED: Record<string, string> = {
 	notice: 'what each person was told: private to them, and rebuilt by what happens next',
 	notice_setting: 'how each person wants to be told: private to them',
 	reminder_sent: 'which reminders went to which person: private to them',
-	email_outbox: 'the emails a computer would have sent: private to their readers'
+	email_outbox: 'the emails a computer would have sent: private to their readers',
+	access_request:
+		'requests for access, answered by whoever runs Kairan: about the site, not a team',
+	document_link: 'public links to solo documents, which belong to no team',
+	sign_in_link:
+		'which Google or GitHub account signs in as which person: a way into an account, connected again by each person'
 };
 
 /** The words of an entry that are copied. `evidence` is never copied, for any type. */
@@ -402,6 +411,8 @@ export const ENTRY_WORDS: Record<string, Words> = Object.fromEntries(
 		'document.converted',
 		'document.created',
 		'document.freshness',
+		'document.link_off',
+		'document.link_on',
 		'document.owner_edited',
 		'document.owner_set',
 		'document.placed',

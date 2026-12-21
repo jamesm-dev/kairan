@@ -1,12 +1,12 @@
 ---
 title: ADR-0003 Password Sign-In And Invite Links
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [adr, decision]
-status: accepted
+status: superseded
 decision: Email and password; invite links copied by hand
 supersedes:
-superseded_by:
+superseded_by: ADR-0045 Sign-In With Google And GitHub
 ---
 
 # ADR-0003 Password Sign-In And Invite Links
@@ -41,5 +41,6 @@ sign-up.
 
 ## Related
 
+- Superseded by: [[ADR-0045 Sign-In With Google And GitHub]] (2026-12-21: Google and GitHub sign-in added by the owner's choice; everything here stays)
 - Amended by: [[ADR-0042 The Phase 5 Security Review]] (sign-in's email step shows whether an address has an account, slowed per client; a sign-in under way gets no session once the password has changed)
 - Epic: [[Accounts And Document Access]]

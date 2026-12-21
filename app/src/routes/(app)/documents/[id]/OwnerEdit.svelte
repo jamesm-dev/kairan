@@ -18,7 +18,8 @@
 		id,
 		editor,
 		refused,
-		draft
+		draft,
+		solo = false
 	}: {
 		id: string;
 		editor: OwnerEditor;
@@ -36,6 +37,8 @@
 			| undefined;
 		/** Whether they may also write a private draft here, and whether they have one. */
 		draft: 'none' | 'may' | 'has';
+		/** A solo document (ADR-0044): its owner is no team owner, and no History panel lists the change. */
+		solo?: boolean;
 	} = $props();
 
 	let preview = $state(false);
@@ -109,8 +112,13 @@
 	<div>
 		<TitleField bind:value={title} filled />
 		<p class="mt-3 py-2 text-mute">
-			You are editing the title and the text as the team's owner. Saving makes both official at
-			once, and History shows what you changed.
+			{#if solo}
+				You are editing the title and the text. Saving makes both official at once: nobody else is
+				asked.
+			{:else}
+				You are editing the title and the text as the team's owner. Saving makes both official at
+				once, and History shows what you changed.
+			{/if}
 			{#if draft !== 'none'}
 				<a
 					class="underline underline-offset-4 hover:text-ink"

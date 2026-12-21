@@ -27,8 +27,12 @@ export default async () => {
 				ceilings: ceilingsOf(process.env),
 				// Published: a team's own key runs under the same settings the worker reads.
 				teamKeys: usesTeamKey(settingOf(process.env.MEDIATOR), true),
-				// Published, so the outbox is never used; without EMAIL_API_KEY nothing is sent at all.
-				mailer: mailerFor(db, { hosted: true, apiKey: process.env.EMAIL_API_KEY }),
+				// Published, so the outbox is never used; without EMAIL_API_KEY and EMAIL_FROM nothing is sent.
+				mailer: mailerFor(db, {
+					hosted: true,
+					apiKey: process.env.EMAIL_API_KEY,
+					from: process.env.EMAIL_FROM
+				}),
 				base: process.env.URL?.trim() ?? ''
 			}
 		);

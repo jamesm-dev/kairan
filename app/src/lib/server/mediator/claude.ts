@@ -8,7 +8,7 @@ import { type CheckInput, type Mediator, verify } from './mediator.ts';
 export type Effort = 'low' | 'medium' | 'high';
 
 /** What the AI must return. The API holds it to this shape; `verify()` holds it to the truth. */
-const AnswerSchema = z.object({
+export const AnswerSchema = z.object({
 	contradictions: z.array(
 		z.object({
 			change: z.string().describe('The id of a submitted change, such as c1'),
@@ -63,7 +63,8 @@ export function claudeMediator(
 	};
 }
 
-function asData({ document, changes }: CheckInput) {
+/** The document and its changes as the JSON the checker reads; Claude's and OpenAI's adapters share it. */
+export function asData({ document, changes }: CheckInput) {
 	return {
 		title: document.title,
 		official_steps: document.sections.map(({ id, text }) => ({ id, text })),

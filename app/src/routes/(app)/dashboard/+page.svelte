@@ -37,14 +37,24 @@
 	{/if}
 
 	{#if !data.member}
+		<!-- An account in no team (ADR-0044): what it can do, and how to get a team. -->
 		<section class="space-y-4 rounded-2xl bg-soft p-6 sm:p-8" aria-labelledby="start-heading">
 			<div class="space-y-1.5">
-				<h2 id="start-heading" class={panelTitle}>You are not in a team yet</h2>
+				<h2 id="start-heading" class={panelTitle}>Your own space</h2>
 				<p class="leading-relaxed text-mute">
-					Start your own team, or open the invite link someone sent you to join theirs.
+					You are not in a team, so your documents are for you alone: you write them, change them
+					and download them yourself, and nobody else is asked, and no AI checks them. To share one,
+					make a link that anyone who has it can read.
+				</p>
+				<p class="leading-relaxed text-mute">
+					If someone sent you an invite link, open it to join their team. To have a team of your
+					own, ask for access.
 				</p>
 			</div>
-			<a class={solid} href={resolve('/(app)/start')}>Start your team</a>
+			<div class="flex flex-wrap gap-3">
+				<a class={solid} href={resolve('/(app)/documents/new')}>New document</a>
+				<a class={ghostSm} href={resolve('/request-access')}>Ask for access</a>
+			</div>
 		</section>
 	{/if}
 
@@ -164,15 +174,29 @@
 		</section>
 	{/if}
 
-	<section class="space-y-3" aria-labelledby="documents-heading">
-		<div class="flex items-center justify-between gap-4">
-			<h2 id="documents-heading" class={panelTitle}>Documents</h2>
-			<a class="{ghostSm} -mr-3 [&_svg]:size-4" href={resolve('/(app)/documents')}>
-				All documents <Icon name="chevron-right" />
-			</a>
-		</div>
-		<DocumentList documents={data.documents} />
-	</section>
+	{#if data.member}
+		<section class="space-y-3" aria-labelledby="documents-heading">
+			<div class="flex items-center justify-between gap-4">
+				<h2 id="documents-heading" class={panelTitle}>Documents</h2>
+				<a class="{ghostSm} -mr-3 [&_svg]:size-4" href={resolve('/(app)/documents')}>
+					All documents <Icon name="chevron-right" />
+				</a>
+			</div>
+			<DocumentList documents={data.documents} />
+		</section>
+	{/if}
+
+	{#if data.own.length > 0}
+		<section class="space-y-3" aria-labelledby="own-heading">
+			<div class="flex items-center justify-between gap-4">
+				<h2 id="own-heading" class={panelTitle}>Your own documents</h2>
+				<a class="{ghostSm} -mr-3 [&_svg]:size-4" href={resolve('/(app)/documents')}>
+					All documents <Icon name="chevron-right" />
+				</a>
+			</div>
+			<DocumentList documents={data.own} />
+		</section>
+	{/if}
 
 	<section class="space-y-3" aria-labelledby="account-heading">
 		<h2 id="account-heading" class={panelTitle}>Account</h2>

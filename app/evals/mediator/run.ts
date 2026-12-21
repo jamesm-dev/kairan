@@ -4,24 +4,32 @@
  *   node evals/mediator/run.ts --mediator practice                   free, no network, any time
  *   pnpm eval:mediator --mediator claude --model claude-opus-5-5     PAID: only when the owner says yes
  *   pnpm eval:mediator --mediator claude --set holdout --runs 3      PAID
+ *   pnpm eval:mediator --mediator openai --model gpt-6.2-sol         PAID, on OpenAI's key: only when the owner says yes
  *   pnpm eval:mediator --mediator practice --task wording            do suggestions keep the meaning?
  *   pnpm eval:mediator --mediator claude --model claude-opus-5-5 --set holdout --runs 3 --record   PAID: also writes scores.json
+ *   pnpm eval:mediator --mediator openai --model gpt-6.2-sol --set holdout --runs 3 --record       PAID: the same, company openai
  *
- * `claude` needs ANTHROPIC_API_KEY (app/.env is read) or an earlier `ant auth login`, and costs money; `practice` never touches the
+ * `claude` needs ANTHROPIC_API_KEY (app/.env is read) or an earlier `ant auth login`, and costs money. `openai` needs
+ * OPENAI_API_KEY (app/.env is read), stops before any call without it, needs --model (one of OpenAI's priced models,
+ * ADR-0043 rule 7), and costs money. `practice` never touches the
  * network and is saved as model kairan-practice at $0. On the holdout set it prints totals and no case.
  * `--task wording` always uses cases/wording.json: the suggester proposes, the checker judges.
  * `--record` adds the scored model to scores.json (the models a team's key may be used for, ADR-0040 rule 9): a clash
- * run of the claude checker over the whole held-back set (--set holdout), at the app's effort, with --runs 3 or more. The change to that file goes in through a reviewed pull request.
+ * run of the claude or openai checker over the whole held-back set (--set holdout), at the app's effort, with --runs 3 or more. The change to that file goes in through a reviewed pull request.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { CLAUDE_EFFORT, CLAUDE_MODEL, chooseMediator } from '#lib/server/mediator/choose.ts';
 import { claudeMediator, type Effort } from '#lib/server/mediator/claude.ts';
 import { claudeSuggester } from '#lib/server/mediator/claude-suggest.ts';
+import { openaiMediator } from '#lib/server/mediator/openai.ts';
+import { openaiSuggester } from '#lib/server/mediator/openai-suggest.ts';
 import type { Mediator } from '#lib/server/mediator/mediator.ts';
 import { PRACTICE_MODEL, practiceMediator } from '#lib/server/mediator/practice.ts';
 import { practiceSuggester, type Suggester } from '#lib/server/mediator/suggest.ts';
+import { hopeless } from './hopeless.ts';
 import { appendEntry, entryFrom, offeredAfter, recordProblem } from './record.ts';
 import { type Case, CATEGORIES, loadCases, loadWordingCases, type SetName, SETS } from './cases.ts';
 import {
@@ -59,7 +67,9 @@ const kind = values.mediator;
 const task = values.task;
 const set = values.set as SetName;
 const runs = Number(values.runs);
-if (kind !== 'claude' && kind !== 'practice') fail('--mediator must be claude or practice');
+if (kind !== 'claude' && kind !== 'openai' && kind !== 'practice') {
+	fail('--mediator must be claude, openai or practice');
+}
 if (task !== 'clash' && task !== 'wording') fail('--task must be clash or wording');
 if (!SETS.includes(set)) fail(`--set must be one of: ${SETS.join(', ')}`);
 if (!Number.isInteger(runs) || runs < 1 || runs > 5) fail('--runs must be 1 to 5');
@@ -69,7 +79,7 @@ if (values.effort && !['low', 'medium', 'high'].includes(values.effort)) {
 
 // The same choice the app makes: MEDIATOR=claude with the owner's key, or the free practice checker.
 const chosen = chooseMediator({
-	setting: kind,
+	setting: kind === 'claude' ? 'claude' : 'practice',
 	hosted: false,
 	ownerKey: process.env.ANTHROPIC_API_KEY
 });
@@ -82,7 +92,15 @@ try {
 	fail((error as Error).message);
 }
 
-// With no key in the environment the SDK finds an earlier `ant auth login` by itself.
+// OpenAI's key is read from the environment and stops the run before any call when it is missing (ADR-0043 rule 10).
+const openaiKey = process.env.OPENAI_API_KEY?.trim();
+if (kind === 'openai' && !values.model)
+	fail("--mediator openai needs --model, one of OpenAI's priced models.");
+if (kind === 'openai' && !openaiKey)
+	fail('--mediator openai needs OPENAI_API_KEY (in app/.env). Nothing was called.');
+
+// With no key in the environment the Anthropic SDK finds an earlier `ant auth login` by itself. OpenAI's address is its
+// own, written here: neither the environment nor a flag can send the key elsewhere (ADR-0022).
 const client =
 	kind === 'claude'
 		? new Anthropic({
@@ -91,21 +109,31 @@ const client =
 				timeout: 180_000
 			})
 		: null;
-const model = client ? (values.model ?? CLAUDE_MODEL) : PRACTICE_MODEL;
-const effort = (values.effort ?? (client ? CLAUDE_EFFORT : 'medium')) as Effort;
-const mediator: Mediator = client ? claudeMediator(client, { model, effort }) : practiceMediator();
+const openaiClient =
+	kind === 'openai'
+		? new OpenAI({
+				apiKey: openaiKey!,
+				baseURL: 'https://api.openai.com/v1',
+				organization: null,
+				project: null,
+				maxRetries: 4,
+				timeout: 180_000
+			})
+		: null;
+const paid = client !== null || openaiClient !== null;
+const model = paid ? (values.model ?? CLAUDE_MODEL) : PRACTICE_MODEL;
+const effort = (values.effort ?? (paid ? CLAUDE_EFFORT : 'medium')) as Effort;
+const mediator: Mediator = openaiClient
+	? openaiMediator(openaiClient, { model, effort })
+	: client
+		? claudeMediator(client, { model, effort })
+		: practiceMediator();
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 const prompt = promptHash(task);
 
 /** No key, a wrong one, or no credit fails every case the same way: stop, do not score it. */
 function stopIfHopeless(error: unknown) {
-	const hopeless = [
-		Anthropic.CredentialsError,
-		Anthropic.AuthenticationError,
-		Anthropic.PermissionDeniedError,
-		Anthropic.PaymentRequiredError
-	].some((k) => error instanceof k);
-	if (hopeless) fail(`Stopped, nothing was scored. ${(error as Error).message}`);
+	if (hopeless(error)) fail(`Stopped, nothing was scored. ${(error as Error).message}`);
 }
 
 const when = new Date().toISOString();
@@ -136,9 +164,11 @@ else await runClash();
 
 async function runWording() {
 	const cases = loadWordingCases().slice(0, limit);
-	const suggester: Suggester = client
-		? claudeSuggester(client, { model, effort })
-		: practiceSuggester();
+	const suggester: Suggester = openaiClient
+		? openaiSuggester(openaiClient, { model, effort })
+		: client
+			? claudeSuggester(client, { model, effort })
+			: practiceSuggester();
 	console.log(`wording: ${suggester.name} suggests, ${model} judges, ${cases.length} cases\n`);
 	const outcomes = await pool(cases, 6, (c) =>
 		suggestAndJudge(c, suggester, mediator, stopIfHopeless)
@@ -240,13 +270,13 @@ async function runClash() {
 /** Adds this scoring to `scores.json`, the file a team's key reads which models to use from. */
 function recordScores(runsScored: ReturnType<typeof score>[], cases: number) {
 	const made = entryFrom({
-		mediator: kind as 'claude' | 'practice',
+		mediator: kind as 'claude' | 'openai' | 'practice',
 		task: task as 'clash' | 'wording',
 		limited: limit !== undefined,
 		set,
 		effort,
 		model,
-		company: 'anthropic',
+		company: kind === 'openai' ? 'openai' : 'anthropic',
 		runs: runsScored,
 		cases,
 		when: new Date(when)

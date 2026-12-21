@@ -20,6 +20,7 @@ const claude = (key: string, paidBy: 'team' | 'owner') => ({
 	kind: 'claude',
 	key,
 	paidBy,
+	company: 'anthropic',
 	model: paidBy === 'team' ? passed.model : CLAUDE_MODEL,
 	effort: CLAUDE_EFFORT
 });
@@ -137,5 +138,61 @@ describe('chooseMediator', () => {
 	it('uses Opus 5.5 at medium effort', () => {
 		expect(CLAUDE_MODEL).toBe('claude-opus-5-5');
 		expect(CLAUDE_EFFORT).toBe('medium');
+	});
+});
+
+describe('TSK-BEE698 a team’s OpenAI key (ADR-0043 rule 8)', () => {
+	const theirs = { provider: 'openai', key: 'openai-test-key' };
+	const gpt: ScoredModel = { ...passed, company: 'openai', model: 'gpt-6.2-sol' };
+
+	it('runs the first offered OpenAI model, in file order, as OpenAI’s', () => {
+		const second: ScoredModel = { ...gpt, model: 'gpt-6-luna' };
+		expect(
+			chooseMediator({
+				hosted: true,
+				teamKey: theirs,
+				ownerKey: 'o',
+				offered: [passed, gpt, second]
+			})
+		).toEqual({
+			kind: 'claude',
+			key: 'openai-test-key',
+			paidBy: 'team',
+			company: 'openai',
+			model: 'gpt-6.2-sol',
+			effort: CLAUDE_EFFORT
+		});
+	});
+
+	it('is never used while no OpenAI model is offered, whatever Claude’s models did', () => {
+		expect(
+			chooseMediator({ hosted: true, teamKey: theirs, ownerKey: 'o', offered: [passed] })
+		).toEqual(claude('o', 'owner'));
+		expect(chooseMediator({ hosted: true, teamKey: theirs, offered: [passed] })).toEqual({
+			kind: 'off'
+		});
+	});
+
+	it('does not run a Claude key on an OpenAI model, or the other way round', () => {
+		expect(chooseMediator({ hosted: true, teamKey: team, ownerKey: 'o', offered: [gpt] })).toEqual(
+			claude('o', 'owner')
+		);
+	});
+
+	it('leaves Kairan’s own key on Claude’s model, even where an OpenAI model is offered', () => {
+		expect(chooseMediator({ hosted: true, ownerKey: 'o', offered: [gpt] })).toMatchObject({
+			paidBy: 'owner',
+			company: 'anthropic',
+			model: CLAUDE_MODEL
+		});
+	});
+
+	it('runs on a laptop only where the setting lets a paid check run', () => {
+		expect(chooseMediator({ hosted: false, teamKey: theirs, offered: [gpt] })).toEqual({
+			kind: 'practice'
+		});
+		expect(
+			chooseMediator({ setting: 'claude', hosted: false, teamKey: theirs, offered: [gpt] })
+		).toMatchObject({ company: 'openai', model: 'gpt-6.2-sol' });
 	});
 });

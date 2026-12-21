@@ -26,6 +26,7 @@ import type { Permission } from '#lib/permissions.ts';
 import {
 	department,
 	departmentMember,
+	permission as permissionRow,
 	document,
 	draft,
 	documentDepartment,
@@ -179,7 +180,34 @@ function grantRows(
 		)
 		.where(narrow);
 
-	return unionAll(team, inDepartment, shared, owning);
+	// A solo document (ADR-0044 rule 6): no team, and it names its owner, who holds every permission on it and
+	// is the only one who holds anything. An owner whose account was deleted holds nothing, so their documents
+	// are read by nobody (rule 9). The public example names no owner and so is in none of these.
+	const solo = db
+		.select({
+			documentId: document.id,
+			accountId: sql<string>`${document.ownerAccountId}`.as('account_id'),
+			createdAt: document.createdAt,
+			source: sql<Source>`${text('solo')}`.as('source'),
+			via: sql<string | null>`null::text`.as('via'),
+			roleName: sql<string | null>`null::text`.as('role_name'),
+			permission: sql<string>`${permissionRow.name}`.as('permission')
+		})
+		.from(document)
+		.innerJoin(account, eq(account.id, document.ownerAccountId))
+		.innerJoin(permissionRow, sql`true`)
+		.where(
+			and(
+				isNull(document.organizationId),
+				isNotNull(document.ownerAccountId),
+				isNull(account.deletedAt),
+				only.inUse ? isNull(document.archivedAt) : undefined,
+				only.documentId ? eq(document.id, only.documentId) : undefined,
+				only.accountId ? eq(document.ownerAccountId, only.accountId) : undefined
+			)
+		);
+
+	return unionAll(team, inDepartment, shared, owning, solo);
 }
 
 /**
@@ -187,8 +215,10 @@ function grantRows(
  *  - the person's team role — only when the document is in no department (rule 5);
  *  - each department the document is in AND the person belongs to: that department's role;
  *  - the role of a direct share of this document with this person;
- *  - 'doc:read' when the person owns the document's team (rule 11) — that alone; owning adds nothing else.
- * EMPTY when: id not a uuid; no such document; the document has no team (the public example included);
+ *  - 'doc:read' when the person owns the document's team (rule 11) — that alone; owning adds nothing else;
+ *  - every permission, for the owner of a solo document (ADR-0044 rule 6), and nobody else.
+ * EMPTY when: id not a uuid; no such document; the document has no team and no owner (the public example), or is a solo document of someone else's, or of
+ * an account that was deleted;
  * the person has no ACTIVE membership in the DOCUMENT's own team (signed out, removed, other team, no team).
  * Departments, roles and shares count only when they belong to the document's own team (defence in depth).
  */
@@ -308,6 +338,8 @@ export type DocumentPage = {
 	/** This person's permissions here, in PERMISSIONS order; always holds 'doc:read'. */
 	permissions: Permission[];
 	reach: DocumentReach;
+	/** A solo document (ADR-0044): no team, only its owner reads it. Its reach is only the owner. */
+	solo: boolean;
 };
 
 const BUILT_IN_ORDER = ['Viewer', 'Editor', 'Approver'];
@@ -476,17 +508,26 @@ async function reachOf(
 export async function linkTargets(
 	db: Db,
 	accountId: string,
-	organizationId: string,
+	organizationId: string | null,
 	text = ''
 ): Promise<LinkTarget[]> {
 	const ids = await readableDocumentIds(db, accountId);
 	if (ids.length === 0) return [];
+	// No team: the person's own solo documents, which only they read (ADR-0044), and nothing of a team.
 	const targets: LinkTarget[] = await db
 		.select({ id: document.id, title: document.title })
 		.from(document)
-		.where(and(inArray(document.id, ids), eq(document.organizationId, organizationId)))
+		.where(
+			and(
+				inArray(document.id, ids),
+				organizationId === null
+					? isNull(document.organizationId)
+					: eq(document.organizationId, organizationId)
+			)
+		)
 		.orderBy(asc(document.title), asc(document.id));
-	if (!text.includes('[[')) return targets;
+	// A solo document's old titles are not looked up: its links go by the title it has now.
+	if (!text.includes('[[') || organizationId === null) return targets;
 
 	const find = linkFinder(targets);
 	const unknown = new Map<string, string>();
@@ -528,6 +569,16 @@ export async function linkTargets(
 	return targets;
 }
 
+/** True for a document of no team: a solo document (ADR-0044), its owner’s alone. False for anything else, unknown ids too. */
+export async function isSoloDocument(db: Db, documentId: string): Promise<boolean> {
+	if (!isId(documentId)) return false;
+	const [row] = await db
+		.select({ organizationId: document.organizationId })
+		.from(document)
+		.where(eq(document.id, documentId));
+	return !!row && row.organizationId === null;
+}
+
 /**
  * NULL for unknown, malformed, unreadable, other-team and team-less ids ALIKE: the page makes every null the same 404.
  * `line`: draw each block with a link to its record, `?line=<id>` on the same page (TSK-B808FA); `selected` is the one shown.
@@ -550,7 +601,9 @@ export async function openDocument(
 		.select({ organizationId: document.organizationId })
 		.from(document)
 		.where(eq(document.id, documentId));
-	if (!row?.organizationId) return null;
+	if (!row) return null;
+	// Holding doc:read on a document of no team means it is the person's own solo document (grantRows).
+	const solo = row.organizationId === null;
 	const read = await readDocument(db, documentId);
 	if (!read) return null;
 	// The rows the text was joined from name the blocks; they are not sent on to the page.
@@ -564,7 +617,8 @@ export async function openDocument(
 			const found = find(title);
 			return found ? { href: `/documents/${found.id}`, title: found.title } : null;
 		},
-		...(line
+		// A solo document has no record page to link its blocks to.
+		...(line && !solo
 			? {
 					lines: {
 						sections,
@@ -588,14 +642,60 @@ export async function openDocument(
 				? new Set([...permissions].filter((p) => p !== 'doc:edit' && p !== 'doc:approve'))
 				: permissions
 		),
-		reach: await reachOf(db, accountId, documentId, row.organizationId, combined)
+		solo,
+		reach: row.organizationId
+			? await reachOf(db, accountId, documentId, row.organizationId, combined)
+			: {
+					scope: 'team',
+					departments: [],
+					shares: [],
+					people: [
+						{
+							accountId,
+							name: '',
+							you: true,
+							isOwner: true,
+							permissions: inOrder(permissions),
+							via: ['Your own document']
+						}
+					],
+					manage: null
+				}
 	};
 }
 
-/** For /documents and /dashboard: readable documents, oldest first. [] with no team. Never the example, never another team's. */
+/** The ids among these that belong to no team: a person's own solo documents, once they come from the access check. */
+async function soloAmong(db: Db, ids: string[]): Promise<Set<string>> {
+	if (ids.length === 0) return new Set();
+	const rows = await db
+		.select({ id: document.id })
+		.from(document)
+		.where(and(inArray(document.id, ids), isNull(document.organizationId)));
+	return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * For /documents and /dashboard: the team's readable documents, oldest first. [] with no team. Never the
+ * example, never another team's, and never the person's own solo documents, which are listed apart
+ * (`listOwnDocumentsFor`, ADR-0044 rule 7).
+ */
 export async function listDocumentsFor(db: Db, accountId: string): Promise<DocumentListing[]> {
 	const ids = await readableDocumentIds(db, accountId);
-	return listDocumentsIn(db, ids);
+	const own = await soloAmong(db, ids);
+	return listDocumentsIn(
+		db,
+		ids.filter((id) => !own.has(id))
+	);
+}
+
+/** "Your own documents" (TSK-1EF96C): the solo documents in use that this person owns, oldest first. */
+export async function listOwnDocumentsFor(db: Db, accountId: string): Promise<DocumentListing[]> {
+	const ids = await readableDocumentIds(db, accountId);
+	const own = await soloAmong(db, ids);
+	return listDocumentsIn(
+		db,
+		ids.filter((id) => own.has(id))
+	);
 }
 
 /** Whether the person holds doc:delete on any document they can read: whether they have an Archived list. */

@@ -104,7 +104,9 @@ describe('TSK-BF6306 the scores file', () => {
 	});
 
 	it('does not offer a company the app has no adapter for, however well it scored', () => {
-		expect(offeredFrom({ models: [{ ...good, company: 'openai', model: 'gpt-x' }] })).toEqual([]);
+		expect(offeredFrom({ models: [{ ...good, company: 'google', model: 'gemini-x' }] })).toEqual(
+			[]
+		);
 	});
 
 	it('picks the first offered model of a company, in file order', () => {

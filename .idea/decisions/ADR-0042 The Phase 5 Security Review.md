@@ -1,7 +1,7 @@
 ---
 title: ADR-0042 The Phase 5 Security Review
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [adr, decision, security]
 status: accepted
 decision: Before a team outside the project relies on Kairan, the whole app was audited in three areas for concrete ways to break it; every serious and moderate finding and the cheap low ones are fixed with a test each, and what is left is accepted here with its reason
@@ -101,6 +101,7 @@ The owner can overturn any of it.
 
 ## Related
 
+- Answered in part by: [[ADR-0044 Invite-Only Teams And Solo Accounts]] (2026-12-21: a team starts only from an invite or an approved request, and a solo account runs no checks)
 - Epic: [[Safe To Rely On]]
 - Amends: [[ADR-0003 Password Sign-In And Invite Links]] · [[ADR-0021 Password Changes Account Deletion And The Team Key]] · [[ADR-0041 Access Reset Links]]
 - Builds on: [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]

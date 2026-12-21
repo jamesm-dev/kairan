@@ -96,6 +96,39 @@ void describe('the built site', () => {
 		assert.equal(run.status, 404);
 	});
 
+	void it('does not publish the Google and GitHub stand-in, and offers no provider that is not set up', async () => {
+		// ADR-0045 rule 8: the stand-in's page and its token and user answers exist only on a computer.
+		for (const path of [
+			'/dev/sign-in/google',
+			'/dev/sign-in/github',
+			'/dev/sign-in/google/userinfo',
+			'/dev/sign-in/github/user',
+			'/dev/sign-in/github/emails'
+		])
+			assert.equal((await call(path)).status, 404, path);
+		const token = await handler(
+			new Request('https://kairan.example/dev/sign-in/google/token', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/x-www-form-urlencoded',
+					origin: 'https://kairan.example'
+				},
+				body: 'grant_type=authorization_code&code=x'
+			}),
+			{ ip: '203.0.113.7' }
+		);
+		assert.equal(token.status, 404);
+		// With no provider settings (as this run has none), no button shows and neither start leads to the stand-in.
+		assert.doesNotMatch(await (await call('/signin')).text(), /Continue with (Google|GitHub)/);
+		for (const provider of ['google', 'github']) {
+			const start = await call(`/signin/${provider}`);
+			assert.doesNotMatch(start.headers.get('location') ?? '', /\/dev\//, provider);
+			// Nothing to come back to either, and the one return page knows no other name.
+			assert.equal((await call(`/signin/${provider}/callback`)).status, 404, provider);
+		}
+		assert.equal((await call('/signin/other/callback')).status, 404);
+	});
+
 	void it('serves the sign-in page with the database away, and ships no demo account', async () => {
 		const page = await call('/signin');
 		assert.equal(page.status, 200);

@@ -293,6 +293,8 @@ function titleOf(rows: Row[]): string {
 	if (count('document.created') > 0) return 'Created it';
 	if (count('document.archived') > 0) return 'Archived it';
 	if (count('document.restored') > 0) return 'Brought it back';
+	if (count('document.link_on') > 0) return 'Turned on a public link';
+	if (count('document.link_off') > 0) return 'Turned off the public link';
 	// What an owner or an overrider decided comes before how it ended (sent back, or agreed).
 	if (count(CHANGE_OWNER_REJECTED) > 0) return 'Rejected a change as the owner';
 	if (count(CHANGE_OWNER_APPROVED) > 0) return 'Approved a change as the owner';

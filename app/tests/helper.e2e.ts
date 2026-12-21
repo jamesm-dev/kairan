@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { expect, test, type Page } from '@playwright/test';
 import { makeDepartment, makeDocument, send } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 /**
  * TSK-BAE3A1, TSK-3EE1CA, TSK-3B8447, TSK-AD356A: the Claude Code helper as a person would run it. Ana makes a
@@ -21,7 +22,7 @@ async function signUp(page: Page, email: string, to: string) {
 	await page.getByLabel('Retype password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 }
 
 /** A key through the Account page, as a person makes one: shown once. */
@@ -59,7 +60,7 @@ test("TSK-BAE3A1 Ana's helper tells her, within 2 seconds, that Ben's change nee
 	const second = await joiner.newPage();
 	let helper: Client | null = null;
 	try {
-		await signUp(first, ana, '/team');
+		await startTeam(first, { email: ana, password: PASSWORD });
 		await first.getByLabel('Role they get').selectOption({ label: 'Editor' });
 		await first.getByRole('button', { name: 'Create invite link' }).click();
 		const link = await first.getByLabel('Your invite link').inputValue();

@@ -155,15 +155,22 @@ describe('TSK-FA09F5 TSK-04D774 TSK-FF980F writing documents', () => {
 			team: false,
 			departments: [{ id: w.hr, name: 'HR', permissions: edits }]
 		});
-		const none = { team: false, departments: [], people: [], roles: [], isOwner: false };
-		expect(await createPlaces(db(), w.nobody)).toEqual(none);
+		const none = {
+			team: false,
+			departments: [],
+			people: [],
+			roles: [],
+			isOwner: false,
+			solo: false
+		};
+		// An account in no team makes documents of its own, with nobody to choose (ADR-0044).
+		expect(await createPlaces(db(), w.nobody)).toEqual({ ...none, solo: true });
 		expect(await createPlaces(db(), 'nope')).toEqual(none);
 	});
 
 	it('createDocument: refusals, each in words and writing nothing', async () => {
 		const before = [await db().$count(document), await db().$count(event)];
 		const ok = { title: 'Refusals', text: 'x\n', departmentIds: [] };
-		refused(await createDocument(db(), w.nobody, ok, T0), NOT_FOUND);
 		refused(await createDocument(db(), 'nope', ok, T0), NOT_FOUND);
 		refused(
 			await createDocument(db(), w.v, ok, T0),

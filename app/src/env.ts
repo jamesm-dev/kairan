@@ -98,6 +98,27 @@ export const variables = defineEnvVars({
 			return v;
 		}
 	},
+	// Sign in with Google and GitHub (ADR-0045, TSK-35B451). A provider is on only when both of its values are set.
+	GOOGLE_CLIENT_ID: {
+		description:
+			"The Google OAuth client's id (type web application). With its secret, it turns on 'Continue with Google'. Unset on a computer, a stand-in plays Google.",
+		schema: (value) => value?.trim() || undefined
+	},
+	GOOGLE_CLIENT_SECRET: {
+		description:
+			"The Google OAuth client's secret, set in Netlify, never in a file. Without it and the id, Google sign-in is off.",
+		schema: (value) => value?.trim() || undefined
+	},
+	GITHUB_CLIENT_ID: {
+		description:
+			"The GitHub OAuth app's client id. With its secret, it turns on 'Continue with GitHub'. Unset on a computer, a stand-in plays GitHub.",
+		schema: (value) => value?.trim() || undefined
+	},
+	GITHUB_CLIENT_SECRET: {
+		description:
+			"The GitHub OAuth app's client secret, set in Netlify, never in a file. Without it and the id, GitHub sign-in is off.",
+		schema: (value) => value?.trim() || undefined
+	},
 	// The /management dashboard exists only outside the published site, and these are for tests.
 	MANAGEMENT_STATE: {
 		description:

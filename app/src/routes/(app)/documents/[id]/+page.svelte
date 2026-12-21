@@ -13,7 +13,9 @@
 
 	// Two ways to change the text: the team owner edits it in place, and anyone with doc:edit, the owner
 	// too, writes a private draft. Only the owner gets the forms in `reach.manage`.
-	const isOwner = $derived(data.page.reach.manage !== null);
+	// A solo document's owner edits in place too, and can rename it there (ADR-0044).
+	const solo = $derived(data.page.solo);
+	const isOwner = $derived(data.page.reach.manage !== null || solo);
 	const drafts = $derived(data.page.permissions.includes('doc:edit'));
 	// An archived document is read-only: no pencil, whoever owns it.
 	const archivedAt = $derived(doc.archivedAt);
@@ -60,7 +62,16 @@
 <DocumentBar current={doc.title}>
 	<!-- Who can see it, while editing too: its forms answer here and, once the page's script runs, leave
 	     what is typed alone. -->
-	<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
+	{#if solo}
+		<p class="text-sm text-mute">
+			Only you can read this. Nobody else is asked about a change.
+			<a class="underline" href={resolve('/(app)/documents/[id]/link', { id: doc.id })}>
+				Share with a link
+			</a>
+		</p>
+	{:else}
+		<Reach reach={data.page.reach} {form} title={doc.title} editing={data.editor !== null} />
+	{/if}
 </DocumentBar>
 
 {#if data.Archive}
@@ -75,6 +86,7 @@
 			editor={data.editor}
 			{refused}
 			draft={!drafts ? 'none' : data.page.hasDraft ? 'has' : 'may'}
+			{solo}
 		/>
 	{/key}
 {:else}
@@ -97,12 +109,14 @@
 	{/if}
 {/if}
 
-<Activity
-	history={data.history}
-	pending={data.pending}
-	checks={data.checks}
-	parts={data.parts}
-	saved={data.activity}
-	documentId={doc.id}
-	editing={data.editor !== null}
-/>
+{#if !solo}
+	<Activity
+		history={data.history}
+		pending={data.pending}
+		checks={data.checks}
+		parts={data.parts}
+		saved={data.activity}
+		documentId={doc.id}
+		editing={data.editor !== null}
+	/>
+{/if}

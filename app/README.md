@@ -107,6 +107,34 @@ The demo has a document, **Customer promises**, that the owner changed four time
 
 The demo's Phase 5 pieces are made through the same services as anything else, once: starting the dev server again adds nothing. The proof is `src/lib/server/accounts/demo.test.ts` and `tests/phase5-demo.e2e.ts`.
 
+### Try invite-only teams, solo accounts, links and Google or GitHub (ADR-0044, ADR-0045)
+
+Teams are by invitation now. A person asks for access; a site admin approves; the approval's link signs them up
+and starts their team. Anyone else who signs up gets a solo account: their own documents, shared only by a
+read-only link. Run `pnpm dev` in `app/`; everyone in the demo uses the password `demo-password`.
+
+1. **Ask for access.** Signed out (a private window), open `/request-access` and send your email, role and a
+   team name. The answer is the same thank-you whoever asks.
+2. **Approve it.** Sign in as `demo@kairan.test`, the demo's site admin: the sidebar has **Access requests**.
+   Approve the request: its link shows once, to copy (and an email waits in `/dev/outbox`). Open the link in the
+   private window, choose a password, save the recovery codes and press **Start** with the team's name. You are
+   the owner of a new team.
+3. **A solo account.** Sign in as `solo@kairan.test`, or sign up with any new address. There is no Team page and
+   no AI check; the Dashboard says what the account can do. Make a document: it is official at once. On the
+   document, **Share with a link** turns on a link that anyone can read signed out, at `/s/…`; making a new one
+   or turning it off stops the old one at once.
+4. **Google and GitHub.** On the sign-in page, **Continue with Google** or **Continue with GitHub** opens a
+   stand-in page on this computer that plays the provider: type the email to sign in as. A new address gets a
+   solo account and its recovery codes. An address that already has an account is never joined by itself: sign
+   in as usual, then connect Google or GitHub under Account, **How you sign in**. Published, the real providers
+   are used once their four settings are set (`.env.example`), and the stand-in does not exist.
+5. **Make someone a site admin** (published, on Supabase): the command under **Who answers requests for access**,
+   below, run against the database. Nothing on a page can do it.
+
+The proofs: `tests/access-requests.e2e.ts`, `tests/solo.e2e.ts`, `tests/public-link.e2e.ts`,
+`tests/sign-in-providers.e2e.ts`, and the unit tests in `src/lib/server/access-requests/`, `links/`, `sign-in/`
+and `editor/solo.test.ts`.
+
 ### The full copy of a team, and putting it back
 
 The team owner downloads one signed file of the team's documents and whole record: **Team, then Full copy**
@@ -157,6 +185,16 @@ it, and `pnpm dev` keeps its secret in `app/.pglite.secret` (next to its data in
 4. Delete `app/.env.restore`, and `app/.pglite-restore` when you are done.
 
 The proof is `src/lib/server/backup/backup.test.ts`; the download is `tests/backup.e2e.ts`. The decision is ADR-0039.
+
+### Who answers requests for access
+
+A site admin sees the Access requests page and approves or declines each request (ADR-0044). It is made only by a command, never by a page or a setting, because an email address is not checked. The account must already exist:
+
+```
+# in app/ (the database is DATABASE_URL, from the file the command is given)
+node --env-file=.env.supabase scripts/site-admin.ts grant <email>
+node --env-file=.env.supabase scripts/site-admin.ts revoke <email>
+```
 
 ### Access reset links (ADR-0041)
 
@@ -300,8 +338,8 @@ Anthropic sign-in or plan).
   Supabase's live service and for the owner's choice of signing key. Until then a published page shows new
   notices only when the person opens another page or reloads, and the live helper is offered only on your own
   computer for now.
-- **Real email.** Published, Kairan sends no email until an email service is chosen and its address list is
-  confirmed (`EMAIL_API_KEY` and `EMAIL_FROM` stay empty).
+- **Real email.** The service is Resend (ADR-0043). Published, Kairan sends no email until its key and a sending
+  address at a verified domain are set (`EMAIL_API_KEY` and `EMAIL_FROM`); Kairan has no domain yet.
 - **The Claude app** (phone and desktop). It needs the site published, or a tunnel to this computer, and
   the owner's yes. It cannot give each person a key of their own: that needs sign-in through OAuth, a later epic.
 

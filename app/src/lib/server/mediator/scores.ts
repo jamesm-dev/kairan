@@ -10,8 +10,8 @@ import { SYSTEM_PROMPT } from './prompt.ts';
 import { BAR } from '../../../../evals/mediator/bar.ts';
 import scoresFile from '../../../../evals/mediator/scores.json' with { type: 'json' };
 
-/** Companies whose models the app can call: one adapter exists, Anthropic's (mediator/claude.ts). */
-export const ADAPTERS: readonly ProviderId[] = ['anthropic'];
+/** Companies whose models the app can call: Anthropic's (mediator/claude.ts) and OpenAI's (mediator/openai.ts, ADR-0043). */
+export const ADAPTERS: readonly ProviderId[] = ['anthropic', 'openai'];
 
 export type ScoredModel = {
 	company: ProviderId;

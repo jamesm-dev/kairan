@@ -90,7 +90,9 @@ import {
 	type Clash,
 	type Since
 } from './since.ts';
-import { alreadyCalled, titleTaken } from './titles.ts';
+import { alreadyCalled, SOLO_LABEL, soloTitleTaken, titleTaken } from './titles.ts';
+
+export { SOLO_LABEL };
 
 /** A role a creator may hand out at creation: the built-in Viewer or Editor, with what it allows. */
 export type ShareRole = { id: string; name: string; permissions: Permission[] };
@@ -123,6 +125,11 @@ export type CreatePlaces = {
 	roles: ShareRole[];
 	/** Only the team owner invites people from outside the team. */
 	isOwner: boolean;
+	/**
+	 * True for an account in no team (ADR-0044): its document has only itself on it, so there is no department,
+	 * person, role or invite to choose. False for everyone in a team, whatever their role allows.
+	 */
+	solo: boolean;
 };
 
 export type CreateInput = {
@@ -220,23 +227,31 @@ function idList(value: unknown): string[] | null {
 	return [...new Set(value)];
 }
 
-/** The actor's team, and the document when it is in that team, in use, and they hold doc:edit on it. */
+/**
+ * The document when it is in use and the actor holds doc:edit on it: one of their team's (`member` is their place in
+ * it), or their own solo document (`member` is null: it has no team, and nobody to ask or to check it, ADR-0044
+ * rule 6). Anything else is null, the same answer as for a document that does not exist.
+ */
 async function editable(db: Db, actorId: string, documentId: unknown) {
-	const member = await memberOf(db, actorId);
-	if (!member || !isId(documentId)) return null;
+	if (!isId(documentId)) return null;
 	const [doc] = await db
 		.select({
 			id: document.id,
 			title: document.title,
 			version: document.version,
-			archivedAt: document.archivedAt
+			archivedAt: document.archivedAt,
+			organizationId: document.organizationId,
+			ownerAccountId: document.ownerAccountId
 		})
 		.from(document)
-		.where(and(eq(document.id, documentId), eq(document.organizationId, member.organizationId)));
+		.where(eq(document.id, documentId));
 	// An archived document is read-only: no draft, no submission, until it is brought back.
 	if (!doc || doc.archivedAt) return null;
+	const solo = doc.organizationId === null && doc.ownerAccountId === actorId;
+	const member = solo ? null : await memberOf(db, actorId);
+	if (!solo && (!member || member.organizationId !== doc.organizationId)) return null;
 	if (!(await permissionsOn(db, actorId, doc.id)).has('doc:edit')) return null;
-	return { member, doc };
+	return { member, doc: { id: doc.id, title: doc.title, version: doc.version } };
 }
 
 /** Whether the document is archived now. Asked under its row lock, so an archive cannot slip in after. */
@@ -274,10 +289,13 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 		departments: [],
 		people: [],
 		roles: [],
-		isOwner: false
+		isOwner: false,
+		solo: false
 	};
+	if (!isId(actorId)) return none;
 	const member = await memberOf(db, actorId);
-	if (!member) return none;
+	// No team (ADR-0044): they make documents with only themselves on them, so there is nobody to place or share with.
+	if (!member) return { ...none, solo: true };
 	const orgId = member.organizationId;
 	const permissionRows = await db
 		.select({ roleId: rolePermission.roleId, permission: rolePermission.permission })
@@ -383,7 +401,7 @@ export async function createPlaces(db: Db, actorId: string): Promise<CreatePlace
 				.map((d) => d.departmentId)
 		};
 	});
-	return { team, departments, people, roles, isOwner: member.isOwner };
+	return { team, departments, people, roles, isOwner: member.isOwner, solo: false };
 }
 
 /**
@@ -410,7 +428,7 @@ export async function createDocument(
 	now: Date
 ): Promise<Done<{ id: string; invites: MadeInvite[] }>> {
 	const member = await memberOf(db, actorId);
-	if (!member) return problem(NOT_FOUND);
+	if (!member) return createSolo(db, actorId, input, now);
 	const places = await createPlaces(db, actorId);
 
 	const chosen = idList(input?.departmentIds);
@@ -633,10 +651,102 @@ export async function createDocument(
 	};
 }
 
-/** The documents of the actor's team they can read, for the preview's `[[links]]` before a document exists. */
+const SOLO_ONLY =
+	'A document with only you on it has no departments, people, roles or invites to choose.';
+/** Whether a field of the new-document form holds anything: an empty list, or none, is nothing. */
+const given = (value: unknown) =>
+	value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
+
+/**
+ * A new solo document (ADR-0044 rule 6, TSK-E287C9): the actor is in no team, so it has no team and names them as its
+ * owner, and only they read or change it. Departments, people, roles and invites are refused here, not only left
+ * off the page. One record() call: 'document.created' (after: the title) and 'section.added' per block, as for a
+ * team's document, signed SOLO_LABEL. Title through validateTitle, unique among their own solo documents.
+ */
+async function createSolo(
+	db: Db,
+	actorId: string,
+	input: CreateInput,
+	now: Date
+): Promise<Done<{ id: string; invites: MadeInvite[] }>> {
+	if (!isId(actorId)) return problem(NOT_FOUND);
+	if (given(input?.departmentIds) || given(input?.shares) || given(input?.invites))
+		return problem(SOLO_ONLY);
+	const titled = validateTitle(typeof input?.title === 'string' ? input.title : '');
+	if (!titled.ok) return problem(titled.reasons.join(' '));
+	const checked = checkText(input?.text ?? '');
+	if ('problem' in checked) return checked;
+	const taken = await soloTitleTaken(db, actorId, titled.title);
+	if (taken) return problem(taken);
+
+	const id = randomUUID();
+	const blocks = splitBlocks(checked.text).map((b) => ({ ...b, id: randomUUID() }));
+	const entry = (type: string, rest: Partial<NewEvent>): NewEvent => ({
+		documentId: id,
+		organizationId: null,
+		type,
+		actorLabel: SOLO_LABEL,
+		viaAgent: false,
+		at: now,
+		...rest
+	});
+	try {
+		await record(
+			db,
+			[
+				entry('document.created', { after: titled.title }),
+				...blocks.map((b, i) =>
+					entry('section.added', {
+						sectionId: b.id,
+						after: b.text,
+						place: i === 0 ? 'first' : blocks[i - 1]!.id
+					})
+				)
+			],
+			async (tx) => {
+				// The account's row, locked and read again: one deleted at this moment makes nothing.
+				const [live] = await tx
+					.select({ id: account.id })
+					.from(account)
+					.where(and(eq(account.id, actorId), isNull(account.deletedAt)))
+					.for('update');
+				if (!live) throw new Stop(problem(NOT_FOUND));
+				// Still in no team: one that joined a team meanwhile makes its documents there.
+				if (await memberOf(tx, actorId)) throw new Stop(problem('Try again.'));
+				await tx.insert(document).values({
+					id,
+					title: titled.title,
+					organizationId: null,
+					ownerAccountId: actorId,
+					createdAt: now,
+					version: 1
+				});
+				if (blocks.length > 0)
+					await tx.insert(section).values(
+						blocks.map((b, position) => ({
+							id: b.id,
+							documentId: id,
+							position,
+							kind: b.kind,
+							text: b.text,
+							reviewedAt: now
+						}))
+					);
+			}
+		);
+	} catch (error) {
+		if (error instanceof Stop) return error.answer;
+		if (uniqueViolation(error)) return problem(alreadyCalled(titled.title));
+		if (foreignKeyViolation(error)) return problem('Try again.');
+		throw error;
+	}
+	return { ok: true, id, invites: [] };
+}
+
+/** The documents the actor can read for the preview's `[[links]]` before a document exists: their team's, or their own solo ones. */
 export async function readableLinks(db: Db, actorId: string): Promise<LinkTarget[]> {
 	const member = await memberOf(db, actorId);
-	return member ? linkTargets(db, actorId, member.organizationId) : [];
+	return linkTargets(db, actorId, member?.organizationId ?? null);
 }
 
 /** The editor page's data. Null unless the actor holds doc:edit on the document (same null for all else). */
@@ -658,7 +768,7 @@ export async function openEditor(
 		links: await linkTargets(
 			db,
 			actorId,
-			member.organizationId,
+			member?.organizationId ?? null,
 			`${official}\n\n${mine?.text ?? ''}`
 		)
 	};
@@ -1033,11 +1143,13 @@ export async function reviewDraft(
 	const replaces = changes.map((c, i): Replaced | null => {
 		const gone = putBack.get(i);
 		if (gone)
-			return gone.who === found.member.label ? null : { who: gone.who, at: gone.at, undoes: true };
+			return gone.who === (found.member?.label ?? SOLO_LABEL)
+				? null
+				: { who: gone.who, at: gone.at, undoes: true };
 		if (!replacing(c)) return null;
 		const who = last.get((c as { id: string }).id);
 		// Their own newer change is not news to them; one the record does not name is still marked.
-		return who && who.who === found.member.label
+		return who && who.who === (found.member?.label ?? SOLO_LABEL)
 			? null
 			: { who: who?.who ?? null, at: who?.at ?? null, undoes: false };
 	});
@@ -1139,7 +1251,8 @@ export async function submitDraft(
 export async function submitText(
 	db: Db,
 	input: {
-		member: Member;
+		/** Null for a solo document (ADR-0044): nobody to ask, nothing to check, so it is official at once. */
+		member: Member | null;
 		actorId: string;
 		doc: { id: string; title: string; version: number };
 		text: string;
@@ -1161,8 +1274,8 @@ export async function submitText(
 		base,
 		text,
 		{
-			organizationId: member.organizationId,
-			actorLabel: member.label,
+			organizationId: member?.organizationId ?? null,
+			actorLabel: member?.label ?? SOLO_LABEL,
 			reason,
 			at: now
 		},
@@ -1170,14 +1283,15 @@ export async function submitText(
 	);
 	if (!change) return problem(NO_CHANGE);
 
-	// Asked for in a round, or revising a change that waits, or only the owner's sign-off asks for a wait.
-	const round = await needsRound(db, actorId, doc.id);
-	const owner = await ownerWait(db, doc.id, actorId);
+	// Asked for in a round, or revising a change that waits, or only the owner's sign-off asks for a wait. A solo
+	// document has nobody to ask: no round, no sign-off, no waiting change (ADR-0044 rule 6).
+	const round = member ? await needsRound(db, actorId, doc.id) : false;
+	const owner = member ? await ownerWait(db, doc.id, actorId) : null;
 	// Only their own draft revises a change that waits: text given with a reopen never does (ADR-0038 rule 3).
-	const revises = input.fromDraft ? !!(await draftRevises(db, actorId, doc.id)) : false;
+	const revises = member && input.fromDraft ? !!(await draftRevises(db, actorId, doc.id)) : false;
 	const waits = round || owner !== null || revises;
 	try {
-		if (waits) {
+		if (waits && member) {
 			await submitForAgreement(
 				db,
 				{
@@ -1200,7 +1314,7 @@ export async function submitText(
 		await record(db, [...change.events, ...also], async (tx) => {
 			await unmoved(tx);
 			// Signed off since it was looked at: nothing reaches the sections without the owner's yes (ADR-0037).
-			if (await ownerWait(tx, doc.id, actorId)) throw new Stop(problem('Try again.'));
+			if (member && (await ownerWait(tx, doc.id, actorId))) throw new Stop(problem('Try again.'));
 			await change.write(tx);
 			if (input.fromDraft)
 				await tx
@@ -1209,7 +1323,8 @@ export async function submitText(
 			// Official at once, and checked all the same (ADR-0032 rule 1).
 			await enqueueDirectCheck(tx, {
 				documentId: doc.id,
-				organizationId: member.organizationId,
+				// Null for a solo document: it is never checked, and no AI company is called.
+				organizationId: member?.organizationId ?? null,
 				version: change.version,
 				changes: asChangesFromEvents(
 					change.events,
@@ -1219,7 +1334,7 @@ export async function submitText(
 				now
 			});
 		});
-		void kick();
+		if (member) void kick();
 	} catch (error) {
 		if (error instanceof Stop) return error.answer;
 		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');

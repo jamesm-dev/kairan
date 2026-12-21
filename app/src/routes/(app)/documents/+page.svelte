@@ -21,6 +21,7 @@
 	let { data, form }: PageProps = $props();
 	const canCreate = $derived(data.canCreate);
 	const importProblem = $derived(form && 'importProblem' in form ? form.importProblem : null);
+	const imported = $derived(form && 'imported' in form ? form.imported : null);
 	const draftProblem = $derived(form && 'draftProblem' in form ? form.draftProblem : null);
 	let query = $derived(data.query);
 	const words = $derived(query.trim().toLowerCase());
@@ -171,12 +172,45 @@
 		</p>
 	{/if}
 
-	{#if data.documents.length > 0 && shown.length === 0}
-		<p class="py-6 text-center text-mute" role="status">
-			No document is called “{query.trim()}”.
-		</p>
-	{:else}
-		<DocumentList documents={shown} download={mounted ? choose : undefined} sheet={SHEET} />
+	{#if imported}
+		<div role="status" class="space-y-1.5 rounded-xl bg-soft px-4 py-3 text-sm leading-relaxed">
+			<p class="font-semibold">
+				Imported as
+				<a class="underline" href={resolve('/(app)/documents/[id]', { id: imported.id })}>
+					{imported.title}
+				</a>. Check it:
+			</p>
+			{#if imported.notes.length > 0}
+				<ul class="list-disc space-y-1 pl-5 text-mute">
+					{#each imported.notes as note, i (i)}
+						<li>{note}</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
+
+	{#if !data.solo}
+		{#if data.documents.length > 0 && shown.length === 0}
+			<p class="py-6 text-center text-mute" role="status">
+				No document is called “{query.trim()}”.
+			</p>
+		{:else}
+			<DocumentList documents={shown} download={mounted ? choose : undefined} sheet={SHEET} />
+		{/if}
+	{/if}
+
+	<!-- Their own solo documents (ADR-0044): only they read them, and a team never sees them. -->
+	{#if data.own.length > 0 || data.solo}
+		<section class="space-y-3" aria-labelledby="own-heading">
+			<h2 id="own-heading" class="font-sans text-base font-semibold">Your own documents</h2>
+			<p class="text-sm text-mute">Only you can read these.</p>
+			{#if data.own.length === 0}
+				<p class="text-mute">No documents yet. Create one to begin.</p>
+			{:else}
+				<DocumentList documents={data.own} download={mounted ? choose : undefined} sheet={SHEET} />
+			{/if}
+		</section>
 	{/if}
 </div>
 

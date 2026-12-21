@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [moc]
 status: active
 ---
@@ -9,10 +9,12 @@ status: active
 # Idea Vault
 
 > [!abstract] State
-> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 46 ideas across 9 themes ·
-> 22 epics in 6 phases · 153 tasks, 143 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 50 ideas across 9 themes ·
+> 25 epics in 6 phases · 169 tasks, 159 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
-> (#52); Phase 5 is built and merged into develop (#54), with what remains waiting for the owner and the release.
+> (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
+> release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day on their branch,
+> with the rest waiting for the owner and the release.
 
 ## Themes
 
@@ -21,7 +23,7 @@ status: active
 - [[Trusting The Mediator]] — A clash checker that is wrong too often gets ignored, and one tested only on its builder's cases cannot be trusted with a new model. *(4 ideas, 0 committed)*
 - [[Paying For Checks]] — Every check costs money on someone's key; the bill has to stay too small to think about, without dropping below the bar. *(4 ideas, 0 committed)*
 - [[Knowing Why]] — A document says what to do but not why, so the same argument returns every few months. *(3 ideas, 2 committed)*
-- [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(7 ideas, 7 committed)*
+- [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(11 ideas, 11 committed)*
 - [[Staying Current]] — Documents rot quietly: nobody is asked whether an old section is still true, and long-running drafts go stale against the official text. *(2 ideas, 2 committed)*
 - [[Owning The Files]] — A team's documents end up locked inside whichever tool wrote them; Kairan keeps them as plain Markdown the team can take anywhere and open in Obsidian. *(3 ideas, 3 committed)*
 - [[Growing Past V1]] — What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. *(6 ideas, 0 committed)*
@@ -46,12 +48,15 @@ status: active
 | 3 | [[Kairan Tools For Agents]] | 5 | 14 |
 | 3 | [[Live Notices]] | 9 | 28 |
 | 3 | [[Notices In The Assistant]] | 5 | 13 |
-| 3 | [[Email When Nobody Is Listening]] | 5 | 11 |
+| 3 | [[Email When Nobody Is Listening]] | 6 | 14 |
 | 4 | [[Gated Documents And Overrides]] | 4 | 10 |
 | 4 | [[Reopening Approved Lines]] | 3 | 7 |
 | 4 | [[Freshness And Draft Warnings]] | 4 | 11 |
-| 5 | [[Own AI Key Per Workspace]] | 4 | 10 |
+| 5 | [[Own AI Key Per Workspace]] | 5 | 15 |
 | 5 | [[Safe To Rely On]] | 6 | 17 |
+| 5 | [[Access Requests And Solo Accounts]] | 7 | 26 |
+| 5 | [[Public Links For Solo Documents]] | 3 | 8 |
+| 5 | [[Sign-In With Google And GitHub]] | 4 | 13 |
 
 ## Committed
 
@@ -81,6 +86,10 @@ status: active
 - [[Email Notifications]] → [[Email When Nobody Is Listening]], Phase 3
 - [[Freshness Checks]] → [[Freshness And Draft Warnings]], Phase 4
 - [[Draft Collision Warnings]] → [[Freshness And Draft Warnings]], Phase 4
+- [[Invite-Only Teams And Access Requests]] → [[Access Requests And Solo Accounts]], Phase 5
+- [[Solo Accounts]] → [[Access Requests And Solo Accounts]], Phase 5
+- [[Public Read-Only Links]] → [[Public Links For Solo Documents]], Phase 5
+- [[Google And GitHub Sign-In]] → [[Sign-In With Google And GitHub]], Phase 5
 
 ## Promising, unshaped
 
@@ -104,7 +113,7 @@ themes, at `seed` or `exploring`.
 
 - [[ADR-0001 Same Hosting As Payday]]
 - [[ADR-0002 Claude As The V1 Mediator]]
-- [[ADR-0003 Password Sign-In And Invite Links]]
+- [[ADR-0003 Password Sign-In And Invite Links]] (superseded)
 - [[ADR-0004 One SOP Step Is One Section]] (superseded)
 - [[ADR-0005 One Event Log With Current-State Tables]]
 - [[ADR-0006 Rules The Spec Leaves Open]]
@@ -144,6 +153,10 @@ themes, at `seed` or `exploring`.
 - [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]
 - [[ADR-0041 Access Reset Links]]
 - [[ADR-0042 The Phase 5 Security Review]]
+- [[ADR-0043 Resend Email And OpenAI As Second AI Company]]
+- [[ADR-0044 Invite-Only Teams And Solo Accounts]]
+- [[ADR-0045 Sign-In With Google And GitHub]]
+- [[ADR-0046 Routes Stay In The Browser]]
 
 ## Sessions
 
@@ -152,5 +165,6 @@ themes, at `seed` or `exploring`.
 - [[2026-12-16 Brainstorm - Document Activity Panel]]
 - [[2026-12-17 Brainstorm - The Mediator Agent]]
 - [[2026-12-17 Brainstorm - Live Notices]]
+- [[2026-12-21 Brainstorm - Invite-Only Access]]
 
 How this folder works: [[README]]

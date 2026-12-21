@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [specs, project]
 status: active
 ---
@@ -59,6 +59,11 @@ The second half of that number is a proposal; the spec gives the signal without 
   [[Email When Nobody Is Listening]]
 - [[Gated Documents And Overrides]], [[Reopening Approved Lines]], [[Freshness And Draft Warnings]]
 - [[Own AI Key Per Workspace]], [[Safe To Rely On]]
+- [[Access Requests And Solo Accounts]], [[Public Links For Solo Documents]], [[Sign-In With Google And GitHub]]
+
+The last three joined v1 on 2026-12-21, before the release, at the owner's request: a team only by invite or an
+approved request, everyone else a solo account sharing by public link, and Google and GitHub sign-in. See
+[[ADR-0044 Invite-Only Teams And Solo Accounts]] and [[ADR-0045 Sign-In With Google And GitHub]].
 
 ## Non-goals
 
@@ -91,7 +96,7 @@ Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resol
 | Package manager | pnpm 12, pinned in `packageManager` | Catches undeclared dependencies; quick in CI. Costs one more tool. | npm — already there, allows undeclared imports. |
 | Database | Supabase Postgres, reached only by the server; PGlite in development and tests | Closing a round needs transactions and row locks, and the log needs a trigger that refuses edits. Costs: no backups and a pause after a quiet week on the free plan. See [[ADR-0001 Same Hosting As Payday]]. | SQLite — no disk on Netlify. A document store — no row locks across records. |
 | Data access / migrations | Drizzle ORM 0.45 with the `postgres` driver; checked-in SQL migrations run by the deploy | Typed queries close to SQL, and migrations a person can read. Costs two dependencies. Payday had to stay on `postgres` 3.4.9; rechecked at setup, 4.3.0 works with Drizzle 0.45.4 (migrations, seed and both jobs run over a real connection). | Prisma — heavier client. Raw SQL — no typed schema. |
-| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links | No outside service for signing in. Email arrives in Phase 3 for notices only, never for sign-in ([[ADR-0024 Live Notices To People And Their Assistants]]). Costs: the security work is ours, and no emailed reset. See [[ADR-0003 Password Sign-In And Invite Links]]. | Google sign-in, emailed links, Supabase Auth — each adds a service or a lock-in. |
+| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links; Google and GitHub sign-in by the authorization code flow with PKCE, by hand | A team only by invite or approved request; anyone else is a solo account ([[ADR-0044 Invite-Only Teams And Solo Accounts]]). Google and GitHub added by the owner on 2026-12-21, keyed on each provider's stable id and never joined to an account by matching the email ([[ADR-0045 Sign-In With Google And GitHub]], superseding [[ADR-0003 Password Sign-In And Invite Links]]). Costs: two provider apps to set up, and the security work is ours. | A sign-in library — a dependency in the most sensitive path. Emailed links, Supabase Auth — a service or a lock-in. |
 | Mediator | Claude through `@anthropic-ai/sdk`, structured output; `claude-opus-5-5` until the spike decides | The biggest risk deserves the strongest default, then evidence. Costs money per check, paid by the owner. See [[ADR-0002 Claude As The V1 Mediator]]. | Several providers at once — multiplies the testing. Text comparison alone — cannot see that "day 1" and "before they start" clash. |
 | Background work | Netlify scheduled and background functions | Deadlines close with nobody there; AI checks outlast a page load. Costs being safe to run twice. See [[ADR-0007 Deadlines Close On Schedule And On Read]] and [[ADR-0008 The Mediator Runs After Submit And Only Advises]]. | A queue service — another account for a small volume. |
 | Agent interface | MCP over HTTP with `@modelcontextprotocol/sdk` | The spec requires it, with the same actions as the web app. See [[ADR-0009 Personal Access Tokens For Agents]]. | A plain API — every agent would need its own adapter. |
@@ -121,12 +126,12 @@ after.
 
 | Budget | Target | Measured on | Status |
 |---|---|---|---|
-| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.08, 1.19 and 0.98 s after Phase 5, 2026-12-20. 1.40, 1.44 and 1.65 s after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 1.09, 1.02 and 1.58 s; one Phase 4 run straight after the full test run read 2.36 s. 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
-| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 77.6, 87.7 and 88.8 ms over 100 requests after Phase 5, 2026-12-20. 114.7, 108.3 and 113.4 ms over 100 requests after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 86.4, 83.9 and 101.7 ms: about 20 ms more, not yet traced to one of the parts Phase 4 added to the page. One Phase 4 run straight after the full test run read 192.4 ms. 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
+| Cold open of a document to readable text | ≤ 2.5 s | A phone on 4G, production | 1.38, 1.24 and 1.38 s after the invite-only work, 2026-12-21. 1.08, 1.19 and 0.98 s after Phase 5, 2026-12-20. 1.40, 1.44 and 1.65 s after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 1.09, 1.02 and 1.58 s; one Phase 4 run straight after the full test run read 2.36 s. 0.90 s on a simulated slow-4G phone against this computer, with 100 steps, 20 members and 5,000 events, 2026-12-19, after Phase 2. Phase 1's code read 2.6 s on the same check that day: this computer's slowest of five varies widely. After Phase 3 the computer was too busy to judge it: 2.6 to 4.1 s for Phase 3's code and 3.1 to 3.6 s for Phase 2's, measured in turn. A real phone on the live site: not yet measured |
+| Server time to build the document page, p95 | ≤ 200 ms with 100 steps, 20 members and 5,000 events | 100 requests; locally, then production | 82.9, 105.2 and 104.0 ms over 100 requests after the invite-only work, 2026-12-21. 77.6, 87.7 and 88.8 ms over 100 requests after Phase 5, 2026-12-20. 114.7, 108.3 and 113.4 ms over 100 requests after Phase 4, 2026-12-20, measured in turn with Phase 3's code, which read 86.4, 83.9 and 101.7 ms: about 20 ms more, not yet traced to one of the parts Phase 4 added to the page. One Phase 4 run straight after the full test run read 192.4 ms. 180.0 and 184.7 ms over 100 requests after Phase 3, 2026-12-19, measured in turn with Phase 2's code, which read 167.5 and 149.7 ms: the notices bar each page now shows costs about 20 to 30 ms. Two more runs read 184.8 and 218.2 ms, the second over, on a busy computer. 143.8 ms, database in the same process, 2026-12-19, after Phase 2; Phase 1's code read 114 ms that day. The page now also reads what the clash checker found. The 6 ms of 2026-12-15 timed the redirect to sign in, not the page. Production: not yet measured |
 | Submit to "submitted" shown, p95 | ≤ 500 ms, the AI check not included | Production | not yet measured |
 | Clash check finished after submit, p95 | ≤ 30 s for a 50-step SOP | Production, real model | not yet measured |
 | Live notice signal after the event, p95 | ≤ 2 s | Production, a listening assistant | on this computer, Ana's open Dashboard shows Ben's change within 2 seconds (live-notices.e2e.ts), 2026-12-19. Production: not yet measured; the published signal is switched off until the Supabase test |
-| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.4 KB after Phase 5, 2026-12-20. 79.3 KB after Phase 4, 2026-12-20: the owner's panel loads only where it is used. 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
+| JavaScript for the document page | ≤ 80 KB gzipped | Production build output | 79.9 KB after the invite-only work, 2026-12-21: one page for both sign-in callbacks, and the public link page no longer splits the document text's view into a file of its own ([[ADR-0046 Routes Stay In The Browser]]); 80.2 KB before, and 0.1 KB is left. 79.4 KB after Phase 5, 2026-12-20. 79.3 KB after Phase 4, 2026-12-20: the owner's panel loads only where it is used. 79.9 KB after Phase 3, 2026-12-19: the live listener loads lazily, and 0.1 KB is left. 78.7 KB after Phase 2: the clash checker's parts load only on documents that have them, which took it back from 85.6 KB. The 37.5 KB of 2026-12-15 was the sign-in page's |
 
 ## Mediator quality bar
 
@@ -190,7 +195,7 @@ erDiagram
 |---|---|---|---|
 | 1 | Hosting and database | Netlify and Supabase, free plans. Chosen by the owner | [[ADR-0001 Same Hosting As Payday]] |
 | 2 | Mediator AI | Claude on the owner's key. Chosen by the owner | [[ADR-0002 Claude As The V1 Mediator]] |
-| 3 | Sign-in | Password and invite links. Chosen by the owner | [[ADR-0003 Password Sign-In And Invite Links]] |
+| 3 | Sign-in | Password and invite links. Chosen by the owner. On 2026-12-21 the owner added Google and GitHub, and a team only by invite or approved request | [[ADR-0003 Password Sign-In And Invite Links]], superseded by [[ADR-0045 Sign-In With Google And GitHub]]; [[ADR-0044 Invite-Only Teams And Solo Accounts]] |
 | 4 | What a line is | One step is one section. Superseded by 14 | [[ADR-0004 One SOP Step Is One Section]] |
 | 5 | The record | One log beside state tables | [[ADR-0005 One Event Log With Current-State Tables]] |
 | 6 | Gaps in the twelve rules | Ten answers | [[ADR-0006 Rules The Spec Leaves Open]] |
@@ -214,7 +219,8 @@ erDiagram
 > [!question]
 > - Do daily rounds and 48-hour deadlines suit most teams? Is 90 days right for freshness?
 > - Price points for the two plans, and which models join the supported list.
-> - Is kairanhq.com owned? A free `netlify.app` address works until then.
+> - Is kairanhq.com owned? Not yet (the owner, 2026-12-21): Kairan goes live on a free `netlify.app` address,
+>   and email waits for a domain ([[ADR-0043 Resend Email And OpenAI As Second AI Company]]).
 > - Does the Claude app accept a personal access token?
 
 > [!warning] Building before the interviews
@@ -243,6 +249,9 @@ erDiagram
 | [[Reopen With A Reason]] | [[Reopening Approved Lines]] | 4 |
 | [[Freshness Checks]], [[Draft Collision Warnings]] | [[Freshness And Draft Warnings]] | 4 |
 | [[Bring Your Own AI Key]] | [[Own AI Key Per Workspace]] | 5 |
+| [[Invite-Only Teams And Access Requests]], [[Solo Accounts]] | [[Access Requests And Solo Accounts]] | 5 |
+| [[Public Read-Only Links]] | [[Public Links For Solo Documents]] | 5 |
+| [[Google And GitHub Sign-In]] | [[Sign-In With Google And GitHub]] | 5 |
 
 ## Setup log
 
@@ -390,3 +399,30 @@ document. Then a security review of the whole app ([[ADR-0042 The Phase 5 Securi
   [[ADR-0041 Access Reset Links]] and [[ADR-0042 The Phase 5 Security Review]], all accepted with what the build
   settled. ADR-0042 asks the owner to set a monthly spend limit on the AI company's account before a key goes on
   the published site.
+
+### 2026-12-21 — Phase 5, invite-only teams, solo accounts, public links and Google and GitHub sign-in
+
+Built on the branch `invite-only-access`, at the owner's request of the same day ("it should only be via
+invite"), with the owner's answers to the open questions: a link opens for anyone, read-only; an approved
+request starts the person's own team; a solo account invited later joins with the same sign-in; and the
+"Coming soon" buttons made to work, both. In a194deb the plan and migration 0021; in ec4391f Resend and the
+OpenAI adapter; in 3af5b58 access requests, solo accounts, public links and Google and GitHub sign-in; in 0f2ba2d
+and c10b288 what the security review and the checks asked for afterwards, the script budget among them.
+
+- **Ran:** lint, types, 2,170 unit tests, the build and the Netlify check, all green; the Netlify check now also
+  proves the published build has no sign-in stand-in and no provider not set up. Of the browser tests, 560 passed
+  and 59 were skipped. One, the team owner's accessibility check on iPhone, lost its connection to the test
+  server mid-page; run alone it passed.
+- **Performance budget:** the document page's scripts read 80.2 KB with the new pages, over the 80 KB budget:
+  each page lengthens the route list every page carries, and the public link page split the document text's
+  view into a file of its own. One page for both sign-in callbacks, and that view kept in the document page's
+  file ([[ADR-0046 Routes Stay In The Browser]]), brought it to 79.9 KB. Asking the server for routes was
+  built and dropped: on an iPhone a failed route request left a tap doing nothing. Server time read
+  82.9, 105.2 and 104.0 ms and the slow-4G open 1.38, 1.24 and 1.38 s.
+- **Not done:** the Resend account, a sending address and a domain, and the Google and GitHub apps: only the
+  owner can make them, and each has its settings in `.env.example`. The paid scoring run that would offer a model
+  for a team's own key, Claude or OpenAI, waits for the owner's yes. Migrations 0021 and 0022 are not on
+  Supabase. Nothing is deployed.
+- **Added to the plan:** [[ADR-0043 Resend Email And OpenAI As Second AI Company]],
+  [[ADR-0044 Invite-Only Teams And Solo Accounts]] and [[ADR-0045 Sign-In With Google And GitHub]], accepted
+  with what the build settled, and [[ADR-0046 Routes Stay In The Browser]].

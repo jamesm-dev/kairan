@@ -15,6 +15,7 @@ import { actorOf, answer, text } from '../../team/form.ts';
 import { limitsNow } from '#lib/server/limits-now.ts';
 import { checkerInUse, loadChecks } from './checks.ts';
 import { pendingActions } from './pending.ts';
+import { NO_CHECKS, soloHistory, soloPending } from './solo.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals, url, cookies }) => {
@@ -28,6 +29,22 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 		? await openDocument(db, locals.account.id, params.id, { selected: lineId })
 		: null;
 	if (!page || !locals.account) error(404, 'There is no document here.');
+	// A solo document (ADR-0044): its own page, with no round, record panel or check to load.
+	if (page.solo) {
+		const title = page.document.title;
+		return {
+			page,
+			pending: soloPending(title, page.document.archivedAt !== null),
+			history: soloHistory(title),
+			checks: NO_CHECKS,
+			editor: url.searchParams.has('edit')
+				? await openOwnerEditor(db, locals.account.id, params.id)
+				: null,
+			lineId: null,
+			line: null,
+			activity: activityState(cookies.get(ACTIVITY_COOKIE))
+		};
+	}
 	const budget = diffBudget();
 	// openDocument has just checked what this person may do here: History and Pending do not ask again.
 	// An archived document's list leaves out what it no longer allows, so Pending asks for itself there.

@@ -67,7 +67,7 @@ export const FIT_TOKENS = Math.min(
 );
 
 /** Text costs about a token for 3 bytes: the safe side of what English, and far more of other scripts, takes. */
-const BYTES_PER_TOKEN = 3;
+export const BYTES_PER_TOKEN = 3;
 
 /**
  * A label costs about 15 tokens, from the longest one the schema allows: `{"change":"c1000","label":"contradiction"},`

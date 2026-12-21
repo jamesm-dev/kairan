@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocal } from '#lib/server/db/local.ts';
 import { freshnessAsk, jobRun, notice } from '#lib/server/db/schema.ts';
-import { mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
+import { MailRefused, mailerFor, type Mailer } from '#lib/server/email/mailer.ts';
 import { listOutbox } from '#lib/server/email/outbox.ts';
 import { setFreshness } from '#lib/server/freshness/index.ts';
 import { setRounds } from '#lib/server/rounds/index.ts';
@@ -185,9 +185,9 @@ describe('TSK-6B9F1C the schedule sends the emails, apart from everything else',
 	it('a refusing mailer is said once and is not a failed run, and marks nothing', async () => {
 		const later = await waiting();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		await tick(db(), noCheck, () => later, {
-			mailer: mailerFor(db(), { hosted: true, apiKey: 'a key' })
-		});
+		// As the email service does when its key is refused or its domain is not verified (ADR-0043).
+		const refusing: Mailer = { name: 'resend', send: () => Promise.reject(new MailRefused()) };
+		await tick(db(), noCheck, () => later, { mailer: refusing });
 		expect(warn).toHaveBeenCalledOnce();
 		warn.mockRestore();
 		expect((await db().select().from(notice)).every((n) => n.emailedAt === null)).toBe(true);

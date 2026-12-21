@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, test, type Page } from '@playwright/test';
 import { makeDepartment, makeDocument, send } from './agreeing.ts';
+import { startTeam } from './start-team.ts';
 
 /**
  * TSK-6445E2, Phase 3 exit criteria 1 and 3: Claude Code connects with a key, reads an SOP, drafts, sends a
@@ -22,7 +23,7 @@ async function signUp(page: Page, email: string, to: string) {
 	await page.getByLabel('Retype password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
-	await page.getByRole('link', { name: 'Continue' }).click();
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 }
 
 /** A key through the Account page, as a person makes one: shown once. */
@@ -79,7 +80,7 @@ test('TSK-6445E2 an assistant reads, drafts, sends in and answers through its ke
 	const second = await joiner.newPage();
 	const clients: Client[] = [];
 	try {
-		await signUp(first, ana, '/team');
+		await startTeam(first, { email: ana, password: PASSWORD });
 		await first.getByLabel('Role they get').selectOption({ label: 'Editor' });
 		await first.getByRole('button', { name: 'Create invite link' }).click();
 		const link = await first.getByLabel('Your invite link').inputValue();

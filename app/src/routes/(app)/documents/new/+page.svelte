@@ -14,6 +14,7 @@
 	import { reachBadges } from '#lib/ui/reach-badges.ts';
 	import ReachPeople from '#lib/ui/ReachPeople.svelte';
 	import TitleField from '#lib/ui/TitleField.svelte';
+	import SoloNew from './SoloNew.svelte';
 	import {
 		buttonLg,
 		buttonSm,
@@ -343,7 +344,14 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if !canCreate}
+{#if places.solo}
+	<SoloNew
+		links={data.links}
+		refused={refused?.title !== undefined && refused.text !== undefined
+			? { problem: refused.problem, title: refused.title, text: refused.text }
+			: null}
+	/>
+{:else if !canCreate}
 	<DocumentBar current="New document" />
 	<div class="{card} space-y-3">
 		<p>Your role cannot create documents.</p>

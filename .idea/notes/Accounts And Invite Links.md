@@ -1,7 +1,7 @@
 ---
 title: Accounts And Invite Links
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-21
 tags: [idea, access]
 status: committed
 theme: People And Agents
@@ -39,4 +39,5 @@ People sign up with an email and a password and join a document through an invit
 - Theme: [[People And Agents]]
 - Epic: [[Accounts And Document Access]]
 - See also: [[Roles Per Document]], [[Email Notifications]]
+- Extended by: [[Invite-Only Teams And Access Requests]], [[Solo Accounts]] and [[Google And GitHub Sign-In]] (2026-12-21): invite links still decide who joins a team
 - Session: [[2026-12-15 Brainstorm - Kairan From The Spec]]

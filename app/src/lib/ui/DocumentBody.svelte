@@ -1,3 +1,10 @@
+<script module lang="ts">
+	// The public link page takes the Markdown view from here, not from its own file. A page outside this one's
+	// circle importing it would split it into a file of its own: one more request for every document opened, and
+	// the document page over its script budget (SPECS).
+	export { default as MarkdownBody } from '#lib/ui/MarkdownBody.svelte';
+</script>
+
 <script lang="ts">
 	import { page } from '$app/state';
 	import { formatDay, zoneOf } from '#lib/time-zone.ts';

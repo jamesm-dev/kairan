@@ -24,6 +24,8 @@ import {
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { kick } from '#lib/server/checks/kick.ts';
+import { removeProviderLinks } from '#lib/server/sign-in/links.ts';
+import { stopLinksOf } from '#lib/server/links/index.ts';
 import { letGoOfAll, sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
 import { endMembership, memberOf, type Member } from '#lib/server/team/index.ts';
 import type { Problems } from './index.ts';
@@ -37,6 +39,7 @@ class Refused extends Error {
 	}
 }
 const GONE = 'Sign in again to delete your account.';
+export const SET_PASSWORD_FIRST = 'Set a password first, then delete your account.';
 const PERSON_ONLY = 'Only you, signed in with your password, can delete your account.';
 const CHANGED = 'Your team changed just now. Please try again.';
 
@@ -81,12 +84,15 @@ export async function deleteAccount(
 	// An assistant's key reaches nothing that ends an account (ADR-0009): this is the person's own act.
 	if (currentActing()) return formProblem(PERSON_ONLY);
 	const password = text(input?.password);
-	if (password === '') return { ok: false, problems: { current: 'Enter your password.' } };
 	const [row] = await db
 		.select()
 		.from(account)
 		.where(and(eq(account.id, accountId), isNull(account.deletedAt)));
 	if (!row) return formProblem(GONE);
+	// An account that only signs in with Google or GitHub has no password to ask for: it sets one first (ADR-0045),
+	// and the check below is not weakened for it.
+	if (!row.passwordHash.startsWith('scrypt$')) return formProblem(SET_PASSWORD_FIRST);
+	if (password === '') return { ok: false, problems: { current: 'Enter your password.' } };
 
 	const emailKey = counterKey('fail-email', row.email);
 	const clientKey = counterKey('fail-client', text(client));
@@ -102,6 +108,10 @@ export async function deleteAccount(
 	const waitFor = await ownerMustWait(db, accountId, member);
 	if (waitFor) return formProblem(waitFor);
 
+	// The links of their solo documents stop first, each recorded as its own change (ADR-0044 rule 9): it opens its
+	// own record() calls, so it is not given the transaction below. A deletion refused after this leaves them off.
+	await stopLinksOf(db, accountId, now);
+
 	const emptied = async (tx: Db) => {
 		await tx.delete(draft).where(eq(draft.accountId, accountId));
 		await tx.delete(newDraft).where(eq(newDraft.accountId, accountId));
@@ -116,6 +126,8 @@ export async function deleteAccount(
 		await tx.delete(emailOutbox).where(eq(emailOutbox.toAddress, row.email));
 		await tx.delete(session).where(eq(session.accountId, accountId));
 		await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, accountId));
+		// The Google or GitHub accounts linked to it go too, with the address they held (ADR-0045 rule 10).
+		await removeProviderLinks(tx, accountId);
 		// Their reset links go as their recovery codes do: a link must never open an emptied account (ADR-0041).
 		await tx.delete(accessReset).where(eq(accessReset.accountId, accountId));
 		// A personal invite this account used no longer names an address: it keeps a marker that is not one, never
@@ -156,7 +168,9 @@ export async function deleteAccount(
 	};
 
 	try {
-		// Someone in no team has nothing in any record: the account is only emptied.
+		// Someone in no team has no team record: the account is only emptied. Their solo documents (ADR-0044 rule 9) stay
+		// as they are: the account's row stays and is marked deleted, which is what makes the access check give nobody
+		// a right to them, and the words in them stay in the record. Their public links were stopped above.
 		if (!member) {
 			await db.transaction(async (tx) => {
 				await stillHere(tx);

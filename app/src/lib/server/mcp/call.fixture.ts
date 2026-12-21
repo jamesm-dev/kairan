@@ -1,6 +1,8 @@
 /** Calls the endpoint the way an assistant does, for the tests of it. Not part of the app. */
+import { randomBytes } from 'node:crypto';
+import { agentToken } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
-import { createToken } from '#lib/server/agents/tokens.ts';
+import { createToken, fingerprintOf } from '#lib/server/agents/tokens.ts';
 import { handleMcp } from './handler.ts';
 
 const ORIGIN = 'http://kairan.test';
@@ -16,6 +18,23 @@ export async function keyFor(
 	const made = await createToken(db, accountId, { name }, now);
 	if (!made.ok) throw new Error(made.problem);
 	return { token: made.token, id: made.id, name: made.name };
+}
+
+/**
+ * A key a person made while they were in a team, kept after they left or were removed: createToken refuses an
+ * account in no team (ADR-0044 rule 5), so a test of what such a key meets writes it the way createToken does.
+ */
+export async function keyKeptOutsideTeam(
+	db: Db,
+	accountId: string,
+	name: string,
+	now = new Date()
+) {
+	const token = `kairan_${randomBytes(32).toString('base64url')}`;
+	await db
+		.insert(agentToken)
+		.values({ accountId, name, fingerprint: fingerprintOf(token), createdAt: now });
+	return { token, name };
 }
 
 export type Sent = { status: number; headers: Headers; body: unknown };

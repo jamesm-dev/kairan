@@ -16,8 +16,10 @@ import { askDue } from '#lib/server/freshness/index.ts';
 import { answerChange } from '#lib/server/rounds/index.ts';
 import { documentPending } from '#lib/server/rounds/pending.ts';
 import { at, shops, T0 } from '#lib/server/rounds/shop.fixture.ts';
-import { NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
-import { call, keyFor } from './call.fixture.ts';
+import { createAccount } from '#lib/server/accounts/index.ts';
+import { createDocument } from '#lib/server/editor/index.ts';
+import { createInvite, joinWithInvite, NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
+import { call, keyFor, post, rpc } from './call.fixture.ts';
 
 const CHANGED = '1. Open the shop\n2. Count the till twice\n3. Lock the door\n';
 const BEN_WHY = 'The till was out by ten pounds on Friday.';
@@ -337,6 +339,73 @@ describe('the tools an assistant has', () => {
 		expect(
 			await call(db(), keys.stranger.token, 'read_document', { documentId: 'not-an-id' })
 		).toEqual(missing);
+	});
+
+	it('ADR-0044 a member’s own solo document, made before joining, is not there for any tool', async () => {
+		const s = await world.shop(['Editor']);
+		const made = await createAccount(
+			db(),
+			{
+				email: `solo-mcp-${Math.random().toString(36).slice(2, 8)}@example.com`,
+				password: 'correct horse battery',
+				confirm: 'correct horse battery'
+			},
+			T0,
+			'solo-mcp'
+		);
+		if (!made.ok) throw new Error('account not made');
+		const me = made.account.id;
+		const mine = await createDocument(
+			db(),
+			me,
+			{ title: 'My own plan', text: '# Plan\n\n1. Mine alone.\n', departmentIds: [] },
+			at(1)
+		);
+		if (!mine.ok) throw new Error(mine.problem);
+		const link = await createInvite(db(), s.owner, await s.roleId('Editor'), T0);
+		if (!link.ok) throw new Error(link.problem);
+		expect((await joinWithInvite(db(), me, link.token, at(2))).ok).toBe(true);
+		const key = await keyFor(db(), me, 'My helper');
+		const missing = await call(db(), key.token, 'read_document', {
+			documentId: '00000000-0000-4000-8000-000000000000'
+		});
+		for (const [tool, args] of [
+			['read_document', { documentId: mine.id }],
+			[
+				'get_decision_record',
+				{ documentId: mine.id, line: '00000000-0000-4000-8000-000000000000' }
+			],
+			['save_draft', { documentId: mine.id, text: '# Plan\n\n1. Changed.\n', baseVersion: 1 }],
+			['confirm_section', { documentId: mine.id }]
+		] as const) {
+			expect(await call(db(), key.token, tool, args), tool).toEqual(missing);
+		}
+		const listed = await call(db(), key.token, 'list_documents');
+		expect(JSON.stringify(listed.documents)).not.toContain(mine.id);
+		// The team's own document is still there for the same key.
+		expect((await call(db(), key.token, 'read_document', { documentId: s.id })).ok).toBe(true);
+	});
+
+	it('ADR-0044 every tool names a document only as documentId, the one name the solo guard reads', async () => {
+		const s = await world.shop(['Editor']);
+		const key = await keyFor(db(), s.owner, 'Lister');
+		const listed = await post(db(), rpc('tools/list'), { token: key.token });
+		const tools = (
+			listed.body as {
+				result: {
+					tools: { name: string; inputSchema?: { properties?: Record<string, unknown> } }[];
+				};
+			}
+		).result.tools;
+		expect(tools.length).toBeGreaterThan(0);
+		// A tool that took a document under another name would pass a solo document by the guard in server.ts.
+		for (const tool of tools) {
+			const names = Object.keys(tool.inputSchema?.properties ?? {});
+			expect(
+				names.filter((n) => /doc/i.test(n) && n !== 'documentId'),
+				tool.name
+			).toEqual([]);
+		}
 	});
 
 	it('save_draft keeps a private draft and writes nothing in the record; a stranger cannot', async () => {

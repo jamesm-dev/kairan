@@ -127,10 +127,11 @@
 		assistant, notices, or anyone’s email address or label.
 	</p>
 	<p class="mt-3">
-		The only company Kairan calls today is Anthropic (Claude), when whoever runs Kairan has set that
-		up with its key. A team’s own key is used only for a model with a recorded passing score on
-		Kairan’s clash test, and none has one today, so none is used. What Anthropic does with what it
-		receives is governed by Anthropic’s terms, not by this page.
+		The company Kairan calls today is Anthropic (Claude), when whoever runs Kairan has set that up
+		with its key. A team’s own key can be from Anthropic or from OpenAI. It is used only for a model
+		with a recorded passing score on Kairan’s clash test, and none has one today, so none is used.
+		What Anthropic or OpenAI does with what it receives is governed by their terms, not by this
+		page.
 	</p>
 	<p class="mt-3">
 		The practice checker is a plain program inside Kairan. It sends nothing anywhere, and a check it
@@ -153,6 +154,44 @@
 	<p class="mt-3">
 		Pages load their scripts, styles, fonts and pictures from the site itself, and the site’s
 		content policy refuses any others. There are no advertising or tracking scripts.
+	</p>
+
+	<h2 class={h2} id="solo">An account with no team</h2>
+	<p class="mt-3">
+		Anyone can sign up, but a team starts only from an invite link or from a request for access that
+		whoever runs Kairan approved. An account that signed up without either is in no team. It has its
+		Account page, its Dashboard and its own documents, and nothing else: no Team page, no assistant
+		keys, no team key, and no AI check, so nothing it writes is ever sent to an AI company.
+	</p>
+	<ul class={list}>
+		<li>
+			<b class="font-semibold">Its documents are for it alone.</b> Only the account that made one can
+			read or change it. Nobody else is asked about a change, so a change becomes official as soon as
+			it is made. The record keeps every change like any other, signed “Owner”, and it names no team.
+			A team’s full copy never holds it, even if the account joins a team later: they stay its own and
+			are listed apart.
+		</li>
+		<li>
+			<b class="font-semibold">Sharing</b> is by a link its owner turns on, which anyone who has it can
+			read without an account, and nobody can change. Without a link, a document with no team is read
+			by its owner alone. Turning the link off, or deleting the account, stops it.
+		</li>
+		<li>
+			<b class="font-semibold">If the account is deleted,</b> its documents can be read by nobody, and
+			the words in them stay in the record, which refuses deleting, as everything in it does.
+		</li>
+	</ul>
+	<p class="mt-3">
+		When you ask for access to Kairan we keep your email address, your role and the team name you
+		gave, until we answer. After a request is declined, or its link is used or runs out, we keep it
+		for 180 days and then delete it.
+	</p>
+
+	<h2 class={h2} id="providers">Signing in with Google or GitHub</h2>
+	<p class="mt-3">
+		If you sign in with Google or GitHub, Kairan receives from them your account’s id and the email
+		address they have verified, and keeps only that id, that email and when you connected it. It
+		keeps no token, name or picture, and deleting your account deletes the link.
 	</p>
 
 	<h2 class={h2} id="long">How long it is kept</h2>
@@ -236,6 +275,11 @@
 				kairan_sidebar, kairan_activity, kairan_activity_share and kairan_look
 			</b>
 			remember how you like the sidebar, the activity panel and document style. A year.
+		</li>
+		<li>
+			<b class="font-semibold">kairan_oauth_google and kairan_oauth_github</b> hold a sealed note about
+			a sign-in that is under way with Google or GitHub, so that only the browser that began it can finish
+			it. Set when you start, for 10 minutes, sent only to the sign-in pages. Scripts cannot read them.
 		</li>
 		<li>
 			<b class="font-semibold">kairan-offered</b> remembers which finished drafts you were already asked

@@ -14,7 +14,8 @@ import {
 	tooManyTries
 } from './slowdown.ts';
 
-export type Account = { id: string; email: string };
+/** `siteAdmin` is read with a session only (ADR-0044): whoever runs Kairan, made by a command and never by a page. */
+export type Account = { id: string; email: string; siteAdmin?: boolean };
 export const SESSION_COOKIE = 'kairan_session';
 export type NewSession = { token: string; expiresAt: Date };
 export type Problems = Partial<
@@ -71,6 +72,26 @@ async function newSession(db: Db, accountId: string, now: Date): Promise<NewSess
 	const expiresAt = new Date(now.getTime() + SESSION_DAYS * DAY_MS);
 	await db.insert(session).values({ id: sha256(token), accountId, createdAt: now, expiresAt });
 	return { token, expiresAt };
+}
+
+/**
+ * A new session for an account that is not deleted, made under a lock on the account row so a deletion under
+ * way finishes first (ADR-0021 rule 1). For a sign-in that is not by password: Google or GitHub (ADR-0045).
+ * Null when the account is gone.
+ */
+export async function startSession(
+	db: Db,
+	accountId: string,
+	now: Date
+): Promise<NewSession | null> {
+	return db.transaction(async (tx) => {
+		const [live] = await tx
+			.select({ id: account.id })
+			.from(account)
+			.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
+			.for('share');
+		return live ? newSession(tx, accountId, now) : null;
+	});
 }
 
 class NoOpenLinks extends Error {}
@@ -383,7 +404,12 @@ export async function readSession(
 	if (raw === '') return null;
 	const id = sha256(raw);
 	const [row] = await db
-		.select({ expiresAt: session.expiresAt, id: account.id, email: account.email })
+		.select({
+			expiresAt: session.expiresAt,
+			id: account.id,
+			email: account.email,
+			siteAdmin: account.siteAdmin
+		})
 		.from(session)
 		.innerJoin(account, eq(account.id, session.accountId))
 		// A deleted account has no live session, even one a sign-in made while it was being deleted.
@@ -400,7 +426,11 @@ export async function readSession(
 		renewed = true;
 		await db.update(session).set({ expiresAt }).where(eq(session.id, id));
 	}
-	return { account: { id: row.id, email: row.email }, expiresAt, renewed };
+	return {
+		account: { id: row.id, email: row.email, siteAdmin: row.siteAdmin },
+		expiresAt,
+		renewed
+	};
 }
 
 /** Ends one session. A token nobody holds is not an error. */
