@@ -248,7 +248,7 @@ her reason."
 - [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
-- [ ] Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules.
+- [x] Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules. — verified by access-requests.e2e.ts (asked, approved, and the link starts the team, once), solo.e2e.ts (a plain sign-up has no team, no Team page and no checks, and keeps its documents apart after joining one), public-link.e2e.ts, sign-in-providers.e2e.ts (a first Google sign-in is a solo account; an existing address is never joined by itself) and access.e2e.ts (every route, by these rules), with solo-routes.test.ts, editor/solo.test.ts, links.test.ts, sign-in.test.ts and mcp/tools.test.ts, 3af5b58, 0f2ba2d and c10b288, 2026-12-21
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
 > [!note] Built on 2026-12-20, merged into develop in #54
@@ -264,6 +264,13 @@ her reason."
 > criterion and about two days before the release. See [[ADR-0044 Invite-Only Teams And Solo Accounts]] and
 > [[ADR-0045 Sign-In With Google And GitHub]]. The same day the owner chose Resend for email and OpenAI as
 > the second AI company ([[ADR-0043 Resend Email And OpenAI As Second AI Company]]).
+
+> [!note] The three epics built on 2026-12-21, on their branch
+> Every task of the three epics is done on this computer, with a stand-in for Google and GitHub, and the new exit
+> criterion is met. Resend sends email once the owner makes its account and a domain, and a team's OpenAI key runs
+> once an OpenAI model has a passing score. The document page stays under its script budget by trimming what the
+> new pages added to it ([[ADR-0046 Routes Stay In The Browser]]). Migrations 0021 and 0022 are not on Supabase
+> yet: that needs the owner's yes. Nothing is deployed.
 
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
 day 3, and found out."

@@ -80,6 +80,9 @@ invite links, and reset links ([[ADR-0041 Access Reset Links]]). Added, by the o
    provider. The published build contains no stand-in.
 9. The callbacks are slowed per client, as sign-in is. Kairan keeps the provider's stable id, the verified
    email and when it was linked; it keeps no provider token, name or picture.
+10. **Deleting an account deletes its provider links**, so the address they hold is gone with it, and a
+    provider sign-in never reaches a deleted account. The `state` cookie names which flow started it,
+    signing in or connecting, and for connecting, which account, so one flow can never finish the other.
 
 ## Consequences
 

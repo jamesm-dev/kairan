@@ -3,7 +3,7 @@ title: Sign-In With Google And GitHub
 created: 2026-12-21
 updated: 2026-12-21
 tags: [epic, access]
-status: planned
+status: done
 theme: People And Agents
 phase: 5
 sources: [Google And GitHub Sign-In]
@@ -18,10 +18,10 @@ who joins or starts a team, and the sign-in page offers nothing that does not wo
 
 ## Acceptance criteria
 
-- [ ] "Continue with Google" and "Continue with GitHub" sign a person in, checking state and PKCE, trusting only a verified email and the provider's stable id; each button shows only when its provider is set up, and "Coming soon" is gone (5 pts) ^tsk-35b451
-- [ ] A first sign-in with a provider follows the sign-up rules: an invite link joins that team, an approved request's link starts their team, anything else makes a solo account (3 pts) ^tsk-1d4eb6
-- [ ] An address that already has an account is never joined to a provider by itself: the person signs in as they always did and connects Google or GitHub on Account, where they can also disconnect it, never leaving the account with no way in (3 pts) ^tsk-5c104c
-- [ ] On a laptop and in tests, a local stand-in plays Google and GitHub, so the whole flow runs with neither; the four provider settings are in `.env.example` with empty values (2 pts) ^tsk-009456
+- [x] "Continue with Google" and "Continue with GitHub" sign a person in, checking state and PKCE, trusting only a verified email and the provider's stable id; each button shows only when its provider is set up, and "Coming soon" is gone — verified by sign-in/state.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and accounts.e2e.ts, 3af5b58, 0f2ba2d and c10b288 (5 pts) ^tsk-35b451
+- [x] A first sign-in with a provider follows the sign-up rules: an invite link joins that team, an approved request's link starts their team, anything else makes a solo account — verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58 (3 pts) ^tsk-1d4eb6
+- [x] An address that already has an account is never joined to a provider by itself: the person signs in as they always did and connects Google or GitHub on Account, where they can also disconnect it, never leaving the account with no way in — verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58 (3 pts) ^tsk-5c104c
+- [x] On a laptop and in tests, a local stand-in plays Google and GitHub, so the whole flow runs with neither; the four provider settings are in `.env.example` with empty values — verified by sign-in/providers.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and netlify.smoke.ts, 3af5b58 and c10b288 (2 pts) ^tsk-009456
 
 ## Approach
 

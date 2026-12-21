@@ -128,8 +128,8 @@ read-only link. Run `pnpm dev` in `app/`; everyone in the demo uses the password
    solo account and its recovery codes. An address that already has an account is never joined by itself: sign
    in as usual, then connect Google or GitHub under Account, **How you sign in**. Published, the real providers
    are used once their four settings are set (`.env.example`), and the stand-in does not exist.
-5. **Make someone a site admin** (published, on Supabase): the command below, against the database. Nothing on a
-   page can do it.
+5. **Make someone a site admin** (published, on Supabase): the command under **Who answers requests for access**,
+   below, run against the database. Nothing on a page can do it.
 
 The proofs: `tests/access-requests.e2e.ts`, `tests/solo.e2e.ts`, `tests/public-link.e2e.ts`,
 `tests/sign-in-providers.e2e.ts`, and the unit tests in `src/lib/server/access-requests/`, `links/`, `sign-in/`

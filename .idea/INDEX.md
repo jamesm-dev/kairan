@@ -10,10 +10,11 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 50 ideas across 9 themes ·
-> 25 epics in 6 phases · 169 tasks, 143 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> 25 epics in 6 phases · 169 tasks, 159 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
 > (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
-> release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), with the rest waiting for the owner and the release.
+> release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day on their branch,
+> with the rest waiting for the owner and the release.
 
 ## Themes
 
@@ -155,6 +156,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0043 Resend Email And OpenAI As Second AI Company]]
 - [[ADR-0044 Invite-Only Teams And Solo Accounts]]
 - [[ADR-0045 Sign-In With Google And GitHub]]
+- [[ADR-0046 Routes Stay In The Browser]]
 
 ## Sessions
 

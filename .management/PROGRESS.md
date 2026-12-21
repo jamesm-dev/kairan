@@ -18,16 +18,16 @@ Dashboard: /management, dev only
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 76/76 | verified |
 | 2 | Settle clashes | 13/16 | in-progress |
-| 3 | Agents join in | 26/29 | in-progress |
+| 3 | Agents join in | 27/30 | in-progress |
 | 4 | Owners and upkeep | 11/11 | verified |
-| 5 | Ready for a real team | 9/10 | in-progress |
+| 5 | Ready for a real team | 24/25 | in-progress |
 
 ## Deployment readiness — Phase 0
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,007 unit and 581 browser tests ran on the owner's laptop on the Phase 5 code at f8ed8ee, at its push on 2026-12-20: every unit test and 522 browser tests passed, 59 skipped, none failed. The full run before it, at 443ae7d, had 3 browser tests fail that passed alone; the Costs test now lets each page settle (c9e0622). The first two tries at the push found a unit test whose stand-in for the API dropped idle connections (41cf38b), and two browser tests that other tests disturbed besides a real layout slip, the Kairan style switch falling out from under the pencil (7a42e4c). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the Phase 5 code, 2026-12-20
+- [x] **Tests** — 2,170 unit and 620 browser tests ran on the owner's laptop on the invite-only code at c10b288, 2026-12-21: every unit test and 560 browser tests passed, 59 skipped, and one failed: the team owner's accessibility check on iPhone, whose browser lost its connection to the test server mid-page; run alone it passed. The full run before it found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the invite-only code at c10b288, 2026-12-21
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -95,6 +95,7 @@ Built on 2026-12-20 and merged into develop in #52: every task done and every ex
 - [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
+- [x] Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules. — verified by access-requests.e2e.ts (asked, approved, and the link starts the team, once), solo.e2e.ts (a plain sign-up has no team, no Team page and no checks, and keeps its documents apart after joining one), public-link.e2e.ts, sign-in-providers.e2e.ts (a first Google sign-in is a solo account; an existing address is never joined by itself) and access.e2e.ts (every route, by these rules), with solo-routes.test.ts, editor/solo.test.ts, links.test.ts, sign-in.test.ts and mcp/tools.test.ts, 3af5b58, 0f2ba2d and c10b288, 2026-12-21
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
-Built on 2026-12-20 and merged into develop in #54: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes, all on this computer with the demo people. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes), and the month with a real team, at release. Migrations 0019 and 0020 are on Supabase since 2026-12-21.
+Built on 2026-12-20 and merged into develop in #54: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes. On 2026-12-21 the owner added invite-only teams, solo accounts with public read-only links, and Google and GitHub sign-in; they are built on their branch with Resend email and an OpenAI adapter, all on this computer with the demo people and a stand-in for Google and GitHub. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes); the Resend account and domain and the Google and GitHub apps, which only the owner can make; and the month with a real team, at release. Migrations 0019 and 0020 are on Supabase since 2026-12-21; 0021 and 0022 are not yet.

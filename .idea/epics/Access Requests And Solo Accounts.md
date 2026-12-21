@@ -3,7 +3,7 @@ title: Access Requests And Solo Accounts
 created: 2026-12-21
 updated: 2026-12-21
 tags: [epic, access]
-status: planned
+status: done
 theme: People And Agents
 phase: 5
 sources: [Invite-Only Teams And Access Requests, Solo Accounts]
@@ -19,13 +19,13 @@ tools.
 
 ## Acceptance criteria
 
-- [ ] Anyone can ask for access on a public page with an email, a role and a company or team name; a second request from the same address updates the waiting one, and the page is slowed per client as sign-in is (3 pts) ^tsk-25fb86
-- [ ] A site admin is made only by a command run against the database, never by a page or a setting; site admins see the waiting requests on an Access requests page and approve or decline each, and each decision keeps who made it and when (3 pts) ^tsk-50f90e
-- [ ] Approving makes a one-time link, open 7 days and kept only as a hash, shown once to copy and emailed when an email service is set; the link finishes signing up, or signs in, that address and starts a new team named from the request, with them as its owner (5 pts) ^tsk-8fa1b2
-- [ ] Signing up with no invite and no approved link makes a solo account: no team, no Team page, no AI checks, no assistant keys, no team settings on Account; starting a team without an approved link is gone, proven route by route (5 pts) ^tsk-ff1499
-- [ ] A solo account creates, edits, downloads and archives its own documents with only itself on them, no people, roles or departments to choose, and every change goes through `record()` (5 pts) ^tsk-e287c9
-- [ ] A solo account invited into a team joins it with the same sign-in; its own documents stay its own, readable by it alone, and appear apart from the team's (3 pts) ^tsk-1ef96c
-- [ ] The migration, a solo demo person and a site admin in the seed, and the privacy page and the help say what a solo account is and what happens to its documents when the account is deleted (2 pts) ^tsk-71a656
+- [x] Anyone can ask for access on a public page with an email, a role and a company or team name; a second request from the same address updates the waiting one, and the page is slowed per client as sign-in is — verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58 (3 pts) ^tsk-25fb86
+- [x] A site admin is made only by a command run against the database, never by a page or a setting; site admins see the waiting requests on an Access requests page and approve or decline each, and each decision keeps who made it and when — verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58 (3 pts) ^tsk-50f90e
+- [x] Approving makes a one-time link, open 7 days and kept only as a hash, shown once to copy and emailed when an email service is set; the link finishes signing up, or signs in, that address and starts a new team named from the request, with them as its owner — verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58 (5 pts) ^tsk-8fa1b2
+- [x] Signing up with no invite and no approved link makes a solo account: no team, no Team page, no AI checks, no assistant keys, no team settings on Account; starting a team without an approved link is gone, proven route by route — verified by solo-routes.test.ts, solo.e2e.ts and access.e2e.ts, 3af5b58 (5 pts) ^tsk-ff1499
+- [x] A solo account creates, edits, downloads and archives its own documents with only itself on them, no people, roles or departments to choose, and every change goes through `record()` — verified by editor/solo.test.ts and solo.e2e.ts, 3af5b58 (5 pts) ^tsk-e287c9
+- [x] A solo account invited into a team joins it with the same sign-in; its own documents stay its own, readable by it alone, and appear apart from the team's — verified by editor/solo.test.ts, mcp/tools.test.ts and solo.e2e.ts, 3af5b58 and 0f2ba2d (3 pts) ^tsk-1ef96c
+- [x] The migration, a solo demo person and a site admin in the seed, and the privacy page and the help say what a solo account is and what happens to its documents when the account is deleted — verified by privacy.test.ts, editor/solo.test.ts and accounts.test.ts, 3af5b58 (2 pts) ^tsk-71a656
 
 ## Approach
 

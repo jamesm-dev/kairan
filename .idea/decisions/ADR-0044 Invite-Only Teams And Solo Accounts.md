@@ -60,7 +60,9 @@ The owner's rules, 2026-12-21, with the parts they left open settled here:
 2. **Anyone can ask for access** on a public page with an email, a role and a company or team name. One
    address has at most one waiting request: asking again updates it. The page is slowed per client, as
    sign-in is ([[ADR-0042 The Phase 5 Security Review]]). A request asked again after a decline waits
-   again, and the admin sees the earlier decline.
+   again, and the admin sees the earlier decline; a waiting request changed by asking again shows when it
+   was changed. A request is removed 180 days after it is declined, or after its link is used or runs out:
+   the privacy page says so.
 3. **A site admin is made only by a command** that whoever runs Kairan runs against the database, which
    marks one account, and another that unmarks it. Never a page and never a setting, for the reason in the
    options. A site admin sees an Access requests page; for anyone else it does not exist (404).
@@ -79,8 +81,9 @@ The owner's rules, 2026-12-21, with the parts they left open settled here:
    departments.
 6. **A solo document** has no team and names its owner. Only its owner reads or changes it. Making a
    draft official needs no round, since nobody else is asked; every change still goes through `record()`
-   with its event ([[ADR-0005 One Event Log With Current-State Tables]]). The public example stays the one document of no
-   team with no owner.
+   with its event ([[ADR-0005 One Event Log With Current-State Tables]]), naming no team, so no team's full
+   copy ever holds a solo document's words, even after its owner joins a team. The public example stays the
+   one document of no team with no owner.
 7. **A solo account invited into a team** joins it with the same sign-in. Its own documents stay its own,
    shown apart from the team's, and never become the team's. Leaving the team makes it solo again.
 8. **A solo document's link** opens for anyone at all, read-only, with no account. One live link per

@@ -1,7 +1,7 @@
 ---
 title: BLOCKERS
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [blockers, management]
 status: active
 ---
