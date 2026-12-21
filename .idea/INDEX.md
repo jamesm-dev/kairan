@@ -13,7 +13,7 @@ status: active
 > 25 epics in 6 phases · 169 tasks, 159 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
 > (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
-> release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day on their branch,
+> release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day and merged into develop (#57),
 > with the rest waiting for the owner and the release.
 
 ## Themes

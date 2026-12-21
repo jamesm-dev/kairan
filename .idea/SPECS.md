@@ -402,17 +402,19 @@ document. Then a security review of the whole app ([[ADR-0042 The Phase 5 Securi
 
 ### 2026-12-21 — Phase 5, invite-only teams, solo accounts, public links and Google and GitHub sign-in
 
-Built on the branch `invite-only-access`, at the owner's request of the same day ("it should only be via
+Built on the branch `invite-only-access` and merged into develop in #57, at the owner's request of the same day ("it should only be via
 invite"), with the owner's answers to the open questions: a link opens for anyone, read-only; an approved
 request starts the person's own team; a solo account invited later joins with the same sign-in; and the
 "Coming soon" buttons made to work, both. In a194deb the plan and migration 0021; in ec4391f Resend and the
 OpenAI adapter; in 3af5b58 access requests, solo accounts, public links and Google and GitHub sign-in; in 0f2ba2d
-and c10b288 what the security review and the checks asked for afterwards, the script budget among them.
+and c10b288 what the security review and the checks asked for afterwards, the script budget among them; in
+d437f41 a public link test that lets a 404 page finish loading before the next visit.
 
 - **Ran:** lint, types, 2,170 unit tests, the build and the Netlify check, all green; the Netlify check now also
   proves the published build has no sign-in stand-in and no provider not set up. Of the browser tests, 560 passed
   and 59 were skipped. One, the team owner's accessibility check on iPhone, lost its connection to the test
-  server mid-page; run alone it passed.
+  server mid-page; run alone it passed. At the push of d437f41, the last commit, every browser test passed: 561,
+  with 59 skipped.
 - **Performance budget:** the document page's scripts read 80.2 KB with the new pages, over the 80 KB budget:
   each page lengthens the route list every page carries, and the public link page split the document text's
   view into a file of its own. One page for both sign-in callbacks, and that view kept in the document page's
@@ -421,8 +423,8 @@ and c10b288 what the security review and the checks asked for afterwards, the sc
   82.9, 105.2 and 104.0 ms and the slow-4G open 1.38, 1.24 and 1.38 s.
 - **Not done:** the Resend account, a sending address and a domain, and the Google and GitHub apps: only the
   owner can make them, and each has its settings in `.env.example`. The paid scoring run that would offer a model
-  for a team's own key, Claude or OpenAI, waits for the owner's yes. Migrations 0021 and 0022 are not on
-  Supabase. Nothing is deployed.
+  for a team's own key, Claude or OpenAI, waits for the owner's yes. Migrations 0021 and 0022 are on
+  Supabase since 2026-12-21, with the owner's yes. Nothing is deployed.
 - **Added to the plan:** [[ADR-0043 Resend Email And OpenAI As Second AI Company]],
   [[ADR-0044 Invite-Only Teams And Solo Accounts]] and [[ADR-0045 Sign-In With Google And GitHub]], accepted
   with what the build settled, and [[ADR-0046 Routes Stay In The Browser]].
