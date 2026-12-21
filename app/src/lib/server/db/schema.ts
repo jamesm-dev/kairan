@@ -55,7 +55,11 @@ export const document = kairan.table(
 		// Two documents of a team never share a title, whatever the case.
 		uniqueIndex('document_team_title')
 			.on(t.organizationId, sql`lower(${t.title})`)
-			.where(sql`${t.organizationId} is not null`)
+			.where(sql`${t.organizationId} is not null`),
+		// A solo document (ADR-0044) has no team and names its owner; one person's never share a title either.
+		uniqueIndex('document_solo_title')
+			.on(t.ownerAccountId, sql`lower(${t.title})`)
+			.where(sql`${t.organizationId} is null and ${t.ownerAccountId} is not null`)
 	]
 );
 
@@ -165,7 +169,10 @@ export const account = kairan.table(
 		createdAt: instant('created_at').notNull(),
 		// Set when the person deleted their account (ADR-0021): the row stays for the record to point at,
 		// emptied of its email and password.
-		deletedAt: instant('deleted_at')
+		deletedAt: instant('deleted_at'),
+		// Whoever runs Kairan, who answers requests for access (ADR-0044). Set only by a command run against the
+		// database, never by a page or a setting: an email address is not checked, so it proves nothing.
+		siteAdmin: boolean('site_admin').notNull().default(false)
 	},
 	(t) => [uniqueIndex('account_email').on(t.email)]
 );
@@ -1013,3 +1020,87 @@ export const emailOutbox = kairan.table('email_outbox', {
 	link: text('link').notNull(),
 	createdAt: instant('created_at').notNull()
 });
+
+/**
+ * A request for access (ADR-0044). Anyone may ask, with an email, a role and a team name; a site admin approves
+ * or declines it. An approval's link, kept only as the SHA-256 of its token, lets that address finish signing up
+ * and starts a new team named from the request, with them as its owner. One waiting request per address.
+ */
+export const accessRequest = kairan.table(
+	'access_request',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		// Trimmed and lowercased, as an account's.
+		email: text('email').notNull(),
+		role: text('role').notNull(),
+		teamName: text('team_name').notNull(),
+		askedAt: instant('asked_at').notNull(),
+		status: text('status').notNull().default('waiting'),
+		decidedAt: instant('decided_at'),
+		decidedBy: uuid('decided_by').references(() => account.id),
+		linkHash: text('link_hash'),
+		linkExpiresAt: instant('link_expires_at'),
+		usedAt: instant('used_at'),
+		// The team the link started, once it was used.
+		organizationId: uuid('organization_id').references(() => organization.id)
+	},
+	(t) => [
+		index('access_request_email').on(t.email),
+		uniqueIndex('access_request_one_waiting')
+			.on(t.email)
+			.where(sql`${t.status} = 'waiting'`),
+		uniqueIndex('access_request_link').on(t.linkHash),
+		check('access_request_status', sql`${t.status} in ('waiting', 'approved', 'declined')`),
+		check('access_request_decided', sql`(${t.status} = 'waiting') = (${t.decidedAt} is null)`),
+		check('access_request_link', sql`${t.linkHash} is null or ${t.status} = 'approved'`),
+		check('access_request_used', sql`${t.usedAt} is null or ${t.organizationId} is not null`)
+	]
+);
+
+/**
+ * A solo document's public, read-only link (ADR-0044): anyone who has it reads the title and official text. Only
+ * the SHA-256 of its token is stored. At most one is live per document; stopping it ends it at once. A trigger
+ * (migration 0021) refuses one for a team's document.
+ */
+export const documentLink = kairan.table(
+	'document_link',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		documentId: uuid('document_id')
+			.notNull()
+			.references(() => document.id),
+		tokenHash: text('token_hash').notNull(),
+		madeAt: instant('made_at').notNull(),
+		stoppedAt: instant('stopped_at')
+	},
+	(t) => [
+		uniqueIndex('document_link_token').on(t.tokenHash),
+		uniqueIndex('document_link_one_live')
+			.on(t.documentId)
+			.where(sql`${t.stoppedAt} is null`)
+	]
+);
+
+/**
+ * A Google or GitHub account that signs in to a Kairan account (ADR-0045), keyed on the provider's stable id
+ * (Google's sub, GitHub's numeric id), never on the email. One Kairan account per provider account, and at most
+ * one of each provider per Kairan account. No provider token, name or picture is kept.
+ */
+export const signInLink = kairan.table(
+	'sign_in_link',
+	{
+		provider: text('provider').notNull(),
+		subject: text('subject').notNull(),
+		accountId: uuid('account_id')
+			.notNull()
+			.references(() => account.id),
+		// The verified email the provider gave when it was linked.
+		email: text('email').notNull(),
+		linkedAt: instant('linked_at').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.provider, t.subject] }),
+		uniqueIndex('sign_in_link_account').on(t.accountId, t.provider),
+		check('sign_in_link_provider', sql`${t.provider} in ('google', 'github')`)
+	]
+);

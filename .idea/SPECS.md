@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-20
+updated: 2026-12-21
 tags: [specs, project]
 status: active
 ---
@@ -59,6 +59,11 @@ The second half of that number is a proposal; the spec gives the signal without 
   [[Email When Nobody Is Listening]]
 - [[Gated Documents And Overrides]], [[Reopening Approved Lines]], [[Freshness And Draft Warnings]]
 - [[Own AI Key Per Workspace]], [[Safe To Rely On]]
+- [[Access Requests And Solo Accounts]], [[Public Links For Solo Documents]], [[Sign-In With Google And GitHub]]
+
+The last three joined v1 on 2026-12-21, before the release, at the owner's request: a team only by invite or an
+approved request, everyone else a solo account sharing by public link, and Google and GitHub sign-in. See
+[[ADR-0044 Invite-Only Teams And Solo Accounts]] and [[ADR-0045 Sign-In With Google And GitHub]].
 
 ## Non-goals
 
@@ -91,7 +96,7 @@ Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resol
 | Package manager | pnpm 12, pinned in `packageManager` | Catches undeclared dependencies; quick in CI. Costs one more tool. | npm — already there, allows undeclared imports. |
 | Database | Supabase Postgres, reached only by the server; PGlite in development and tests | Closing a round needs transactions and row locks, and the log needs a trigger that refuses edits. Costs: no backups and a pause after a quiet week on the free plan. See [[ADR-0001 Same Hosting As Payday]]. | SQLite — no disk on Netlify. A document store — no row locks across records. |
 | Data access / migrations | Drizzle ORM 0.45 with the `postgres` driver; checked-in SQL migrations run by the deploy | Typed queries close to SQL, and migrations a person can read. Costs two dependencies. Payday had to stay on `postgres` 3.4.9; rechecked at setup, 4.3.0 works with Drizzle 0.45.4 (migrations, seed and both jobs run over a real connection). | Prisma — heavier client. Raw SQL — no typed schema. |
-| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links | No outside service for signing in. Email arrives in Phase 3 for notices only, never for sign-in ([[ADR-0024 Live Notices To People And Their Assistants]]). Costs: the security work is ours, and no emailed reset. See [[ADR-0003 Password Sign-In And Invite Links]]. | Google sign-in, emailed links, Supabase Auth — each adds a service or a lock-in. |
+| Auth | Email and password (scrypt, `node:crypto`), database sessions, recovery codes, invite links; Google and GitHub sign-in by the authorization code flow with PKCE, by hand | A team only by invite or approved request; anyone else is a solo account ([[ADR-0044 Invite-Only Teams And Solo Accounts]]). Google and GitHub added by the owner on 2026-12-21, keyed on each provider's stable id and never joined to an account by matching the email ([[ADR-0045 Sign-In With Google And GitHub]], superseding [[ADR-0003 Password Sign-In And Invite Links]]). Costs: two provider apps to set up, and the security work is ours. | A sign-in library — a dependency in the most sensitive path. Emailed links, Supabase Auth — a service or a lock-in. |
 | Mediator | Claude through `@anthropic-ai/sdk`, structured output; `claude-opus-5-5` until the spike decides | The biggest risk deserves the strongest default, then evidence. Costs money per check, paid by the owner. See [[ADR-0002 Claude As The V1 Mediator]]. | Several providers at once — multiplies the testing. Text comparison alone — cannot see that "day 1" and "before they start" clash. |
 | Background work | Netlify scheduled and background functions | Deadlines close with nobody there; AI checks outlast a page load. Costs being safe to run twice. See [[ADR-0007 Deadlines Close On Schedule And On Read]] and [[ADR-0008 The Mediator Runs After Submit And Only Advises]]. | A queue service — another account for a small volume. |
 | Agent interface | MCP over HTTP with `@modelcontextprotocol/sdk` | The spec requires it, with the same actions as the web app. See [[ADR-0009 Personal Access Tokens For Agents]]. | A plain API — every agent would need its own adapter. |
@@ -190,7 +195,7 @@ erDiagram
 |---|---|---|---|
 | 1 | Hosting and database | Netlify and Supabase, free plans. Chosen by the owner | [[ADR-0001 Same Hosting As Payday]] |
 | 2 | Mediator AI | Claude on the owner's key. Chosen by the owner | [[ADR-0002 Claude As The V1 Mediator]] |
-| 3 | Sign-in | Password and invite links. Chosen by the owner | [[ADR-0003 Password Sign-In And Invite Links]] |
+| 3 | Sign-in | Password and invite links. Chosen by the owner. On 2026-12-21 the owner added Google and GitHub, and a team only by invite or approved request | [[ADR-0003 Password Sign-In And Invite Links]], superseded by [[ADR-0045 Sign-In With Google And GitHub]]; [[ADR-0044 Invite-Only Teams And Solo Accounts]] |
 | 4 | What a line is | One step is one section. Superseded by 14 | [[ADR-0004 One SOP Step Is One Section]] |
 | 5 | The record | One log beside state tables | [[ADR-0005 One Event Log With Current-State Tables]] |
 | 6 | Gaps in the twelve rules | Ten answers | [[ADR-0006 Rules The Spec Leaves Open]] |
@@ -214,7 +219,8 @@ erDiagram
 > [!question]
 > - Do daily rounds and 48-hour deadlines suit most teams? Is 90 days right for freshness?
 > - Price points for the two plans, and which models join the supported list.
-> - Is kairanhq.com owned? A free `netlify.app` address works until then.
+> - Is kairanhq.com owned? Not yet (the owner, 2026-12-21): Kairan goes live on a free `netlify.app` address,
+>   and email waits for a domain ([[ADR-0043 Resend Email And OpenAI As Second AI Company]]).
 > - Does the Claude app accept a personal access token?
 
 > [!warning] Building before the interviews
@@ -243,6 +249,9 @@ erDiagram
 | [[Reopen With A Reason]] | [[Reopening Approved Lines]] | 4 |
 | [[Freshness Checks]], [[Draft Collision Warnings]] | [[Freshness And Draft Warnings]] | 4 |
 | [[Bring Your Own AI Key]] | [[Own AI Key Per Workspace]] | 5 |
+| [[Invite-Only Teams And Access Requests]], [[Solo Accounts]] | [[Access Requests And Solo Accounts]] | 5 |
+| [[Public Read-Only Links]] | [[Public Links For Solo Documents]] | 5 |
+| [[Google And GitHub Sign-In]] | [[Sign-In With Google And GitHub]] | 5 |
 
 ## Setup log
 

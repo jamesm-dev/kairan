@@ -19,7 +19,7 @@ status: active
 | 2 | Settle clashes | Contradictions are caught, relayed and settled by the people involved | in-progress |
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | in-progress |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | verified |
-| 5 | Ready for a real team | Own AI keys, backups, cost limits, and a month of real use | in-progress |
+| 5 | Ready for a real team | Own AI keys, backups, cost limits, invite-only teams and Google or GitHub sign-in, and a month of real use | in-progress |
 
 Phase status: `planned` → `in-progress` → `verified` (`/setup`: every criterion it can check is met) →
 `done` (`/ship`: the release is live).
@@ -241,13 +241,14 @@ her reason."
 
 **Goal.** A team outside the project runs a real SOP on Kairan for a month and trusts it.
 
-**Epics.** [[Own AI Key Per Workspace]] · [[Safe To Rely On]]
+**Epics.** [[Own AI Key Per Workspace]] · [[Safe To Rely On]] · [[Access Requests And Solo Accounts]] · [[Public Links For Solo Documents]] · [[Sign-In With Google And GitHub]]
 
 **Exit criteria**
 - [x] A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20
 - [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
+- [ ] Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules.
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
 > [!note] Built on 2026-12-20, merged into develop in #54
@@ -255,6 +256,14 @@ her reason."
 > open serious finding. What remains needs the owner: a paid scoring run on the held-back set, so a model can be
 > offered for a team's own key (TSK-1AA277), and the month with a real team, at release. Migrations 0019 and
 > 0020 are on Supabase since 2026-12-21, with the owner's yes. Nothing is deployed.
+
+> [!note] Three epics added on 2026-12-21, before the release
+> At the owner's request: a team only by invite or an approved request, with a public request form and a
+> site admin who approves; everyone else a solo account whose documents are its own, shared only by a
+> public read-only link; and the "coming soon" Google and GitHub sign-in made real. They add one exit
+> criterion and about two days before the release. See [[ADR-0044 Invite-Only Teams And Solo Accounts]] and
+> [[ADR-0045 Sign-In With Google And GitHub]]. The same day the owner chose Resend for email and OpenAI as
+> the second AI company ([[ADR-0043 Resend Email And OpenAI As Second AI Company]]).
 
 **Demo.** "This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on
 day 3, and found out."
