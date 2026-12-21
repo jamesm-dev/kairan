@@ -48,6 +48,9 @@ test('a new address signs in with Google: recovery codes, then a dashboard with 
 	await playProvider(page, 'Google', email);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
 	expect(await page.getByRole('listitem').allTextContents()).toHaveLength(10);
+	// It sends no script, so it can never load itself again and find its one-time sign-in used (+page.ts).
+	expect(await page.locator('script').count()).toBe(0);
+	await expect(page.getByRole('banner')).toBeHidden();
 	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
 	// Solo: no team page in the sidebar (ADR-0044).

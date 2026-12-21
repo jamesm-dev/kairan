@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
 	import type { CallbackData } from '#lib/server/sign-in/routes.ts';
 
 	/**
 	 * What a provider's callback page shows when it did not redirect (ADR-0045, TSK-35B451): why the sign-in
-	 * stopped, or a new account's recovery codes, shown once as the sign-in page's codes step shows them.
+	 * stopped, or a new account's recovery codes, shown once as the sign-in page's codes step shows them. It sends
+	 * no script (the route's +page.ts), so everything here is plain HTML.
 	 */
 	let { data }: { data: CallbackData } = $props();
 
@@ -14,11 +13,6 @@
 		'inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-ink bg-ink px-4 font-semibold text-paper no-underline not-disabled:hover:bg-ink/85';
 	const quiet = 'underline underline-offset-2';
 	const heading = 'text-[clamp(1.75rem,6vw,2.5rem)] tracking-[-0.02em]';
-
-	// The account was made while this page was loading, so the header learns who is signed in now.
-	onMount(() => {
-		if (data.ok) void invalidate('app:account');
-	});
 </script>
 
 <svelte:head>
