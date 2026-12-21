@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-21
+updated: 2026-12-22
 tags: [progress, management]
 status: active
 ---
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,170 unit and 620 browser tests ran on the owner's laptop on the invite-only code at c10b288, 2026-12-21: every unit test and 560 browser tests passed, 59 skipped, and one failed: the team owner's accessibility check on iPhone, whose browser lost its connection to the test server mid-page; run alone it passed. The full run before it found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop for the invite-only code at c10b288, 2026-12-21
+- [x] **Tests** — 2,170 unit and 620 browser tests ran on the owner's laptop at 49993a8, the last commit merged into develop (#58), 2026-12-21: every unit test and 561 browser tests passed, 59 skipped, none failed. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at 49993a8, merged into develop in #58, 2026-12-21
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
