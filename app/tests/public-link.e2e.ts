@@ -72,6 +72,9 @@ test('TSK-692F6B a solo owner shares a document by link, it reads signed out, an
 		const second = await page.getByLabel('Your link').inputValue();
 		expect(second).not.toBe(link);
 		expect((await reader.goto(link))?.status()).toBe(404);
+		// Let the error page's script settle: on iPhone the next visit could otherwise be cut short by this page's own
+		// start-up ("interrupted by another navigation").
+		await reader.waitForLoadState('networkidle');
 		expect((await reader.goto(second))?.status()).toBe(200);
 
 		// Turned off, it is a 404.
