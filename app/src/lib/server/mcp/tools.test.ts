@@ -19,7 +19,7 @@ import { at, shops, T0 } from '#lib/server/rounds/shop.fixture.ts';
 import { createAccount } from '#lib/server/accounts/index.ts';
 import { createDocument } from '#lib/server/editor/index.ts';
 import { createInvite, joinWithInvite, NOT_FOUND, removeMember } from '#lib/server/team/index.ts';
-import { call, keyFor } from './call.fixture.ts';
+import { call, keyFor, post, rpc } from './call.fixture.ts';
 
 const CHANGED = '1. Open the shop\n2. Count the till twice\n3. Lock the door\n';
 const BEN_WHY = 'The till was out by ten pounds on Friday.';
@@ -384,6 +384,28 @@ describe('the tools an assistant has', () => {
 		expect(JSON.stringify(listed.documents)).not.toContain(mine.id);
 		// The team's own document is still there for the same key.
 		expect((await call(db(), key.token, 'read_document', { documentId: s.id })).ok).toBe(true);
+	});
+
+	it('ADR-0044 every tool names a document only as documentId, the one name the solo guard reads', async () => {
+		const s = await world.shop(['Editor']);
+		const key = await keyFor(db(), s.owner, 'Lister');
+		const listed = await post(db(), rpc('tools/list'), { token: key.token });
+		const tools = (
+			listed.body as {
+				result: {
+					tools: { name: string; inputSchema?: { properties?: Record<string, unknown> } }[];
+				};
+			}
+		).result.tools;
+		expect(tools.length).toBeGreaterThan(0);
+		// A tool that took a document under another name would pass a solo document by the guard in server.ts.
+		for (const tool of tools) {
+			const names = Object.keys(tool.inputSchema?.properties ?? {});
+			expect(
+				names.filter((n) => /doc/i.test(n) && n !== 'documentId'),
+				tool.name
+			).toEqual([]);
+		}
 	});
 
 	it('save_draft keeps a private draft and writes nothing in the record; a stranger cannot', async () => {

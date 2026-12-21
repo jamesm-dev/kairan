@@ -34,6 +34,26 @@ export function authorizeUrl(
 	return url.toString();
 }
 
+/** The answer's text, or null once it passes MOST_BYTES: a large answer is never read whole. */
+async function readCapped(response: Response): Promise<string | null> {
+	if (Number(response.headers.get('content-length')) > MOST_BYTES) return null;
+	if (!response.body) return '';
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > MOST_BYTES) {
+			await reader.cancel();
+			return null;
+		}
+		chunks.push(value);
+	}
+	return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 /** One request, its JSON answer or null: any failure, a timeout, a redirect or a large answer is null. */
 async function ask(fetchFn: Fetch, url: string, init: RequestInit): Promise<unknown> {
 	try {
@@ -43,9 +63,8 @@ async function ask(fetchFn: Fetch, url: string, init: RequestInit): Promise<unkn
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 		});
 		if (!response.ok) return null;
-		const body = await response.text();
-		if (body.length > MOST_BYTES) return null;
-		return JSON.parse(body) as unknown;
+		const body = await readCapped(response);
+		return body === null ? null : (JSON.parse(body) as unknown);
 	} catch {
 		return null;
 	}

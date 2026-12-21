@@ -214,6 +214,29 @@ describe('sign in with a provider', () => {
 				vi.useRealTimers();
 			}
 		});
+
+		it('stops reading an answer past 64 KB, and never reads the rest', async () => {
+			let pulled = 0;
+			// An answer with no end: it would never finish if it were read whole.
+			const endless = () =>
+				Promise.resolve(
+					new Response(
+						new ReadableStream<Uint8Array>({
+							pull(controller) {
+								pulled += 1;
+								controller.enqueue(new Uint8Array(16 * 1024).fill(32));
+							}
+						})
+					)
+				);
+			const got = await identify(
+				stub.config('google'),
+				{ code: CODE, verifier: 'v', redirectUri: 'r' },
+				endless
+			);
+			expect(got).toEqual({ ok: false, reason: 'exchange' });
+			expect(pulled).toBeLessThan(10);
+		});
 	});
 
 	describe('TSK-35B451 state, cookie and flow', () => {
