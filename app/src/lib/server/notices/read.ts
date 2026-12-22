@@ -432,19 +432,28 @@ export async function markRead(
 	return { documentId: row.documentId, readable };
 }
 
-/** Marks these of the person's own notices read: what they have already been shown in another form. */
+/**
+ * Marks these of the person's own notices read: what they have already been shown in another form. With
+ * `documentId`, only those about that document: the rest of a row the person opened.
+ */
 export async function markManyRead(
 	db: Db,
 	accountId: string,
 	noticeIds: number[],
-	now: Date
+	now: Date,
+	documentId?: string
 ): Promise<void> {
 	if (noticeIds.length === 0) return;
 	await db
 		.update(notice)
 		.set({ readAt: now })
 		.where(
-			and(eq(notice.accountId, accountId), inArray(notice.id, noticeIds), isNull(notice.readAt))
+			and(
+				eq(notice.accountId, accountId),
+				inArray(notice.id, noticeIds),
+				isNull(notice.readAt),
+				documentId === undefined ? undefined : eq(notice.documentId, documentId)
+			)
 		);
 }
 

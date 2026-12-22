@@ -15,6 +15,9 @@ import { actingThrough, withEvidence } from '#lib/server/agents/acting.ts';
 import { memberOf, removeMember } from '#lib/server/team/index.ts';
 import { record } from '#lib/server/db/record.ts';
 import { sectionsOf } from '#lib/server/editor/sections.ts';
+import type { NoticeGroup } from '../../../routes/(app)/dashboard/groups.ts';
+import { CLAUDE_CHECKER_LABEL } from '#lib/clashes.ts';
+import { activityFor, dayIn, type Activity } from './activity.ts';
 import { markPickedUp, markRead, noticesFor, OTHER_SIDE, type NoticeItem } from './read.ts';
 
 // The pages ask for the database by name; here it is the one this test opened.
@@ -64,8 +67,8 @@ describe('the list of notices (TSK-4D2A02)', () => {
 			waiting: { answer: { id: string }[] };
 			notices: {
 				needs: NoticeItem[];
-				updates: NoticeItem[];
-				others: NoticeItem[];
+				updates: NoticeGroup[];
+				others: NoticeGroup[];
 				otherCount: number;
 			};
 		};
@@ -245,8 +248,17 @@ describe('the list of notices (TSK-4D2A02)', () => {
 			expect(row!.pickedUpAt).not.toBeNull();
 			// The owner made the document, so news on it is "on documents you work on", unread first seen.
 			const owner = await load(s.owner);
-			expect(owner.notices.updates.map((i) => i.kind)).toContain('submitted');
-			expect(owner.notices.updates.every((i) => i.documentId === s.id)).toBe(true);
+			// One row for the document, however many notices it has: the newest, and how many. What still waits for
+			// the owner's answer is in Needs you or the Waiting block instead, not in the row.
+			const listed = (await noticesFor(db(), s.owner, { limit: 20 })).items.filter(
+				(i) => !(i.needsYou && i.stillWaits)
+			);
+			expect(owner.notices.updates.map((g) => g.documentId)).toEqual([s.id]);
+			expect(owner.notices.updates[0]).toMatchObject({
+				count: listed.length,
+				ids: listed.map((i) => i.id)
+			});
+			expect(listed.map((i) => i.kind)).toContain('submitted');
 		});
 
 		it('keeps updates on other documents behind one link', async () => {
@@ -258,7 +270,7 @@ describe('the list of notices (TSK-4D2A02)', () => {
 			expect(page.notices.others).toEqual([]);
 			const more = await load(vi, '?others=1');
 			expect(more.notices.others.length).toBe(page.notices.otherCount);
-			expect(new Set(more.notices.others.map((i) => i.documentId))).toEqual(new Set([s.id]));
+			expect(more.notices.others.map((g) => g.documentId)).toEqual([s.id]);
 		});
 
 		it('notes that what it shows was picked up', async () => {
@@ -301,6 +313,100 @@ describe('the list of notices (TSK-4D2A02)', () => {
 			await markPickedUp(db(), cat, [mine.id], at(9));
 			const [row] = await db().select().from(notice).where(eq(notice.id, mine.id));
 			expect(row!.pickedUpAt).toBeNull();
+		});
+
+		it('TSK-0B2A6F opening a row marks the rest of its document read too, and nothing of another document', async () => {
+			const { s, vi } = await world();
+			const other = await world();
+			const all = (await noticesFor(db(), vi, { limit: 50 })).items;
+			const here = all.filter((i) => i.documentId === s.id);
+			const elsewhere = (await noticesFor(db(), other.vi, { limit: 50 })).items;
+			expect(here.length).toBeGreaterThan(0);
+			const [newest, ...rest] = here;
+			// A row sends the newest and the rest. One of someone else's, and one of another document, ride along.
+			const body = new URLSearchParams({ notice: String(newest!.id) });
+			for (const id of [...rest.map((i) => i.id), elsewhere[0]!.id])
+				body.append('also', String(id));
+			const sameAccountElsewhere = all.find((i) => i.documentId !== s.id);
+			if (sameAccountElsewhere) body.append('also', String(sameAccountElsewhere.id));
+			body.append('also', 'not a number');
+			await expect(
+				dashboard.actions.open!({
+					locals: { account: { id: vi } },
+					request: new Request('http://kairan.test/dashboard?/open', { method: 'POST', body })
+				} as never)
+			).rejects.toMatchObject({ status: 303 });
+			const after = (await noticesFor(db(), vi, { limit: 50 })).items;
+			expect(after.filter((i) => i.documentId === s.id).every((i) => !i.unread)).toBe(true);
+			if (sameAccountElsewhere)
+				expect(after.find((i) => i.id === sameAccountElsewhere.id)?.unread).toBe(true);
+			// Someone else's notice is theirs alone to mark.
+			expect((await noticesFor(db(), other.vi, { limit: 50 })).items[0]!.unread).toBe(true);
+		});
+
+		it('TSK-2DAEF9 counts what people did on the reader’s documents by the reader’s own day, one update however many entries, for a team member only', async () => {
+			const { s, vi } = await world();
+			const zone = 'Asia/Tokyo';
+			const today = (a: Activity) => a.days.at(-1)!;
+			const on = (a: Activity, day: string) => a.days.find((d) => d.day === day)!.count;
+			const sum = (a: Activity) => a.days.reduce((n, d) => n + d.count, 0);
+			const first = await activityFor(db(), vi, zone, at(1));
+			expect(first.days).toHaveLength(14);
+			expect(today(first).day).toBe(dayIn(at(1), zone));
+			expect(first.days[0]!.day).toBe('2026-12-03');
+			expect(today(first).documents).toContain('Shop rules');
+
+			const note = (
+				documentId: string,
+				organizationId: string,
+				actorLabel: string,
+				when: Date
+			) => ({
+				documentId,
+				organizationId,
+				type: 'document.note',
+				actorLabel,
+				at: when,
+				after: 'A note.'
+			});
+			const minuteAgo = new Date(at(1).getTime() - 60_000);
+			const other = await shop(['Editor']);
+			await record(
+				db(),
+				[
+					// Two entries of one person at one moment: one update.
+					note(s.id, s.orgId, 'Ben', minuteAgo),
+					note(s.id, s.orgId, 'Ben', minuteAgo),
+					// Kairan and the clash checker are not people at work.
+					note(s.id, s.orgId, 'Kairan', minuteAgo),
+					note(s.id, s.orgId, CLAUDE_CHECKER_LABEL, minuteAgo),
+					// Already the 16th in Tokyo, still the 15th in London.
+					note(s.id, s.orgId, 'Ben', new Date('2026-12-15T15:30:00Z')),
+					// Before the two weeks.
+					note(s.id, s.orgId, 'Ben', new Date('2026-11-20T10:00:00Z')),
+					// A document the reader cannot read.
+					note(other.id, other.orgId, 'Ben', minuteAgo)
+				],
+				() => Promise.resolve()
+			);
+			const second = await activityFor(db(), vi, zone, at(1));
+			expect(today(second).count).toBe(today(first).count + 2);
+			expect(sum(second)).toBe(sum(first) + 2);
+			expect(on(second, '2026-12-15')).toBe(0);
+			const london = await activityFor(db(), vi, 'Europe/London', at(1));
+			expect(on(london, '2026-12-15')).toBe(1);
+			expect(second.busiest).toEqual([{ id: s.id, title: 'Shop rules', count: sum(second) }]);
+
+			// The Dashboard shows it to a member, in the zone the browser saved, and to nobody else.
+			const view = (member: unknown) =>
+				dashboard.load({
+					locals: { account: { id: vi }, member },
+					cookies: { get: () => zone },
+					depends: () => {},
+					url: new URL('http://kairan.test/dashboard')
+				} as never) as Promise<{ activity: unknown }>;
+			expect((await view({ organizationId: 'x' })).activity).toEqual(second);
+			expect((await view(null)).activity).toBeNull();
 		});
 	});
 

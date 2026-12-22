@@ -3,10 +3,12 @@
 A shared team document where an AI mediator catches contradictions, the people involved settle them,
 and every line keeps the reason it says what it says.
 
-Phases 0 to 4 are built: accounts and teams, editing with approval rounds, the clash checker and settling
+Phases 0 to 5 are built: accounts and teams, editing with approval rounds, the clash checker and settling
 what it finds, History, assistants that work through a personal key with live notices, and owners: a person
 who signs off a document's changes, overrides over objections, reopening a line, and steps that are asked about
-again when they get old. Phase 5 comes next. Everything runs on your own computer, as below.
+again when they get old. Then what a real team needs: costs and a monthly limit, a full copy of the team, access
+reset links, a privacy page, teams only by invite or an approved request, solo accounts that share by a read-only
+link, and Google and GitHub sign-in. Nothing is released yet. Everything runs on your own computer, as below.
 
 Every command below runs in this folder, `app/`.
 
@@ -324,7 +326,9 @@ Anthropic sign-in or plan).
 
 4. **See live notices.** Sign in as `writer@kairan.test` in a private window, open **Day one handover**
    and send in a change; with the first window open on the Dashboard, the notice shows within a couple of
-   seconds without reloading, at the top if it needs your answer. To have Claude Code say it as well, make a
+   seconds without reloading, at the top if it needs your answer. The rest are one row a document, and the
+   chart above them shows how much the team did on your documents each day; a bar names the documents under
+   a pointer. To have Claude Code say it as well, make a
    second key and follow step 3 of the help page (the live helper, `tools/kairan-channel/README.md`). Which
    notices come straight away, which wait for a daily summary and which are emailed is set on its own page,
    `/account/notices`: Account, "How notices reach you", whose row counts the choices at a glance.

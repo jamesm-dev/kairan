@@ -1,7 +1,7 @@
 ---
 title: Live Notices
 created: 2026-12-17
-updated: 2026-12-19
+updated: 2026-12-23
 tags: [epic, access]
 status: in-progress
 theme: People And Agents
@@ -26,6 +26,8 @@ Within two seconds of anything on a document that involves other team members, K
 - [x] An open Kairan page shows a new notice without reloading, with only the live service's one secure-websocket address added to its security policy — verified by live-notices.e2e.ts (a new notice shown without reloading) and supabase.test.ts in lib/live (the one address the content policy allows, nothing after it), b25a9c3 and 50d28b8, 2026-12-19 (2 pts) ^tsk-e4c688
 - [x] Everything comes live by default; each person can move a kind to one daily summary, except "needs your answer" and "a clash with your change", which always come live — verified by settings.test.ts, daily.test.ts and write.test.ts (two kinds always live; the rest live or daily) and account-notices.e2e.ts, baa9e8a, 1c5f9a3 and 573ff28, 2026-12-19 (3 pts) ^tsk-faadcb
 - [x] Tests need no network: an in-process signal stands in for Supabase's live service, and one browser test shows Ana's open page receiving Ben's change — verified by signals.test.ts (an in-process signal, no network) and live-notices.e2e.ts (Ana's open page receives Ben's change), baa9e8a and b25a9c3, 2026-12-19 (2 pts) ^tsk-372aa7
+- [ ] The Dashboard opens with three numbers at a glance and the team's last two weeks on the reader's documents: a bar a day, which names the documents worked on under a pointer, and the documents most worked on as links; Kairan's and the checker's own entries are left out (3 pts) ^tsk-2daef9
+- [ ] The Dashboard's notices are one row a document, the newest first, and opening a row marks the rest of that document's notices read, and nothing of another document (2 pts) ^tsk-0b2a6f
 
 ## Approach
 

@@ -101,7 +101,11 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 				lead.getByRole('listitem').filter({ hasText: /^Second step, twice\s*(Why\?)?$/ })
 			).toBeVisible();
 			await lead.goto('/dashboard');
-			await expect(lead.getByRole('link', { name: title })).toHaveCount(1);
+			// Nothing about it waits for the lead any more: its notices are one row, a button that opens it.
+			await expect(
+				lead.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: title })
+			).toHaveCount(0);
+			await expect(lead.getByRole('button', { name: title })).toHaveCount(1);
 		} finally {
 			for (const p of [writer, lead, approver]) await p.context().close();
 		}

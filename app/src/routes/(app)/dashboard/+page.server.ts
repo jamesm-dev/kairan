@@ -13,20 +13,25 @@ import {
 	markRead,
 	noticesFor
 } from '#lib/server/notices/read.ts';
+import { activityFor } from '#lib/server/notices/activity.ts';
 import { ownerOf } from '#lib/server/team/index.ts';
 import { checkedInScores } from '#lib/server/mediator/scores.ts';
 import { keyView } from '#lib/server/team/key-view.ts';
 import { teamKeyStatus } from '#lib/server/team/key.ts';
 import { ownerDecisions } from '#lib/server/rounds/owner-decisions.ts';
 import { waitingFor } from '#lib/server/rounds/pending.ts';
+import { TIME_ZONE_COOKIE, zoneOf } from '#lib/time-zone.ts';
+import { groupByDocument } from './groups.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The most notices the page reads at once: far more than anyone has to look through. */
 const READ = 100;
-/** How many updates on documents the person works on are shown before the rest. */
-const SHOWN = 20;
+/** How many documents the person works on have their updates shown, one row each, before the rest. */
+const SHOWN = 8;
+/** The most notices one opened row marks read along with its newest: every notice the page reads. */
+const ALSO = READ;
 
-export const load: PageServerLoad = async ({ locals, depends, url }) => {
+export const load: PageServerLoad = async ({ locals, depends, url, cookies }) => {
 	if (!locals.account) redirect(303, resolve('/signin'));
 	// A signal that something is new runs this again, so the list changes while the page is open.
 	depends('kairan:notices');
@@ -56,13 +61,21 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	const needing = items.filter((n) => n.needsYou && n.stillWaits);
 	const needs = needing.filter((n) => !covered(n));
 	const rest = items.filter((n) => !(n.needsYou && n.stillWaits));
+	// What happened on documents the person works on: one row a document, the busiest few, newest first.
 	const own = rest.filter((n) => mine.has(n.documentId));
-	const updates = own.slice(0, SHOWN);
-	const others = [...own.slice(SHOWN), ...rest.filter((n) => !mine.has(n.documentId))].sort(
-		(a, b) => b.id - a.id
-	);
+	const updates = groupByDocument(own).slice(0, SHOWN);
+	const onShown = new Set(updates.map((g) => g.documentId));
+	const later = [
+		...own.filter((n) => !onShown.has(n.documentId)),
+		...rest.filter((n) => !mine.has(n.documentId))
+	].sort((a, b) => b.id - a.id);
+	const others = groupByDocument(later);
 	const showOthers = url.searchParams.get('others') === '1';
-	const shown = [...needs, ...updates, ...(showOthers ? others : [])];
+	const shown = [
+		...needs,
+		...own.filter((n) => onShown.has(n.documentId)),
+		...(showOthers ? later : [])
+	];
 
 	// Shown here: picked up. What the "Waiting for you" block shows is seen too, so it stops counting as new.
 	const above = needing.filter(covered);
@@ -87,8 +100,13 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	// A team key that failed is shown to its owner the same way: a fixed sentence and the time (ADR-0040 rule 10).
 	const keyStatus = owner ? (await teamKeyStatus(db, locals.account.id))?.status : null;
 	const keyFailing = keyView(checkedInScores, keyStatus ?? null).failing;
+	// The chart of the last two weeks, in the reader's own days: only for a team's member, who gets notices.
+	const activity = locals.member
+		? await activityFor(db, locals.account.id, zoneOf(cookies.get(TIME_ZONE_COOKIE)), now)
+		: null;
 	return {
 		documents,
+		activity,
 		own: ownDocuments,
 		waiting,
 		checksHeld,
@@ -108,7 +126,10 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 };
 
 export const actions: Actions = {
-	/** Opening a notice marks it read, for this person and only their own, and goes to the document. */
+	/**
+	 * Opening a notice marks it read, for this person and only their own, and goes to the document. A row of
+	 * one document's notices sends the rest as `also`: those of the person's own about the same document are marked read with it.
+	 */
 	open: async ({ locals, request }) => {
 		if (!locals.account) redirect(303, resolve('/signin'));
 		const form = await request.formData();
@@ -116,6 +137,11 @@ export const actions: Actions = {
 		const id = typeof raw === 'string' && /^\d{1,15}$/.test(raw) ? Number(raw) : 0;
 		const found = id ? await markRead(await getDb(), locals.account.id, id, new Date()) : null;
 		if (!found) return fail(404, { problem: 'That notice is not here any more.' });
+		const also = form
+			.getAll('also')
+			.slice(0, ALSO)
+			.flatMap((v) => (typeof v === 'string' && /^\d{1,15}$/.test(v) ? [Number(v)] : []));
+		await markManyRead(await getDb(), locals.account.id, also, new Date(), found.documentId);
 		if (!found.readable)
 			return fail(404, { problem: 'That document is gone, or you can no longer read it.' });
 		// Some kinds are best opened on a page of their own (a freshness check goes to the Fresh page).
