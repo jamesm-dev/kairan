@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T12:02:53Z",
+  "generatedAt": "2026-12-21T19:39:42Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -1839,7 +1839,7 @@
         {
           "id": "TSK-35B451",
           "text": "\"Continue with Google\" and \"Continue with GitHub\" sign a person in, checking state and PKCE, trusting only a verified email and the provider's stable id; each button shows only when its provider is set up, and \"Coming soon\" is gone",
-          "description": "verified by sign-in/state.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and accounts.e2e.ts, 3af5b58, 0f2ba2d and c10b288",
+          "description": "verified by sign-in/state.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and accounts.e2e.ts, 3af5b58, 0f2ba2d, c10b288 and 49993a8",
           "done": true,
           "priority": "low",
           "points": 5
@@ -1903,12 +1903,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "2,170 unit and 620 browser tests ran on the owner's laptop on the invite-only code at c10b288, 2026-12-21: every unit test and 560 browser tests passed, 59 skipped, and one failed: the team owner's accessibility check on iPhone, whose browser lost its connection to the test server mid-page; run alone it passed. The full run before it found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046). GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "2,170 unit and 620 browser tests ran on the owner's laptop at 49993a8, the last commit merged into develop (#58), 2026-12-21: every unit test and 561 browser tests passed, 59 skipped, none failed. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop for the invite-only code at c10b288, 2026-12-21"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop at 49993a8, merged into develop in #58, 2026-12-21"
     },
     {
       "name": "Pull requests",
