@@ -47,6 +47,6 @@ test.describe('TSK-1E2A52 TSK-B58243 TSK-0CCC77 the Phase 5 demo', () => {
 			page.getByRole('button', { name: `Withdraw the reset link for ${VIEWER}` })
 		).toBeVisible();
 		await page.goto('/team/backup');
-		await expect(page.getByRole('heading', { name: 'A full copy of your team' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Your team’s data' })).toBeVisible();
 	});
 });

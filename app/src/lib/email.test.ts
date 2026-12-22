@@ -31,7 +31,7 @@ describe('TSK-56963D what an email says', () => {
 		expect(e.text).toContain('Document: Safety SOP');
 		expect(e.text).toContain('Answer by 8 Jan 2027, 14:00 UTC.');
 		expect(e.text).toContain('https://k.example/documents/11111111-1111-4111-8111-111111111111');
-		expect(e.text).toContain('https://k.example/account#notices');
+		expect(e.text).toContain('https://k.example/account/notices');
 		expect(e.link).toBe('https://k.example/documents/11111111-1111-4111-8111-111111111111');
 	});
 

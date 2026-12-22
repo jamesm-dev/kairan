@@ -9,10 +9,9 @@ import {
 	type Problems
 } from '#lib/server/accounts/index.ts';
 import { lastReset } from '#lib/server/accounts/reset.ts';
-import { needsYou } from '#lib/notices.ts';
 import { createToken, listTokens, withdrawToken } from '#lib/server/agents/tokens.ts';
 import { getDb } from '#lib/server/db/index.ts';
-import { changeSetting, SettingRefused, settingsOf } from '#lib/server/notices/settings.ts';
+import { overviewOf, settingsOf } from '#lib/server/notices/settings.ts';
 import { clearSessionCookie } from '#lib/server/session-cookie.ts';
 import { memberOf } from '#lib/server/team/index.ts';
 import { checkedInScores } from '#lib/server/mediator/scores.ts';
@@ -34,8 +33,7 @@ export type Answer =
 	| { where: 'removeKey'; problem?: string; removed?: true }
 	// The new assistant key is in this one answer and nowhere else: it is shown once, and never kept.
 	| { where: 'assistantKey'; problem?: string; name?: string; token?: string }
-	| { where: 'withdrawAssistantKey'; problem?: string; withdrawn?: true }
-	| { where: 'notices'; problem?: string; saved?: true };
+	| { where: 'withdrawAssistantKey'; problem?: string; withdrawn?: true };
 
 const field = (data: FormData, name: string) => {
 	const value = data.get(name);
@@ -70,8 +68,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		assistantKeys: solo ? [] : await listTokens(db, id),
 		// When an owner's reset link was last used on this account, and by whom (ADR-0041 rule 4).
 		lastReset: await lastReset(db, id),
-		// How each kind of notice reaches this person (TSK-2A0386, TSK-FAADCB).
-		noticeSettings: solo ? [] : await settingsOf(db, id)
+		// How notices reach this person, in a few numbers: the choices themselves are on their own page.
+		notices: solo ? null : overviewOf(await settingsOf(db, id))
 	};
 };
 
@@ -169,40 +167,6 @@ export const actions = {
 		if (!result.ok)
 			return fail(400, { where: 'withdrawAssistantKey', problem: result.problem } satisfies Answer);
 		return { where: 'withdrawAssistantKey', withdrawn: true } satisfies Answer;
-	},
-
-	/**
-	 * Every kind's choices in one form post, so it works without script. Only the choices a kind allows are
-	 * read: a locked one is shown disabled and is never sent, and the service refuses it again if it is.
-	 */
-	notices: async (event) => {
-		const account = event.locals.account;
-		if (!account) redirect(303, resolve('/signin'));
-		if (!event.locals.member) error(404);
-		const data = await event.request.formData();
-		const db = await getDb();
-		try {
-			for (const lock of await settingsOf(db, account.id)) {
-				const kind = lock.kind;
-				const choice: { daily?: boolean; email?: boolean } = {};
-				if (lock.dailyLocked === null && data.has(`when:${kind}`)) {
-					const daily = data.get(`when:${kind}`) === 'daily';
-					if (daily !== lock.daily) choice.daily = daily;
-				}
-				// An unticked box is not sent, so a hidden mark says the box was on the page.
-				if (lock.emailLocked === null && needsYou(kind) && data.has(`shown:${kind}`)) {
-					const email = data.has(`email:${kind}`);
-					if (email !== lock.email) choice.email = email;
-				}
-				if (choice.daily !== undefined || choice.email !== undefined)
-					await changeSetting(db, account.id, kind, choice);
-			}
-		} catch (error) {
-			if (error instanceof SettingRefused)
-				return fail(400, { where: 'notices', problem: error.message } satisfies Answer);
-			throw error;
-		}
-		return { where: 'notices', saved: true } satisfies Answer;
 	},
 
 	removeKey: async (event) => {

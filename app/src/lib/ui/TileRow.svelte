@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import ExtraIcon from '#lib/ui/ExtraIcon.svelte';
+	import { isExtraIcon, type ExtraIconName } from '#lib/ui/extra-icons.ts';
 	import Icon, { type IconName } from '#lib/ui/Icon.svelte';
 
 	/**
@@ -17,7 +19,8 @@
 		action,
 		danger = false
 	}: {
-		icon: IconName;
+		// eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- IconName comes from a .svelte file, which the linter cannot read
+		icon: IconName | ExtraIconName;
 		title: string;
 		href?: string;
 		children?: Snippet;
@@ -33,7 +36,7 @@
 			? 'bg-red/10 text-red'
 			: 'bg-soft text-mute group-hover:bg-panel'}"
 	>
-		<Icon name={icon} />
+		{#if isExtraIcon(icon)}<ExtraIcon name={icon} />{:else}<Icon name={icon} />{/if}
 	</span>
 	<span class="min-w-0 flex-1">
 		<span class="block text-[1.0625rem] font-semibold">{title}</span>

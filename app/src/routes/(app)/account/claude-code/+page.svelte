@@ -41,12 +41,13 @@
 
 <div class="space-y-10">
 	<div>
-		<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Kairan in Claude Code</h1>
+		<!-- The one way here is the keys on the account page: back is there. -->
+		<p class="text-sm">
+			<a class={link} href="{resolve('/(app)/account')}#assistants">Back to your account</a>
+		</p>
+		<h1 class="mt-1 text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Kairan in Claude Code</h1>
 		<p class="mt-3 text-mute">
 			Let Claude Code read your documents and tell you what is waiting, with a key that is yours.
-		</p>
-		<p class="mt-1">
-			<a class={link} href="{resolve('/(app)/account')}#assistants">Back to your account</a>
 		</p>
 	</div>
 

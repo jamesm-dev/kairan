@@ -96,7 +96,8 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 		'/team/roles',
 		'/team/backup',
 		'/documents/vault',
-		'/account/claude-code'
+		'/account/claude-code',
+		'/account/notices'
 	]) {
 		const response = await page.request.get(team);
 		expect(response.status(), team).toBe(404);
@@ -104,6 +105,7 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 	await visit(page, '/account');
 	await expect(page.getByRole('heading', { name: 'Keys for your AI assistant' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Your team’s AI key' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Notices' })).toHaveCount(0);
 });
 
 test('TSK-1EF96C a solo account that opens an invite link joins the team and keeps its own documents apart', async ({

@@ -5,7 +5,14 @@
  * always by email. No row for a kind means the defaults: live, with email.
  */
 import { and, eq } from 'drizzle-orm';
-import { KINDS, canBeDaily, canSkipEmail, isKind, type NoticeKind } from '#lib/notices.ts';
+import {
+	KINDS,
+	canBeDaily,
+	canSkipEmail,
+	isKind,
+	needsYou,
+	type NoticeKind
+} from '#lib/notices.ts';
 import { noticeSetting } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 
@@ -44,6 +51,20 @@ export async function settingsOf(db: Db, accountId: string): Promise<KindSetting
 		emailLocked: canSkipEmail(kind) ? null : EMAIL_LOCK
 	}));
 }
+
+/** The choices in a few numbers, for the account page: how many kinds come straight away, how many wait for the
+ * daily summary, and how many of the kinds that need you also email (only those can). */
+export type NoticeOverview = { live: number; daily: number; emailed: number; emailable: number };
+
+export const overviewOf = (settings: KindSetting[]): NoticeOverview => {
+	const needing = settings.filter((s) => needsYou(s.kind));
+	return {
+		live: settings.filter((s) => !s.daily).length,
+		daily: settings.filter((s) => s.daily).length,
+		emailed: needing.filter((s) => s.email).length,
+		emailable: needing.length
+	};
+};
 
 /**
  * Saves one or both choices for one kind. A choice not given stays as it was. A locked choice is refused

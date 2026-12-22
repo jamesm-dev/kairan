@@ -447,7 +447,7 @@ test.describe('TSK-78D964 TSK-E14BC4 TSK-0055CE one new account, used in turn', 
 
 			await page.goto('/account');
 			// A row like the others, whose button opens a sheet with the three fields.
-			const row = page.getByRole('region', { name: 'Password' });
+			const row = page.getByRole('region', { name: 'Sign-in and security' });
 			const sheet = page.getByRole('dialog', { name: 'Change your password' });
 			await expect(sheet).toBeHidden();
 			await page.waitForLoadState('networkidle');

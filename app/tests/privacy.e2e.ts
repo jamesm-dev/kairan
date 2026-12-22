@@ -33,7 +33,7 @@ test.describe('TSK-AA9A8B the privacy page, with script off', () => {
 			'What goes to an AI company',
 			'Where it is kept',
 			'How long it is kept',
-			'The full copy of a team',
+			'A copy of a team’s data',
 			'Cookies',
 			'Live signals and email',
 			'Who to ask'
@@ -46,11 +46,16 @@ test.describe('TSK-AA9A8B the privacy page, with script off', () => {
 		await main.getByRole('link', { name: 'Home' }).click();
 		await expect(page).toHaveURL(/\/$/);
 		await page.goto('/privacy');
-		await main.getByRole('link', { name: 'Sign in' }).click();
+		await main.getByRole('link', { name: 'Sign in', exact: true }).click();
 		await expect(page).toHaveURL(/\/signin$/);
 		await page.goto('/privacy');
 		await main.getByRole('link', { name: 'Account page' }).click();
 		await expect(page).toHaveURL(`${new URL(page.url()).origin}/signin?to=%2Faccount`);
+
+		// Signed out, the page is reached from sign in, and its first link goes back there.
+		await page.goto('/privacy');
+		await main.getByRole('link', { name: 'Back to sign in' }).click();
+		await expect(page).toHaveURL(/\/signin$/);
 	});
 
 	test('the sign-in page links to it', async ({ page }) => {
@@ -88,6 +93,14 @@ test('signed in, the Account page leads to it', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
 	// Out of the app's shell, the public header offers the way back.
 	await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('link', { name: 'Back to sign in' })).toHaveCount(
+		0
+	);
+
+	// And the page's own first link goes back to the account page.
+	await page.getByRole('main').getByRole('link', { name: 'Back to your account' }).click();
+	await expect(page).toHaveURL(/\/account$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account');
 
 	await page.waitForLoadState('networkidle');
 	expect(problems).toEqual([]);

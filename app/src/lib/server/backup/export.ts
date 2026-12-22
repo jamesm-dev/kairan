@@ -35,13 +35,13 @@ export type CopyLimits = { textBytes: number; zipBytes: number };
 export const COPY_LIMITS: CopyLimits = { textBytes: 24 * 1024 * 1024, zipBytes: 4 * 1024 * 1024 };
 
 export const NOT_ON =
-	'A full copy is not switched on yet: this site has no TEAM_KEY_SECRET to sign it with.';
+	'Downloading the team’s data is not switched on yet: this site has no TEAM_KEY_SECRET to sign it with.';
 export const TOO_BIG =
 	'This team’s record is too big to download at once on this site. Ask whoever runs Kairan for a copy.';
 export const NOT_YOUR_PASSWORD = 'That is not your password.';
-const PERSON_ONLY = 'Only you, signed in with your password, can make a full copy.';
+const PERSON_ONLY = 'Only you, signed in with your password, can download the team’s data.';
 const NOT_OWNER = 'Only the team owner can do that.';
-const GONE = 'Sign in again to make a full copy.';
+const GONE = 'Sign in again to download the team’s data.';
 
 export type Refused = {
 	ok: false;

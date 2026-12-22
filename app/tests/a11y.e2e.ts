@@ -102,9 +102,11 @@ test.describe('TSK-8A16AE accessibility checks, signed in', () => {
 			['fresh', `${CHECKLIST}/fresh`],
 			['account', '/account'],
 			['account, Claude Code', '/account/claude-code'],
+			['account, notices', '/account/notices'],
+			['account, how you sign in', '/account/sign-in'],
 			['team', '/team'],
 			['team costs', '/team/costs'],
-			['team full copy', '/team/backup']
+			['team data', '/team/backup']
 		];
 		for (const [name, path] of screens) {
 			await page.goto(path);

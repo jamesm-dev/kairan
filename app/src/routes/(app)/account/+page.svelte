@@ -4,13 +4,15 @@
 	import { keyName, PROVIDERS, providerOf } from '#lib/ai-providers.ts';
 	import { keyFailureWords } from '#lib/key-failure.ts';
 	import CodesLeft from '#lib/ui/CodesLeft.svelte';
+	import ConfirmPassword from '#lib/ui/ConfirmPassword.svelte';
 	import Day from '#lib/ui/Day.svelte';
+	import ExtraIcon from '#lib/ui/ExtraIcon.svelte';
+	import type { ExtraIconName } from '#lib/ui/extra-icons.ts';
 	import Moment from '#lib/ui/Moment.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import {
 		danger,
 		dangerSolid,
-		dangerSolidLg,
 		input,
 		panelTitle,
 		problemBox,
@@ -21,7 +23,6 @@
 	import TileRow from '#lib/ui/TileRow.svelte';
 	import { formatMoment, zoneOf } from '#lib/time-zone.ts';
 	import { oneAtATime } from '../team/submit.svelte.ts';
-	import NoticeSettings from './NoticeSettings.svelte';
 	import Tokens from './Tokens.svelte';
 	import type { PageProps } from './$types';
 
@@ -106,6 +107,19 @@
 	</div>
 {/snippet}
 
+<!-- One small tile of the notices row: a count, big, with what it counts under it. -->
+{#snippet count(icon: ExtraIconName, n: string, what: string)}
+	<span
+		class="min-w-0 rounded-xl bg-soft px-2.5 py-2 transition-colors duration-150 group-hover:bg-paper sm:px-3"
+	>
+		<span class="flex items-center gap-1.5 text-ink [&_svg]:size-4 [&_svg]:text-mute">
+			<ExtraIcon name={icon} />
+			<b class="text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">{n}</b>
+		</span>
+		<span class="mt-0.5 block text-xs leading-snug">{what}</span>
+	</span>
+{/snippet}
+
 {#snippet deleteAccount()}
 	<button class={dangerSolid} type="button" popovertarget={DELETE_SHEET}>Delete account</button>
 {/snippet}
@@ -116,20 +130,69 @@
 		<p class="mt-3 text-mute">Signed in as {data.account?.email}.</p>
 	</div>
 
-	<section class="space-y-3" aria-labelledby="password-heading">
-		<h2 id="password-heading" class={panelTitle}>Password</h2>
+	<!-- Everything about getting in and out, together: the password, the other ways in, the codes, this browser. -->
+	<section class="space-y-3" aria-labelledby="security-heading">
+		<h2 id="security-heading" class={panelTitle}>Sign-in and security</h2>
 		<TileRow icon="lock" title="Your password" action={changePassword}>
 			Changing it signs you out of every other browser. This one stays signed in.
-		</TileRow>
-		<TileRow icon="lock" title="How you sign in" href={resolve('/(app)/account/sign-in')}>
-			Password, Google and GitHub.
 		</TileRow>
 		{#if passwordSaved}
 			<p role="status" class={savedBox}>
 				Your password is changed. Every other browser is signed out; this one stays signed in.
 			</p>
 		{/if}
+		<TileRow icon="person" title="How you sign in" href={resolve('/(app)/account/sign-in')}>
+			Password, Google and GitHub.
+		</TileRow>
+		<CodesLeft left={data.codesLeft} />
+		{#if data.lastReset}
+			<p class="text-sm">
+				Your access was last reset on {formatMoment(data.lastReset.at, zoneOf(data.timeZone))}
+				by {data.lastReset.by ?? 'a restore of the team’s data'}.
+			</p>
+		{/if}
+		<TileRow icon="key" title="Recovery codes left: {data.codesLeft} of {CODES}">
+			Each code lets you back in once if you forget your password.
+			<!-- The same number, drawn: one mark for each code, filled while it can still be used. -->
+			<span aria-hidden="true" class="mt-3 flex gap-1.5">
+				{#each { length: CODES }, i (i)}
+					<span class="h-1.5 w-5 rounded-full {i < data.codesLeft ? 'bg-hi' : 'bg-soft'}"></span>
+				{/each}
+			</span>
+		</TileRow>
+		<TileRow icon="sign-out" title="You are signed in here">
+			Signing out ends your session in this browser.
+			{#snippet action()}
+				<form method="POST" action={resolve('/signout')}>
+					<button class={soft} type="submit">Sign out</button>
+				</form>
+			{/snippet}
+		</TileRow>
 	</section>
+
+	<!-- An account in no team has neither (ADR-0044 rule 5). -->
+	{#if !data.solo}
+		<!-- The id keeps an older email's link to the settings landing here. -->
+		<section class="space-y-3" aria-labelledby="notices-heading" id="notices">
+			<h2 id="notices-heading" class={panelTitle}>Notices</h2>
+			<TileRow icon="bell" title="How notices reach you" href={resolve('/(app)/account/notices')}>
+				<!-- The choices at a glance: how many kinds come each way. -->
+				{#if data.notices}
+					<span class="mt-2 grid max-w-md grid-cols-3 gap-2">
+						{@render count('bell', `${data.notices.live}`, 'straight away')}
+						{@render count('clock', `${data.notices.daily}`, 'in the daily summary')}
+						{@render count(
+							'mail',
+							`${data.notices.emailed} of ${data.notices.emailable}`,
+							'by email'
+						)}
+					</span>
+				{/if}
+			</TileRow>
+		</section>
+
+		<Tokens keys={data.assistantKeys} answer={form} />
+	{/if}
 
 	{#if data.key}
 		<section class="space-y-3" aria-labelledby="key-heading">
@@ -194,45 +257,6 @@
 			{/if}
 		</section>
 	{/if}
-
-	<!-- An account in no team has neither (ADR-0044 rule 5). -->
-	{#if !data.solo}
-		<NoticeSettings settings={data.noticeSettings} answer={form} />
-
-		<Tokens keys={data.assistantKeys} answer={form} />
-	{/if}
-
-	<section class="space-y-3" aria-labelledby="codes-heading">
-		<h2 id="codes-heading" class={panelTitle}>Recovery codes</h2>
-		<CodesLeft left={data.codesLeft} />
-		{#if data.lastReset}
-			<p class="text-sm">
-				Your access was last reset on {formatMoment(data.lastReset.at, zoneOf(data.timeZone))}
-				by {data.lastReset.by ?? 'a restore of the team’s full copy'}.
-			</p>
-		{/if}
-		<TileRow icon="key" title="Recovery codes left: {data.codesLeft} of {CODES}">
-			Each code lets you back in once if you forget your password.
-			<!-- The same number, drawn: one mark for each code, filled while it can still be used. -->
-			<span aria-hidden="true" class="mt-3 flex gap-1.5">
-				{#each { length: CODES }, i (i)}
-					<span class="h-1.5 w-5 rounded-full {i < data.codesLeft ? 'bg-hi' : 'bg-soft'}"></span>
-				{/each}
-			</span>
-		</TileRow>
-	</section>
-
-	<section class="space-y-3" aria-labelledby="session-heading">
-		<h2 id="session-heading" class={panelTitle}>This browser</h2>
-		<TileRow icon="sign-out" title="You are signed in here">
-			Signing out ends your session in this browser.
-			{#snippet action()}
-				<form method="POST" action={resolve('/signout')}>
-					<button class={soft} type="submit">Sign out</button>
-				</form>
-			{/snippet}
-		</TileRow>
-	</section>
 
 	<section class="space-y-3" aria-labelledby="privacy-heading">
 		<h2 id="privacy-heading" class={panelTitle}>Privacy</h2>
@@ -425,66 +449,35 @@
 {/if}
 
 {#if !data.ownerMustWait && data.hasPassword}
-	<Sheet
+	<ConfirmPassword
 		id={DELETE_SHEET}
 		title="Delete your account"
 		line="This cannot be undone."
+		action="?/delete"
+		button="Delete my account"
+		danger
+		enhance={leaving.submit}
+		pending={leaving.pending}
+		problem={deleteProblems.form}
+		fieldProblem={deleteProblems.current}
 		reopen={form?.where === 'delete'}
 	>
-		<form
-			method="POST"
-			action="?/delete"
-			use:enhance={leaving.submit}
-			novalidate
-			class="flex min-h-0 flex-1 flex-col"
-		>
-			<div class="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
-				<fieldset disabled={leaving.pending} class="min-w-0 space-y-4">
-					<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
-						<li>You are signed out of every browser, this one too.</li>
-						{#if data.solo}
-							<li>Your sign-in, recovery codes and private drafts are removed.</li>
-							<li>
-								Your own documents can be read by nobody, and any link to them stops working. Their
-								words stay in Kairan’s record, which does not allow deleting.
-							</li>
-						{:else}
-							<li>
-								Your sign-in, recovery codes and private drafts are removed, and you leave your
-								team.
-							</li>
-							<li>
-								What you wrote stays in your team’s documents and history, shown as a former member.
-							</li>
-						{/if}
-					</ul>
-					{#if deleteProblems.form}
-						<p role="alert" class={problemBox}>{deleteProblems.form}</p>
-					{/if}
-					<div>
-						<label for="delete-password">Your password, to confirm</label>
-						<input
-							class={input}
-							id="delete-password"
-							name="password"
-							type="password"
-							autocomplete="current-password"
-							aria-invalid={deleteProblems.current ? 'true' : undefined}
-							aria-describedby={deleteProblems.current ? 'delete-password-error' : undefined}
-						/>
-						{#if deleteProblems.current}
-							<p id="delete-password-error" class="mt-1 text-sm text-red">
-								{deleteProblems.current}
-							</p>
-						{/if}
-					</div>
-				</fieldset>
-			</div>
-			<div class="flex-none border-t border-line px-6 py-4">
-				<button class="{dangerSolidLg} w-full" type="submit" disabled={leaving.pending}>
-					Delete my account
-				</button>
-			</div>
-		</form>
-	</Sheet>
+		<ul class="list-disc space-y-1 pl-5 text-sm leading-relaxed text-mute">
+			<li>You are signed out of every browser, this one too.</li>
+			{#if data.solo}
+				<li>Your sign-in, recovery codes and private drafts are removed.</li>
+				<li>
+					Your own documents can be read by nobody, and any link to them stops working. Their words
+					stay in Kairan’s record, which does not allow deleting.
+				</li>
+			{:else}
+				<li>
+					Your sign-in, recovery codes and private drafts are removed, and you leave your team.
+				</li>
+				<li>
+					What you wrote stays in your team’s documents and history, shown as a former member.
+				</li>
+			{/if}
+		</ul>
+	</ConfirmPassword>
 {/if}
