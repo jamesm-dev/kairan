@@ -15,7 +15,7 @@ Nothing has been released. Entries say what was finished and checked on this com
 Two fixes, checked on this computer. Not released.
 
 - When two changes meet and the database undoes one of them, its person is asked to try again on the form they used instead of being shown an error page: sharing a document, making one, sending a change, an owner's edit, removing a member and deleting an account. A change sent for agreement is saved before the document moves on, so when only moving on is undone it stays sent and the schedule moves it on. Any other change undone that way says so on the error page, and to look before trying again, rather than "Something went wrong on our side". On Supabase this happens when a share and a member leaving lock the same rows in opposite orders
-- The Google and GitHub sign-in tests let each page finish loading before visiting the next, after an iPhone run in which the dashboard loaded itself again and cut the next visit short — [Sign-In With Google And GitHub](../.idea/epics/Sign-In%20With%20Google%20And%20GitHub.md)
+- The Google and GitHub sign-in tests and the solo account tests let each page finish loading before visiting the next, after iPhone runs in which the page just opened loaded itself again and cut the next visit short — [Sign-In With Google And GitHub](../.idea/epics/Sign-In%20With%20Google%20And%20GitHub.md), [Access Requests And Solo Accounts](../.idea/epics/Access%20Requests%20And%20Solo%20Accounts.md)
 
 ## 2026-12-21
 

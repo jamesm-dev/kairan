@@ -14,9 +14,19 @@ const unique = (info: TestInfo, what: string) =>
 const emailFor = (info: TestInfo) =>
 	`solo-${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
 
+/**
+ * Lets the page now open finish loading, then visits `path`. On an iPhone, a visit made while a page's scripts still
+ * load stops them, and SvelteKit then loads that page again, which cuts the visit short ("interrupted by another
+ * navigation"), as sign-in-providers.e2e.ts and public-link.e2e.ts wait for too.
+ */
+async function visit(page: Page, path: string) {
+	await page.waitForLoadState('networkidle');
+	return page.goto(path);
+}
+
 /** From a new email to the signed-in dashboard: no invite, so no team. */
 async function signUp(page: Page, email: string) {
-	await page.goto('/signin');
+	await visit(page, '/signin');
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Continue', exact: true }).click();
 	await expect(page.getByText(`No account for ${email} yet.`)).toBeVisible();
@@ -29,7 +39,7 @@ async function signUp(page: Page, email: string) {
 }
 
 async function newDocument(page: Page, title: string, text: string) {
-	await page.goto('/documents/new');
+	await visit(page, '/documents/new');
 	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Title', { exact: true }).fill(title);
 	await page.getByLabel('Markdown', { exact: true }).fill(text);
@@ -46,7 +56,7 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 	await expect(page.getByRole('link', { name: 'Ask for access' })).toBeVisible();
 
 	// The new-document page offers no department, person, role or invite.
-	await page.goto('/documents/new');
+	await visit(page, '/documents/new');
 	await expect(page.getByText('Only you can read this.')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0);
 	await expect(page.getByLabel('Who can see this')).toHaveCount(0);
@@ -57,7 +67,7 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 	await expect(page.getByText('Lock the door.')).toBeVisible();
 
 	// Edited through a draft, and official at once: nobody is asked.
-	await page.goto(`${path}/edit`);
+	await visit(page, `${path}/edit`);
 	await page
 		.getByLabel('Markdown', { exact: true })
 		.fill('# Closing\n\n1. Lock the door.\n2. Set the alarm.\n');
@@ -78,7 +88,7 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 	expect(await md.text()).toContain('Set the alarm.');
 
 	// It is listed under its own heading, and no Team page exists for this account.
-	await page.goto('/documents');
+	await visit(page, '/documents');
 	await expect(page.getByRole('heading', { name: 'Your own documents' })).toBeVisible();
 	await expect(page.getByRole('link', { name: title })).toBeVisible();
 	for (const team of [
@@ -91,7 +101,7 @@ test('TSK-E287C9 TSK-FF1499 a new account has no team: it writes, changes, downl
 		const response = await page.request.get(team);
 		expect(response.status(), team).toBe(404);
 	}
-	await page.goto('/account');
+	await visit(page, '/account');
 	await expect(page.getByRole('heading', { name: 'Keys for your AI assistant' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Your team’s AI key' })).toHaveCount(0);
 });
@@ -120,21 +130,21 @@ test('TSK-1EF96C a solo account that opens an invite link joins the team and kee
 		const title = unique(info, 'mine');
 		const path = await newDocument(page, title, '# Mine\n\n1. Only for me.\n');
 
-		await page.goto(invitePath);
+		await visit(page, invitePath);
 		await page.getByRole('button', { name: /^Join / }).click();
 		await expect(page).toHaveURL(/\/dashboard$/);
 
 		// Both lists: the team's documents, and, apart from them, its own.
-		await page.goto('/documents');
+		await visit(page, '/documents');
 		await expect(page.getByRole('heading', { name: 'Your own documents' })).toBeVisible();
 		const own = page.getByRole('region', { name: 'Your own documents' });
 		await expect(own.getByRole('link', { name: title })).toBeVisible();
-		await page.goto('/dashboard');
+		await visit(page, '/dashboard');
 		await expect(page.getByRole('heading', { name: 'Your own documents' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
 
 		// Still its own: the team's owner cannot open it.
-		await page.goto(path);
+		await visit(page, path);
 		await expect(page.getByText('Only you can read this.')).toBeVisible();
 		const seen = await owner.request.get(path);
 		expect(seen.status()).toBe(404);
