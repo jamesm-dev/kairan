@@ -31,6 +31,7 @@ const ROUTES: Record<string, { kind: Kind; only?: string[]; layout?: true }> = {
 	'+layout.server.ts': { kind: 'solo' },
 	'account/+page.server.ts': { kind: 'solo', only: ['load'] },
 	'account/claude-code/+page.server.ts': { kind: 'team' },
+	'account/notices/+page.server.ts': { kind: 'team' },
 	'account/sign-in/+page.server.ts': { kind: 'elsewhere' },
 	'admin/requests/+page.server.ts': { kind: 'team' },
 	'dashboard/+page.server.ts': { kind: 'solo', only: ['load'] },

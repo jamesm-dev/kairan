@@ -3,31 +3,44 @@ import { expect, test } from '@playwright/test';
 import JSZip from 'jszip';
 import { OWNER, send, signInAs, VIEWER, windowFor } from './agreeing.ts';
 
-/** TSK-0CCC77: the team owner downloads a signed full copy of the team; nobody else can. */
+/** TSK-0CCC77: the team owner downloads a signed copy of the team’s data (the full copy); nobody else can. */
 
 test('TSK-0CCC77 the owner downloads a full copy: a zip with the record and no secret in it', async ({
 	page
 }) => {
 	await signInAs(page, OWNER);
 	await page.goto('/team/backup');
-	await expect(page.getByRole('heading', { name: 'A full copy of your team' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Your team’s data' })).toBeVisible();
 	await expect(page.getByText('Keep it as carefully as you keep the site itself.')).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Full copy' })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: 'Team data' })).toHaveAttribute(
 		'aria-current',
 		'page'
 	);
 	await page.waitForLoadState('networkidle');
 
-	// A wrong password gives no file, and says so.
-	await page.getByLabel('Your password, to confirm').fill('not the password');
-	await page.getByRole('button', { name: 'Download the full copy' }).click();
-	await expect(page.getByRole('alert')).toHaveText('That is not your password.');
+	// One button on the page; the password is asked in a sheet of its own.
+	const sheet = page.getByRole('dialog', { name: 'Download your team’s data' });
+	await expect(sheet).toBeHidden();
+	await page.getByRole('button', { name: 'Download', exact: true }).click();
+	await expect(sheet).toBeVisible();
 
-	await page.getByLabel('Your password, to confirm').fill('demo-password');
+	// A wrong password gives no file, and says so: the page comes back with the sheet open on the answer.
+	await sheet.getByLabel('Your password, to confirm').fill('not the password');
+	await sheet.getByRole('button', { name: 'Confirm and download' }).click();
+	await expect(page).toHaveURL(/\/team\/backup\?refused=password$/);
+	await expect(sheet).toBeVisible();
+	await expect(sheet.getByRole('alert')).toHaveText('That is not your password.');
+
+	await page.waitForLoadState('networkidle');
+	await sheet.getByLabel('Your password, to confirm').fill('demo-password');
 	const [file] = await Promise.all([
 		page.waitForEvent('download'),
-		page.getByRole('button', { name: 'Download the full copy' }).click()
+		sheet.getByRole('button', { name: 'Confirm and download' }).click()
 	]);
+	// The file came, so the page stays: the sheet closes and does not keep the password.
+	await expect(sheet).toBeHidden();
+	// Hidden, the sheet is out of the page's roles: its field is found by its id.
+	await expect(page.locator('#download-team-data-password')).toHaveValue('');
 	expect(file.suggestedFilename()).toMatch(/^kairan-full-copy-[0-9a-f]{8}-\d{4}-\d{2}-\d{2}\.zip$/);
 	const zip = await JSZip.loadAsync(readFileSync(await file.path()));
 	const manifest = JSON.parse(await zip.file('manifest.json')!.async('string')) as {
@@ -51,21 +64,25 @@ test('TSK-0CCC77 without script, the same form downloads, and a refusal comes ba
 	// The owner of the demo's second team: its copy is made nowhere else, and a team may make one in ten minutes.
 	const page = await windowFor(browser, 'other@kairan.test', info, false);
 	await page.goto('/team/backup');
-	await page.getByLabel('Your password, to confirm').fill('wrong');
-	await page.getByRole('button', { name: 'Download the full copy' }).click();
-	await expect(page.getByRole('alert')).toHaveText('That is not your password.');
+	// The sheet opens without script too: the button names it, and the browser does the rest.
+	const sheet = page.getByRole('dialog', { name: 'Download your team’s data' });
+	const confirm = async (password: string) => {
+		await page.getByRole('button', { name: 'Download', exact: true }).click();
+		await sheet.getByLabel('Your password, to confirm').fill(password);
+		await sheet.getByRole('button', { name: 'Confirm and download' }).click();
+	};
+	const said = page.getByRole('region', { name: 'Your team’s data' });
+	await confirm('wrong');
 	await expect(page).toHaveURL(/\/team\/backup\?refused=password$/);
-	await page.getByLabel('Your password, to confirm').fill('demo-password');
-	const [file] = await Promise.all([
-		page.waitForEvent('download'),
-		page.getByRole('button', { name: 'Download the full copy' }).click()
-	]);
+	await expect(said.getByText('That is not your password.')).toBeVisible();
+	const [file] = await Promise.all([page.waitForEvent('download'), confirm('demo-password')]);
 	expect(file.suggestedFilename()).toMatch(/^kairan-full-copy-[0-9a-f]{8}-\d{4}-\d{2}-\d{2}\.zip$/);
 	// A second copy at once is refused, in words, and no file comes.
-	await page.getByLabel('Your password, to confirm').fill('demo-password');
-	await page.getByRole('button', { name: 'Download the full copy' }).click();
+	// Without script the sheet is still open after the file: the button would close it, so send straight away.
+	await sheet.getByLabel('Your password, to confirm').fill('demo-password');
+	await sheet.getByRole('button', { name: 'Confirm and download' }).click();
 	await expect(page).toHaveURL(/\/team\/backup\?refused=copy_soon$/);
-	await expect(page.getByRole('alert')).toContainText('Wait ten minutes');
+	await expect(said.getByText(/Wait ten minutes/)).toBeVisible();
 });
 
 test('TSK-0CCC77 nobody but the team owner sees the page or gets the file', async ({

@@ -5,7 +5,14 @@ import { openLocal } from '#lib/server/db/local.ts';
 import { noticeSetting } from '#lib/server/db/schema.ts';
 import type { Db, Opened } from '#lib/server/db/types.ts';
 import { shops } from '#lib/server/rounds/shop.fixture.ts';
-import { changeSetting, DAILY_LOCK, EMAIL_LOCK, settingsOf, SettingRefused } from './settings.ts';
+import {
+	changeSetting,
+	DAILY_LOCK,
+	EMAIL_LOCK,
+	overviewOf,
+	settingsOf,
+	SettingRefused
+} from './settings.ts';
 
 describe('TSK-2A0386 TSK-FAADCB the notice settings service', () => {
 	let opened: Opened;
@@ -80,6 +87,27 @@ describe('TSK-2A0386 TSK-FAADCB the notice settings service', () => {
 		expect(await changeSetting(db(), ana, 'needs_answer', { email: true })).toMatchObject({
 			email: true,
 			daily: false
+		});
+	});
+
+	it('counts the choices for the account page, and email only where it can be sent', async () => {
+		const ana = await person();
+		expect(overviewOf(await settingsOf(db(), ana))).toEqual({
+			live: 15,
+			daily: 0,
+			emailed: 6,
+			emailable: 6
+		});
+		await changeSetting(db(), ana, 'submitted', { daily: true });
+		await changeSetting(db(), ana, 'document', { daily: true });
+		await changeSetting(db(), ana, 'clash_with_yours', { email: false });
+		// A kind that never emails is not counted, whatever its stored box says.
+		await changeSetting(db(), ana, 'update', { email: false });
+		expect(overviewOf(await settingsOf(db(), ana))).toEqual({
+			live: 13,
+			daily: 2,
+			emailed: 5,
+			emailable: 6
 		});
 	});
 

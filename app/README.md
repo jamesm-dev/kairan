@@ -100,7 +100,7 @@ Phase 5 adds what a real team needs: what checks cost and a monthly limit, a ful
 The demo has a document, **Customer promises**, that the owner changed four times last month and three times this month. The free practice checker checked each change at the time, so Costs has both months. The limit is set $5 above this month's estimate, room for a few hundred practice checks, and `viewer@kairan.test` has an open access reset link.
 
 1. **Costs and the limit.** Open Team, then Costs. This month and last month show by who paid and by model, with a row marked "practice, no money spent". Set the limit to 0, change any document (for example, edit one of your own), and open its Activity: the change says "Not checked yet: this team's monthly limit for checks is reached", and the Dashboard says checks are waiting. Put the limit back (the page showed the old value first) and the check runs within a minute.
-2. **A full copy.** Open Team, then Full copy, give your password, and download the zip. A team makes one copy every ten minutes and ten a day, so a second try straight away says to wait. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
+2. **A full copy.** Open Team, then Team data, press Download, give your password, and download the zip. A team makes one copy every ten minutes and ten a day, so a second try straight away says to wait. To put it back, follow "The full copy of a team, and putting it back" below: make `app/.env.restore`, then `pnpm restore <the zip> --check`, which reads and tries everything and writes nothing.
 3. **A reset link, end to end.** On Team, a member shows "Access reset link open until …" with Withdraw: that is the link the demo made for `viewer@kairan.test` (it lasts 24 hours from when the demo was made; its address was never kept). To try one, press "Reset access" beside `lead@kairan.test`, copy the link (it shows once), and open it in a private window. Choose a new password, see the ten new recovery codes, and sign in with it. This changes that person's demo password: delete `.pglite/` to start again.
 4. **The privacy page.** Open `/privacy` signed out: what Kairan keeps, what goes to the AI company, the cookies, and how long things are kept.
 5. **Accessibility.** In `app/`, `pnpm test:e2e --project=iphone tests/a11y.e2e.ts` checks the main screens with axe, signed out and signed in, and walks the keyboard from sign-in to another member agreeing.
@@ -137,8 +137,8 @@ and `editor/solo.test.ts`.
 
 ### The full copy of a team, and putting it back
 
-The team owner downloads one signed file of the team's documents and whole record: **Team, then Full copy**
-(`/team/backup`). The page asks for the password again, and answers with a zip. It is built from the written
+The team owner downloads one signed file of the team's documents and whole record: **Team, then Team data**
+(`/team/backup`). Its Download button asks for the password again, and the answer is a zip. It is built from the written
 list in `src/lib/server/backup/columns.ts`: every table and column is either copied or left out, and a test
 (`columns.test.ts`) fails when the database gains one that is in neither, or a kind of entry in the record
 that the list does not know. Left out: password hashes, sessions, recovery codes, assistants' keys, invite
@@ -177,7 +177,7 @@ the team owner adds the team key again.
 Try it on your computer, with a copy made by `pnpm dev`. A copy is signed under the secret of the place that made
 it, and `pnpm dev` keeps its secret in `app/.pglite.secret` (next to its data in `app/.pglite`):
 
-1. Download a copy from Team, then Full copy, signed in as the demo owner.
+1. Download a copy from Team, then Team data, signed in as the demo owner.
 2. Make `app/.env.restore` with `DATABASE_URL=.pglite-restore` (a new folder, made and migrated by the command) and
    `TEAM_KEY_SECRET=` followed by the whole text of `app/.pglite.secret`. Copy it with an editor, not a command line.
 3. Run `pnpm restore <the downloaded zip> --check`, then `pnpm restore <the zip>`. The last
@@ -326,8 +326,8 @@ Anthropic sign-in or plan).
    and send in a change; with the first window open on the Dashboard, the notice shows within a couple of
    seconds without reloading, at the top if it needs your answer. To have Claude Code say it as well, make a
    second key and follow step 3 of the help page (the live helper, `tools/kairan-channel/README.md`). Which
-   notices come straight away, which wait for a daily summary and which are emailed is set under Account,
-   "Notices".
+   notices come straight away, which wait for a daily summary and which are emailed is set on its own page,
+   `/account/notices`: Account, "How notices reach you", whose row counts the choices at a glance.
 5. **See the email.** Nothing is sent from a computer. Open `/dev/outbox`: it lists the emails Kairan would
    have sent, and "Run it as if later" moves the clock 16 minutes, which is when a notice nobody picked up
    becomes an email. The page does not exist on the published site.

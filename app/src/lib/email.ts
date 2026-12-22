@@ -58,7 +58,7 @@ const by = (item: EmailItem) =>
 export function renderEmail(items: EmailItem[], base: string): Email {
 	if (items.length === 0) throw new Error('An email needs at least one thing to say.');
 	const root = base.replace(/\/+$/, '');
-	const settings = `${root}/account#notices`;
+	const settings = `${root}/account/notices`;
 	// A freshness check opens on its own page, every other kind on the document (`noticePath`).
 	const link = (item: EmailItem) =>
 		`${root}${(item.about === 'reminder' ? null : noticePath(item.about, item.documentId)) ?? `/documents/${item.documentId}`}`;

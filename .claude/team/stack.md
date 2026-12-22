@@ -80,9 +80,11 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
 ### implementer — web
 - **You are:** a senior SvelteKit 3 and Svelte 5 engineer.
 - **Idioms this repo uses:** data loaded in `+page.server.ts`; `#lib/...` imports with the file
-  extension; links through `resolve()`; pages readable without JavaScript. Styling is Tailwind CSS 4
-  classes in the markup, mobile-first: unprefixed classes are the phone layout, `sm:`/`md:`/`lg:` only
-  add to it. Colours only from the theme in `app.css` (Tailwind's palette is off), see ADR-0011.
+  extension; links through `resolve()`; pages readable without JavaScript. A settings row is a `TileRow`;
+  a step that asks for the password again is `#lib/ui/ConfirmPassword.svelte`, a `Sheet` opened by a
+  button's `popovertarget`, so it opens without script too (`download` for a form answered with a file).
+  Styling is Tailwind CSS 4 classes in the markup, mobile-first: unprefixed classes are the phone
+  layout, `sm:`/`md:`/`lg:` only add to it. Colours only from the theme in `app.css` (Tailwind's palette is off), see ADR-0011.
 - **Pitfalls at this version:** settings are declared in `src/env.ts` and read from
   `$app/env/private`. The content policy refuses every inline `style="…"` and any `data:` address.
   Dates: the server writes them in the reader's own zone, from the `kairan_zone` cookie the browser

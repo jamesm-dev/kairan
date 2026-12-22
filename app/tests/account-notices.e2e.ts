@@ -15,8 +15,20 @@ test('TSK-2A0386 TSK-FAADCB each kind is live or daily, locked choices say why, 
 	page
 }, info) => {
 	await signUp(page, `${unique(info)}@example.test`);
+	// The choices have a page of their own, a row on the account page, like how you sign in.
+	await page.waitForLoadState('networkidle');
 	await page.goto('/account');
-	const notices = page.getByRole('region', { name: 'Notices' });
+	// The row says how they stand at a glance: everything starts straight away, with email where it can.
+	const row = page
+		.getByRole('region', { name: 'Notices' })
+		.getByRole('link', { name: /^How notices reach you/ });
+	await expect(row).toContainText('15 straight away');
+	await expect(row).toContainText('0 in the daily summary');
+	await expect(row).toContainText('6 of 6 by email');
+	await row.click();
+	await expect(page).toHaveURL(/\/account\/notices$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Notices');
+	const notices = page.getByRole('main');
 
 	// The two kinds that wait for you cannot move to the daily summary, and say why.
 	const needs = notices.getByRole('group', { name: 'Needs your answer' });
@@ -59,6 +71,12 @@ test('TSK-2A0386 TSK-FAADCB each kind is live or daily, locked choices say why, 
 			.getByRole('group', { name: 'Needs your answer' })
 			.getByRole('radio', { name: 'Straight away' })
 	).toBeChecked();
+
+	await page.getByRole('link', { name: 'Your account', exact: true }).click();
+	await expect(page).toHaveURL(/\/account$/);
+	await expect(row).toContainText('14 straight away');
+	await expect(row).toContainText('1 in the daily summary');
+	await expect(row).toContainText('5 of 6 by email');
 });
 
 test('TSK-2A0386 the notice choices work without JavaScript, and the locks hold if they are forced', async ({
@@ -70,8 +88,8 @@ test('TSK-2A0386 the notice choices work without JavaScript, and the locks hold 
 	const plain = await browser.newContext({ javaScriptEnabled: false, baseURL });
 	await plain.addCookies(await page.context().cookies());
 	const bare = await plain.newPage();
-	await bare.goto('/account');
-	const notices = bare.getByRole('region', { name: 'Notices' });
+	await bare.goto('/account/notices');
+	const notices = bare.getByRole('main');
 
 	await notices
 		.getByRole('group', { name: 'Someone objected to your change' })
@@ -81,14 +99,14 @@ test('TSK-2A0386 the notice choices work without JavaScript, and the locks hold 
 	await expect(bare.getByText('Your choices are saved.')).toBeVisible();
 	await expect(
 		bare
-			.getByRole('region', { name: 'Notices' })
+			.getByRole('main')
 			.getByRole('group', { name: 'Someone objected to your change' })
 			.getByRole('radio', { name: 'In the daily summary' })
 	).toBeChecked();
 
 	// A forced post asking for a daily "needs your answer" is not obeyed, and does not stop the allowed
 	// choice sent with it: the answer says it was saved, and the page shows the one and not the other.
-	const forced = await page.request.post('/account?/notices', {
+	const forced = await page.request.post('/account/notices', {
 		form: {
 			'when:needs_answer': 'daily',
 			'shown:needs_answer': '1',
@@ -98,8 +116,9 @@ test('TSK-2A0386 the notice choices work without JavaScript, and the locks hold 
 	});
 	expect(forced.status()).toBe(200);
 	expect(await forced.text()).toContain('success');
-	await page.goto('/account');
-	const after = page.getByRole('region', { name: 'Notices' });
+	await page.waitForLoadState('networkidle');
+	await page.goto('/account/notices');
+	const after = page.getByRole('main');
 	await expect(
 		after
 			.getByRole('group', { name: 'Needs your answer' })

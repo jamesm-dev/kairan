@@ -1,9 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const h2 = 'mt-10 text-[clamp(1.375rem,3vw,1.75rem)] tracking-[-0.01em]';
 	const list = 'mt-3 list-disc space-y-2 pl-5';
 	const link = 'underline underline-offset-2';
+	const back = 'inline-flex min-h-11 items-center underline underline-offset-2';
 </script>
 
 <svelte:head>
@@ -13,7 +17,16 @@
 
 <!-- Under the public header, in the column the app’s other pages use. Every sentence is true of the code and the decision records; privacy.test.ts pins what it can. -->
 <div class="mx-auto w-full max-w-3xl px-5 pt-[clamp(2rem,6vw,4rem)] pb-20 sm:px-8">
-	<h1 class="text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Privacy</h1>
+	<!-- Back where the page is linked from: the account page for someone signed in, the sign-in page otherwise.
+	     A link, not the browser's back: the page sends no script. -->
+	<p class="text-sm">
+		{#if data.account}
+			<a class={back} href={resolve('/(app)/account')}>Back to your account</a>
+		{:else}
+			<a class={back} href={resolve('/signin')}>Back to sign in</a>
+		{/if}
+	</p>
+	<h1 class="mt-1 text-[clamp(2rem,7vw,3rem)] tracking-[-0.02em]">Privacy</h1>
 	<p class="mt-3 text-lg text-mute">
 		What Kairan keeps about you, what leaves it, and for how long. Where something is not built yet,
 		this page says so.
@@ -168,8 +181,8 @@
 			<b class="font-semibold">Its documents are for it alone.</b> Only the account that made one can
 			read or change it. Nobody else is asked about a change, so a change becomes official as soon as
 			it is made. The record keeps every change like any other, signed “Owner”, and it names no team.
-			A team’s full copy never holds it, even if the account joins a team later: they stay its own and
-			are listed apart.
+			A copy of a team’s data never holds it, even if the account joins a team later: they stay its own
+			and are listed apart.
 		</li>
 		<li>
 			<b class="font-semibold">Sharing</b> is by a link its owner turns on, which anyone who has it can
@@ -230,9 +243,9 @@
 		</li>
 	</ul>
 
-	<h2 class={h2} id="copy">The full copy of a team</h2>
+	<h2 class={h2} id="copy">A copy of a team’s data</h2>
 	<p class="mt-3">
-		The team owner can download a full copy of the team, from the Team pages, after typing their
+		The team owner can download a copy of all the team’s data, from Team data, after typing their
 		password again. Nobody else can, and no assistant’s key can. Each download is one entry in the
 		record, with how much it held and none of its content. On the published site, the copy stays off
 		until the TEAM_KEY_SECRET setting is set.

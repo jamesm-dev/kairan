@@ -82,7 +82,7 @@ describe('email and reminders', () => {
 			expect(JSON.stringify(m)).not.toMatch(/ZZ-STEP-WORDS-ZZ|ZZ-REASON-WORDS-ZZ/);
 			expect(m.body).toContain('Shop rules');
 			expect(m.body).toContain('needs your answer');
-			expect(m.body).toContain('https://k.example/account#notices');
+			expect(m.body).toContain('https://k.example/account/notices');
 			expect(m.link).toBe(`https://k.example/documents/${t.s.id}`);
 			expect(m.body).toContain(m.link);
 		}
