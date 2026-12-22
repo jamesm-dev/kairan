@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,13 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-23
+
+A calmer Dashboard, checked on this computer. Not released.
+
+- The Dashboard opens with three numbers at a glance (what waits for you, new notices, your documents) beside a chart of the team's last two weeks: how many updates people made to your documents each day, a change of ten steps counted once, Kairan's and the checker's own entries left out. A bar names the documents worked on under a pointer, a screen reader is told each day in words, and the documents most worked on are links under it — [Live Notices](../.idea/epics/Live%20Notices.md)
+- Notices on the Dashboard are one row a document instead of one a notice, with how many there are and whether any is new. Opening the row marks the rest of that document's notices read too — [Live Notices](../.idea/epics/Live%20Notices.md)
 
 ## 2026-12-22
 
