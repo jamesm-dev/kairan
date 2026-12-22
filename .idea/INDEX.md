@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 50 ideas across 9 themes ·
-> 25 epics in 6 phases · 171 tasks, 161 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> 25 epics in 6 phases · 174 tasks, 164 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
 > (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
 > release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day and merged into develop (#57),
@@ -38,9 +38,9 @@ status: active
 | 1 | [[Departments And Document Sharing]] | 15 | 36 |
 | 1 | [[SOP Editor With Drafts]] | 14 | 43 |
 | 1 | [[Downloads And Obsidian Vaults]] | 9 | 24 |
-| 1 | [[Approval Rounds]] | 10 | 30 |
-| 1 | [[Decision Record Beside The Document]] | 4 | 13 |
-| 1 | [[Document Activity Panel]] | 11 | 32 |
+| 1 | [[Approval Rounds]] | 11 | 31 |
+| 1 | [[Decision Record Beside The Document]] | 5 | 15 |
+| 1 | [[Document Activity Panel]] | 12 | 35 |
 | 2 | [[Clash Check On Submit]] | 6 | 18 |
 | 2 | [[Settling A Clash]] | 6 | 19 |
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |

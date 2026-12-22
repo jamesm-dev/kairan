@@ -61,6 +61,8 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 			.getByRole('list', { name: 'Latest changes, newest first' })
 			.locator(':scope > li');
 		await expect(latest).toHaveCount(3);
+		// Each says who and when.
+		await expect(latest.locator('time')).toHaveCount(3);
 		await expect(latest.first()).toContainText('You changed 1 step, as the owner');
 		await expect(latest.nth(2)).toContainText('writer@kairan.test changed 1 step');
 		await expect(latest.getByText('Removed:', { exact: true })).toHaveCount(0);

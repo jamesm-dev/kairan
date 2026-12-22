@@ -12,10 +12,14 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-23
 
-A calmer Dashboard, checked on this computer. Not released.
+A calmer Dashboard, an Activity panel that is an overview, and a landing page that catches up, checked on this computer. Not released.
 
 - The Dashboard opens with three numbers at a glance (what waits for you, new notices, your documents) beside a chart of the team's last two weeks: how many updates people made to your documents each day, a change of ten steps counted once, Kairan's and the checker's own entries left out. A bar names the documents worked on under a pointer, a screen reader is told each day in words, and the documents most worked on are links under it — [Live Notices](../.idea/epics/Live%20Notices.md)
 - Notices on the Dashboard are one row a document instead of one a notice, with how many there are and whether any is new. Opening the row marks the rest of that document's notices read too — [Live Notices](../.idea/epics/Live%20Notices.md)
+- The Activity panel beside a document is an overview: Pending, Conflicts and the latest three changes, with who, when and why. Every change, old against new and in pages, is on the activity page, one link away — [Document Activity Panel](../.idea/epics/Document%20Activity%20Panel.md), [ADR-0047](../.idea/decisions/ADR-0047%20Activity%20Panel%20Is%20An%20Overview.md)
+- "Why?" opens beside the text instead of from the bottom, as wide as the Activity panel, and its edge widens both; on a phone it still rises from the bottom. The keyboard lands in it, and Escape closes it — [Decision Record Beside The Document](../.idea/epics/Decision%20Record%20Beside%20The%20Document.md)
+- How changes go out is changed in a sheet over the page, which closes once saved. The form in a sheet is one shared piece, which asking for the password again uses too — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
+- The landing page catches up: "Ask for access" is the way in, a section lists what a team gets today, and the last band says teams join by invite, with solo accounts, read-only links and Google and GitHub sign-in
 
 ## 2026-12-22
 
