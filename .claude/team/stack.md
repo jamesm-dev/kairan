@@ -111,6 +111,11 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   browser half; use `createBuilder().buildApp()` or the command line. A heavy download (the team zip, PDF,
   Word) calls `claimDownload` (`documents/download/limit.ts`) before it reads anything; a password check that
   then writes re-checks the hash it verified inside its transaction, so a reset made meanwhile wins (ADR-0042).
+  Two changes that lock the same rows in opposite orders can deadlock on Supabase, never on PGlite (one
+  connection): Postgres undoes one, and its catch answers `collided(error)` (`errors.ts`) with "Try again." like a
+  unique clash, unless what was undone came after the change was saved (moving a document on: the schedule redoes it);
+  the error page says so for any that does not. Test it by making `db.transaction` fail as a
+  deadlock after the work (`team/collisions.test.ts`).
 - **Never:** update or delete an event, log what a person wrote, or migrate on a request.
 
 ### implementer — mediator

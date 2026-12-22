@@ -27,6 +27,7 @@ import { kick } from '#lib/server/checks/kick.ts';
 import { removeProviderLinks } from '#lib/server/sign-in/links.ts';
 import { stopLinksOf } from '#lib/server/links/index.ts';
 import { letGoOfAll, sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
+import { collided } from '#lib/server/errors.ts';
 import { endMembership, memberOf, type Member } from '#lib/server/team/index.ts';
 import type { Problems } from './index.ts';
 import { verifyPassword } from './password.ts';
@@ -41,6 +42,7 @@ class Refused extends Error {
 const GONE = 'Sign in again to delete your account.';
 export const SET_PASSWORD_FIRST = 'Set a password first, then delete your account.';
 const PERSON_ONLY = 'Only you, signed in with your password, can delete your account.';
+const MET = 'Something else in your team changed at the same moment. Please try again.';
 const CHANGED = 'Your team changed just now. Please try again.';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -235,6 +237,9 @@ export async function deleteAccount(
 		return { ok: true };
 	} catch (error) {
 		if (error instanceof Refused) return formProblem(error.problem);
+		// A share or a placement changing at this moment can lock in the other order: the database undoes one of the
+		// two, and nothing of the deletion itself was written. Public links stopped before it stay stopped, as above.
+		if (collided(error)) return formProblem(MET);
 		throw error;
 	}
 }

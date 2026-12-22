@@ -20,6 +20,13 @@ async function playProvider(page: Page, name: 'Google' | 'GitHub', email: string
 	await page.getByRole('button', { name: 'Sign in as this email' }).click();
 }
 
+/**
+ * Lets the page finish loading before the test visits another address. On an iPhone, a visit made while a page's
+ * scripts still load stops them, and SvelteKit then loads that page again, which cuts the visit short
+ * ("interrupted by another navigation"), as public-link.e2e.ts and editor.e2e.ts wait for too.
+ */
+const settled = (page: Page) => page.waitForLoadState('networkidle');
+
 async function signOut(page: Page) {
 	// On a phone the sidebar is a panel behind the Menu button.
 	const panel = page.locator('#app-sidebar');
@@ -30,6 +37,7 @@ async function signOut(page: Page) {
 	}
 	await panel.getByRole('button', { name: 'Sign out' }).click();
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await settled(page);
 }
 
 test('both buttons are real links, and "Coming soon" is gone', async ({ page }) => {
@@ -91,6 +99,7 @@ test('connect GitHub on Account, sign out, and sign in with GitHub', async ({ pa
 	await playProvider(page, 'Google', email);
 	await page.getByRole('link', { name: 'Continue', exact: true }).click();
 	await expect(page).toHaveURL(/\/dashboard$/);
+	await settled(page);
 
 	await page.goto('/account/sign-in');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How you sign in');
@@ -117,8 +126,10 @@ test('an account with no password sets one on Account', async ({ page }, info) =
 	await page.goto('/signin/github');
 	await playProvider(page, 'GitHub', email);
 	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await settled(page);
 	await page.goto('/account/sign-in');
-	await page.waitForLoadState('networkidle');
+	await settled(page);
 	await page.getByLabel('New password', { exact: true }).fill('a password of enough length');
 	await page.getByLabel('Retype new password').fill('a password of enough length');
 	await page.getByRole('button', { name: 'Set password' }).click();

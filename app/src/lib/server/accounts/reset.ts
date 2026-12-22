@@ -23,7 +23,8 @@ import {
 	ACCESS_RESET_USED,
 	ACCESS_RESET_WITHDRAWN
 } from '#lib/server/team/events.ts';
-import { ownerOf, type Done, type Member } from '#lib/server/team/index.ts';
+import { collided } from '#lib/server/errors.ts';
+import { ownerOf, uniqueViolation, type Done, type Member } from '#lib/server/team/index.ts';
 import { checkNewPassword, newRecoveryCodes, type Problems } from './index.ts';
 import { hashPassword } from './password.ts';
 import {
@@ -59,11 +60,6 @@ class Refused extends Error {
 	}
 }
 
-const uniqueViolation = (error: unknown) => {
-	const cause = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
-	return cause?.code === '23505';
-};
-
 /** The person's membership of the owner's team, locked and read again inside the change. */
 async function currentMember(tx: Db, organizationId: string, accountId: string, lock = true) {
 	const query = tx
@@ -82,12 +78,6 @@ async function currentMember(tx: Db, organizationId: string, accountId: string, 
 		? row
 		: null;
 }
-
-/** A deadlock (40P01) or a serialization failure (40001): the write was undone, and trying again is fine. */
-const retryable = (error: unknown) => {
-	const cause = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
-	return cause?.code === '40P01' || cause?.code === '40001';
-};
 
 const isId = (value: unknown): value is string =>
 	typeof value === 'string' &&
@@ -484,7 +474,7 @@ export async function useResetLink(
 	} catch (error) {
 		if (error instanceof Refused) return fail(error.problem);
 		// Two writes met and the database ended one: nothing was changed, so the try is given back.
-		if (retryable(error)) {
+		if (collided(error)) {
 			await releaseTry(db, clientKey);
 			return fail(BUSY);
 		}

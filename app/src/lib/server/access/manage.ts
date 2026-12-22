@@ -18,6 +18,7 @@ import {
 	rolePermission
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { collided } from '#lib/server/errors.ts';
 import {
 	activeMember,
 	departmentIn,
@@ -66,7 +67,9 @@ async function change(
 		return null;
 	} catch (error) {
 		if (error instanceof Stop) return error.result;
-		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
+		// A member leaving or being removed at this moment locks in the other order: the database undoes one.
+		if (uniqueViolation(error) || foreignKeyViolation(error) || collided(error))
+			return problem('Try again.');
 		throw error;
 	}
 }
