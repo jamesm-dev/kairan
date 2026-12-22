@@ -22,7 +22,7 @@ import {
 import { countLookupsAsOnAComputer } from '#lib/server/accounts/slowdown.ts';
 import { databaseUrl, getDb } from '#lib/server/db/index.ts';
 import { isPostgresUrl } from '#lib/server/db/postgres.ts';
-import { loggable } from '#lib/server/errors.ts';
+import { loggable, shownFor } from '#lib/server/errors.ts';
 import { startLaptopTick } from '#lib/server/jobs/jobs.ts';
 import { flushLive, liveSettings, registerLiveSink } from '#lib/server/live/supabase.ts';
 import { sessionFromCookie } from '#lib/server/session-cookie.ts';
@@ -140,5 +140,6 @@ export const handleError: HandleServerError = ({ error, event, kind }) => {
 	if (kind !== 'unknown') return { requestId };
 	const { method } = event.request;
 	console.error(`${requestId} ${method} ${event.route.id ?? 'no route'}:`, loggable(error));
-	return { message: 'Something went wrong on our side. Please try again in a moment.', requestId };
+	// Two changes that met, where nothing answered it itself, still say what happened (errors.ts).
+	return { message: shownFor(error), requestId };
 };

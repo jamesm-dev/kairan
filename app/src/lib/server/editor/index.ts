@@ -63,6 +63,7 @@ import {
 } from '#lib/server/rounds/index.ts';
 import { stepsOf } from '#lib/server/rounds/merge.ts';
 import { enqueueDirectCheck } from '#lib/server/rounds/pass.ts';
+import { collided } from '#lib/server/errors.ts';
 import {
 	NOT_FOUND,
 	foreignKeyViolation,
@@ -641,7 +642,7 @@ export async function createDocument(
 		if (error instanceof Stop) return error.answer;
 		// Two people making the same title at once: the unique rule answers for the one that lost.
 		if (uniqueViolation(error)) return problem(alreadyCalled(titled.title));
-		if (foreignKeyViolation(error)) return problem('Try again.');
+		if (foreignKeyViolation(error) || collided(error)) return problem('Try again.');
 		throw error;
 	}
 	return {
@@ -737,7 +738,7 @@ async function createSolo(
 	} catch (error) {
 		if (error instanceof Stop) return error.answer;
 		if (uniqueViolation(error)) return problem(alreadyCalled(titled.title));
-		if (foreignKeyViolation(error)) return problem('Try again.');
+		if (foreignKeyViolation(error) || collided(error)) return problem('Try again.');
 		throw error;
 	}
 	return { ok: true, id, invites: [] };
@@ -1337,7 +1338,8 @@ export async function submitText(
 		if (member) void kick();
 	} catch (error) {
 		if (error instanceof Stop) return error.answer;
-		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
+		if (uniqueViolation(error) || foreignKeyViolation(error) || collided(error))
+			return problem('Try again.');
 		throw error;
 	}
 	return { ok: true, version: change.version };

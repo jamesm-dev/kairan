@@ -10,6 +10,12 @@ status: active
 
 Nothing has been released. Entries say what was finished and checked on this computer.
 
+## 2026-12-22
+
+Two fixes, checked on this computer. Not released.
+
+- When two changes meet and the database undoes one of them, its person is asked to try again on the form they used instead of being shown an error page: sharing a document, making one, sending a change, an owner's edit, removing a member and deleting an account. A change sent for agreement is saved before the document moves on, so when only moving on is undone it stays sent and the schedule moves it on. Any other change undone that way says so on the error page, and to look before trying again, rather than "Something went wrong on our side". On Supabase this happens when a share and a member leaving lock the same rows in opposite orders
+
 ## 2026-12-21
 
 Invite-only teams, solo accounts with public links, and Google and GitHub sign-in are built and merged into develop in #57, with Resend email and an OpenAI adapter. The checks pass on this computer. Not released.

@@ -49,7 +49,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerWait } from '#lib/server/documents/owner.ts';
-import { loggable } from '#lib/server/errors.ts';
+import { collided, loggable } from '#lib/server/errors.ts';
 import { arrange, lockDocument, pinnedOnly, sectionsOf, Stop } from '#lib/server/editor/rewrite.ts';
 import {
 	isId,
@@ -814,7 +814,16 @@ export async function submitForAgreement(
 	);
 	// Not waited for: the check is the worker's, and a submit is done without it.
 	void kick();
-	await advanceDocument(db, doc.id, now);
+	// The change is saved. Moving the document on is a change of its own: if it meets another and the database undoes
+	// it, the next visit or the schedule does it (doing it twice changes nothing more), and nobody is asked to send
+	// again what was sent.
+	try {
+		await advanceDocument(db, doc.id, now);
+	} catch (error) {
+		if (!collided(error)) throw error;
+		// Said in the log, as catchUp does: if these were frequent, someone should know.
+		console.error('A document could not be moved on after a change was sent:', loggable(error));
+	}
 }
 
 /** The actor's membership, when they can read the document and it is their team's. */

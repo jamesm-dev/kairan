@@ -31,6 +31,7 @@ import {
 	session
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
+import { collided } from '#lib/server/errors.ts';
 import { ACCESS_RESET_WITHDRAWN } from './events.ts';
 import { kick } from '#lib/server/checks/kick.ts';
 import { sendBackOnLeaving } from '#lib/server/rounds/leaving.ts';
@@ -1185,7 +1186,9 @@ export async function removeMember(
 		});
 	} catch (error) {
 		if (error instanceof AlreadyLeft) return problem(NOT_FOUND);
-		if (uniqueViolation(error)) return problem('Try again.');
+		// A share or a document's placement changing at this moment can lock in the other order: the database
+		// then undoes one of the two, and nothing of this removal was written.
+		if (uniqueViolation(error) || collided(error)) return problem('Try again.');
 		throw error;
 	}
 	if (passOffered) void kick();

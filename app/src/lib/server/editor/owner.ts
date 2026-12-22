@@ -20,6 +20,7 @@ import { record } from '#lib/server/db/record.ts';
 import { document } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ownerWait } from '#lib/server/documents/owner.ts';
+import { collided } from '#lib/server/errors.ts';
 import { advanceDocument, submitForAgreement } from '#lib/server/rounds/index.ts';
 import { enqueueDirectCheck } from '#lib/server/rounds/pass.ts';
 import {
@@ -266,7 +267,8 @@ export async function ownerEdit(
 					? await titleTaken(db, member.organizationId, title, doc.id)
 					: await soloTitleTaken(db, actorId, title, doc.id)) ?? 'Try again.'
 			);
-		if (uniqueViolation(error) || foreignKeyViolation(error)) return problem('Try again.');
+		if (uniqueViolation(error) || foreignKeyViolation(error) || collided(error))
+			return problem('Try again.');
 		throw error;
 	}
 	return { ok: true, version: change?.version ?? doc.version };
