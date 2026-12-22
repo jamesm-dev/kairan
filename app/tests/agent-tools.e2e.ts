@@ -38,14 +38,12 @@ async function makeKey(page: Page, name: string) {
 	return token;
 }
 
-/** The Activity panel with History in it: on a phone it is a sheet that a round button brings. */
+/** A document's History, every change in full: on the activity's own page. */
 async function history(page: Page, path: string) {
-	await page.goto(path);
-	const panel = page.getByRole('complementary', { name: 'Activity' });
-	if (!(await panel.isVisible()))
-		await page.getByRole('button', { name: /^Activity(, \d+ changes? waits? for|$)/ }).click();
-	await expect(panel).toBeVisible();
-	return panel.locator('#history');
+	await page.goto(`${path}/activity`);
+	const all = page.getByRole('region', { name: 'History' });
+	await expect(all).toBeVisible();
+	return all;
 }
 
 type Said = { ok: boolean; problem?: string; [key: string]: unknown };

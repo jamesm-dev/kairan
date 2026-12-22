@@ -1,7 +1,7 @@
 ---
 title: Decision Record Beside The Document
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-23
 tags: [epic, knowing-why]
 status: done
 theme: Knowing Why
@@ -21,6 +21,7 @@ Selecting any line shows who wrote it, who agreed, objected or did not reply, an
 - [x] Selecting a line shows its history in plain sentences, oldest first, including silent answers — verified by line.test.ts (every kind of entry, silent answers, names, paging), render.test.ts and line-record.e2e.ts (tap, keyboard, without scripts, nothing sideways), 03632db, 2026-12-19 (5 pts) ^tsk-b808fa
 - [x] The official document always matches what replaying its events produces, proven by a test on random sequences — verified by replay.test.ts (100 seeded sequences of real actions; the replay equals the official document after each), 03632db, 2026-12-19 (3 pts) ^tsk-5fc7f7
 - [x] Each entry names people through a label that can later be replaced without touching the entry — verified by db/events.test.ts (labels only, no email in any entry; History changes after a removal or a deletion while the entries stay byte-identical), 03632db, 2026-12-19 (2 pts) ^tsk-806386
+- [ ] "Why?" opens the record beside the text from md up, as wide as the activity panel and widened with it, and as a sheet from the bottom on a phone; the keyboard lands in it, and Close and Escape go back to the line (2 pts) ^tsk-7082bb
 
 ## Approach
 

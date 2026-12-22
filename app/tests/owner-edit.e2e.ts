@@ -172,13 +172,24 @@ test.describe('TSK-A65361 the team owner edits in place', () => {
 		await expect(
 			page.locator('.md-body').getByText('Second step, checked twice', { exact: true })
 		).toBeVisible();
+		// The panel beside the text names it; the activity's own page shows it old against new.
 		const newest = page
-			.getByRole('list', { name: 'Changes, newest first' })
+			.getByRole('list', { name: 'Latest changes, newest first' })
 			.locator(':scope > li')
 			.first();
 		await expect(newest).toContainText('You changed 1 step, as the owner');
 		await expect(newest).toContainText('Edited directly by the owner');
-		await expect(newest.locator('mark')).toHaveText([', checked twice']);
+		await page.waitForLoadState('networkidle');
+		await page.goto(`${path}/activity`);
+		await expect(
+			page
+				.getByRole('list', { name: 'Changes, newest first' })
+				.locator(':scope > li')
+				.first()
+				.locator('mark')
+		).toHaveText([', checked twice']);
+		await page.waitForLoadState('networkidle');
+		await page.goto(path);
 
 		// Ctrl+S saves too, and a reason, when given, is the one recorded.
 		await edit(page).click();

@@ -79,6 +79,80 @@ test.describe('TSK-B808FA the record of one line', () => {
 		await viewer.context().close();
 	});
 
+	test('TSK-7082BB it opens beside the text, as a sheet from the bottom on a phone, and Escape closes it', async ({
+		page
+	}) => {
+		await signInAs(page, OWNER);
+		await page.goto(CHECKLIST);
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('link', { name: LINK }).click();
+		const record = page.getByRole('region', { name: 'Why it says this' });
+		await expect(record).toBeVisible();
+		const screen = page.viewportSize()!;
+		const at = async () => (await record.boundingBox())!;
+		if (screen.width < 768) {
+			// A sheet: the full width, resting on the bottom edge, with the page left above it.
+			await expect
+				.poll(async () => Math.abs((await at()).y + (await at()).height - screen.height))
+				.toBeLessThanOrEqual(1);
+			expect((await at()).x).toBeLessThanOrEqual(1);
+			expect((await at()).width).toBeGreaterThanOrEqual(screen.width - 1);
+			expect((await at()).y).toBeGreaterThan(0);
+		} else {
+			// A side peek: the full height at the right edge, with the text still there to read beside it.
+			await expect
+				.poll(async () => screen.width - ((await at()).x + (await at()).width))
+				.toBeLessThan(20);
+			expect((await at()).y).toBeLessThanOrEqual(1);
+			expect((await at()).height).toBeGreaterThanOrEqual(screen.height - 1);
+			const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+			expect(title.x).toBeLessThan((await at()).x);
+		}
+		expect(await noSideways(page)).toBeLessThanOrEqual(0);
+
+		// The keyboard is in it, and Escape closes it, back at the line.
+		await expect(record).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(page).toHaveURL(/#line-[0-9a-f-]{36}$/);
+		await expect(record).toHaveCount(0);
+	});
+
+	test('TSK-7082BB beside the text it is as wide as the activity panel, and widening it widens both', async ({
+		page
+	}) => {
+		test.skip(
+			(page.viewportSize()?.width ?? 0) < 1280,
+			'Only a wide screen docks the activity panel.'
+		);
+		await signInAs(page, OWNER);
+		await page.goto(CHECKLIST);
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('link', { name: LINK }).click();
+		const record = page.getByRole('region', { name: 'Why it says this' });
+		await expect(record).toBeVisible();
+		const width = async (what: string) => (await page.locator(what).boundingBox())!.width;
+		const half = (await width('main')) / 2;
+		// As narrow as the activity panel it covers, 22rem, until widened.
+		await expect.poll(() => width('#line-record')).toBe(352);
+		expect(await width('#activity-panel')).toBe(352);
+
+		// Its edge widens it, from the keyboard as from the pointer, and the panel under it with it.
+		const edge = page.getByRole('separator', { name: 'Width of this panel' });
+		await edge.focus();
+		await page.keyboard.press('End');
+		await expect.poll(() => width('#line-record')).toBeCloseTo(half, 0);
+		expect(await width('#activity-panel')).toBeCloseTo(half, 0);
+		await expect(edge).toHaveAttribute('aria-valuenow', '50');
+		const from = (await page.locator('#line-record').boundingBox())!;
+		await page.mouse.move(from.x + 4, 450);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 200, 450);
+		await page.mouse.move(from.x + 1000, 450);
+		await page.mouse.up();
+		await expect.poll(() => width('#line-record')).toBe(352);
+		expect(await width('#activity-panel')).toBe(352);
+	});
+
 	test("a tap on the step's words, and Enter on its link, each open the record", async ({
 		page
 	}) => {

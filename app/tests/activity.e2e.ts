@@ -40,7 +40,7 @@ async function openPanel(page: Page) {
 }
 
 test.describe('TSK-28DC9B the activity panel beside a document', () => {
-	test('TSK-BA34F3 shows Pending, Conflicts, then History, each change old against new', async ({
+	test('TSK-889F29 TSK-BA34F3 shows Pending, Conflicts and the latest changes, and every change old against new one link away', async ({
 		page
 	}) => {
 		const problems: string[] = [];
@@ -48,14 +48,30 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		page.on('pageerror', (e) => problems.push(e.message));
 		await signInAs(page, OWNER);
 		await page.goto(CHECKLIST);
+		await page.waitForLoadState('networkidle');
 		const panel = await openPanel(page);
 
+		// The panel is an overview: what waits and what clashes, then the three latest changes, a line each.
 		await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
 			/^Pending\s*4\s*2 wait for your answer$/,
 			/^Conflicts\s*1\s*$/,
-			'History'
+			'Latest changes'
 		]);
-		const changes = panel
+		const latest = panel
+			.getByRole('list', { name: 'Latest changes, newest first' })
+			.locator(':scope > li');
+		await expect(latest).toHaveCount(3);
+		await expect(latest.first()).toContainText('You changed 1 step, as the owner');
+		await expect(latest.nth(2)).toContainText('writer@kairan.test changed 1 step');
+		await expect(latest.getByText('Removed:', { exact: true })).toHaveCount(0);
+		await expect(
+			panel.getByRole('list', { name: 'Changes, newest first', exact: true })
+		).toHaveCount(0);
+
+		// Every change is on the activity's own page.
+		await panel.getByRole('link', { name: 'See all activity' }).click();
+		await expect(page).toHaveURL(new RegExp(`${CHECKLIST}/activity#history$`));
+		const changes = page
 			.getByRole('list', { name: 'Changes, newest first' })
 			.locator(':scope > li');
 		await expect(changes).toHaveCount(8);
@@ -102,11 +118,20 @@ test.describe('TSK-28DC9B the activity panel beside a document', () => {
 		await signInAs(page, EDITOR);
 		await page.goto(CHECKLIST);
 		const panel = await openPanel(page);
-		const changes = panel
+		await expect(panel).not.toContainText('@kairan.test');
+		await expect(
+			panel
+				.getByRole('list', { name: 'Latest changes, newest first' })
+				.locator(':scope > li')
+				.first()
+		).toContainText(/Member \d+ changed 1 step, as the owner/);
+		await page.goto(`${CHECKLIST}/activity`);
+		const history = page.getByRole('region', { name: 'History' });
+		const changes = history
 			.getByRole('list', { name: 'Changes, newest first' })
 			.locator(':scope > li');
 		await expect(changes).toHaveCount(8);
-		await expect(panel).not.toContainText('@kairan.test');
+		await expect(history).not.toContainText('@kairan.test');
 		await expect(changes.first()).toContainText(/Member \d+ changed 1 step, as the owner/);
 		await expect(changes.nth(4)).toContainText('You changed 1 step and removed 1 step');
 	});

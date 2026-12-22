@@ -281,8 +281,9 @@ local copy; everyone uses the password `demo-password`:
 | `writer@kairan.test`, `trainer@kairan.test`, `lead@kairan.test` | Editors in HR who wrote most of the changes in the demo            |
 
 1. **Reopen a line.** Sign in as `fay@kairan.test` and open **Visitor sign-in**. Its second step was changed in a
-   December, through a round its approvers answered. Tap the "Why?" link of the step: who changed it, when and
-   why come first. Press "Ask to reopen", give new words (keep the step's number) and your reason. The change waits
+   December, through a round its approvers answered. Tap the "Why?" link of the step: its record opens beside
+   the text (from the bottom on a phone), as wide as the Activity panel, whose edge widens both. Who changed it,
+   when and why come first. Press "Ask to reopen", give new words (keep the step's number) and your reason. The change waits
    for the approvers, and your ask joins the line's record.
 2. **An owner's sign-off.** Sign in as `approver@kairan.test` and open **Equipment loans**. Sign-off is on, and one change the
    approvers agreed to waits for you as the owner. The "Owner and sign-off" link in the Pending area opens the owner

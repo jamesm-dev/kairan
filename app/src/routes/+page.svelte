@@ -37,7 +37,7 @@
 		['Submit with a reason', 'Say "submit this update". Tiny edits only go out if you ask.'],
 		[
 			'A batch goes out',
-			'Submissions are grouped and sent out daily, each round with a 48-hour deadline.'
+			'Where the team owner turns approval on, changes go out together, at most daily, with 48 hours to answer. Elsewhere they are official at once.'
 		],
 		[
 			'The mediator compares',
@@ -52,7 +52,10 @@
 
 	const rules = [
 		['Submit when ready.', 'Drafts stay private until you say so.'],
-		['Batches with deadlines.', 'Daily, with 48 hours to answer. Each document can change this.'],
+		[
+			'Approval when you want it.',
+			'The team owner turns it on for a department or the whole team. Each document can set how often changes go out.'
+		],
 		['Silence is a yes.', 'No reply by the deadline counts as agreeing.'],
 		['Objections are recorded.', 'Each one shows beside the change, with its reason.'],
 		[
@@ -103,6 +106,42 @@
 		'Warns when your draft collides with new changes',
 		'Asks owners to confirm sections nobody has checked in 90 days'
 	];
+	// What a team gets today, beyond the steps above.
+	const features = [
+		[
+			'Your agent works here too',
+			'Give Claude Code or another MCP assistant a key. It reads, drafts and submits with your reason, and hears what is new. Whatever it does says it came through its key.'
+		],
+		[
+			'Why? beside every line',
+			'Tap Why? on a line and its record opens beside the text: who changed it, who agreed, who objected, and their reasons.'
+		],
+		[
+			'Activity at a glance',
+			'Beside each document: what waits for your answer, what clashes, and the latest changes. Every change, old against new, is one tap away.'
+		],
+		[
+			'Told when it matters',
+			'Notices arrive while the page is open, and an email when a change waits for your answer and you are away.'
+		],
+		[
+			'Departments and roles',
+			'Share a document with a department, with people, or with the whole team. Roles decide who reads, who edits and who approves.'
+		],
+		[
+			'Nothing goes stale',
+			'A step nobody has checked in 90 days asks its last editor to confirm it, and a draft hears when the text under it changed.'
+		],
+		[
+			'Your files stay yours',
+			'Download a document as Markdown, HTML, PDF or Word, or a whole team as an Obsidian vault.'
+		],
+		[
+			'Your own AI account',
+			"The clash checker can run on your team's own Claude or OpenAI key, on models that passed Kairan's test."
+		]
+	];
+
 	const never = [
 		'Accepts, rejects or merges on its own',
 		'Gives up your position for you',
@@ -145,10 +184,15 @@
 				{/each}
 			</ul>
 			<div class="mt-7 flex flex-wrap gap-3">
-				<a class="{button} border-black bg-black text-white" href={resolve('/example')}>
+				<a class="{button} border-black bg-black text-white" href={resolve('/request-access')}>
+					Ask for access
+				</a>
+				<a class="{button} border-black hover:bg-black/5" href={resolve('/example')}>
 					See an example SOP
 				</a>
-				<a class="{button} border-black hover:bg-black/5" href="#how">How it works</a>
+				<a class="{button} border-transparent underline underline-offset-4" href="#how">
+					How it works
+				</a>
 			</div>
 			<p class="mt-7 border-l-[3px] border-black pl-3 text-[0.9375rem]">
 				Named after the <i>kairanban</i> (<span lang="ja">回覧板</span>), the board Japanese
@@ -301,16 +345,43 @@
 	</div>
 </section>
 
+<section class="border-b border-line">
+	<div class="{wrap} py-16 sm:py-20">
+		<h2 class={sectionHeading}>Everything else a team needs</h2>
+		<p class={lead}>
+			Built around the record, so every part of Kairan can answer "why does it say this?"
+		</p>
+		<!-- Phone first: a ruled list. From sm up, cards in a grid. -->
+		<ul role="list" class="mt-8 grid sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+			{#each features as [title, text] (title)}
+				<li class="border-t border-line py-4 sm:rounded-xl sm:border sm:p-4">
+					<h3 class="text-lg">{title}</h3>
+					<p class="mt-1 text-[0.9375rem] text-mute">{text}</p>
+				</li>
+			{/each}
+		</ul>
+	</div>
+</section>
+
 <section class="bg-ink text-paper">
 	<div class="{wrap} py-16 sm:py-20">
-		<h2 class={sectionHeading}>Kairan is being built</h2>
+		<h2 class={sectionHeading}>Teams join by invite</h2>
 		<p class={lead}>
-			The first version is for SOPs: private drafts, approval rounds with deadlines, clash checks,
-			and a record of why for every line. You can read the example SOP today.
+			Ask for access and tell us about your team. Once you are approved, you get a link to set it
+			up, with you as its owner, and you invite the rest.
 		</p>
-		<a class="{button} mt-7 border-black bg-mint text-black" href={resolve('/example')}>
-			See an example SOP
-		</a>
+		<p class="mt-3 max-w-3xl text-[0.9375rem] text-paper/75">
+			Just want to write for yourself? Create an account with no team, and share a document with
+			anyone through a read-only link. Sign in with a password, Google or GitHub.
+		</p>
+		<div class="mt-7 flex flex-wrap gap-3">
+			<a class="{button} border-black bg-mint text-black" href={resolve('/request-access')}>
+				Ask for access
+			</a>
+			<a class="{button} border-paper hover:bg-paper/10" href={resolve('/example')}>
+				See an example SOP
+			</a>
+		</div>
 	</div>
 </section>
 

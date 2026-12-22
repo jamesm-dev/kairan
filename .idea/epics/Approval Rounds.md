@@ -1,7 +1,7 @@
 ---
 title: Approval Rounds
 created: 2026-12-15
-updated: 2026-12-19
+updated: 2026-12-23
 tags: [epic, agreeing]
 status: done
 theme: Agreeing On Changes
@@ -27,6 +27,7 @@ Submitted changes go out together with a deadline, people agree or object, and t
 - [x] The team owner switches the approval gate on for a department or for the whole team's open documents; it is off by default, off means a submitted change is official at once, a document in several departments is gated if any of them is, and each switch is recorded — verified by server/rounds/rounds.test.ts (off by default; gated if any of its departments is), pending.test.ts (the owner only, each switch recorded) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (3 pts) ^tsk-cb387d
 - [x] A change revised after people answered asks them again, and the reason given for the revision shows with it — verified by server/rounds/rounds.test.ts (everyone asked again, the reason kept), pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17 (2 pts) ^tsk-870788
 - [x] A change whose author leaves the team, removed by the team owner or by deleting their account, goes back to them at once and never becomes official; nobody is asked about it any more, and History says why — verified by server/rounds/rounds.test.ts (both of a removed author's changes back at once with why, kept for them, an answer refused, never official; a removal and a round closing at once settle it once; one missed goes back at its deadline), accounts/delete.test.ts (sent back and let go with a deleted account; a removed person's kept until their account goes), clashes.test.ts (the clash gone with it) and history.test.ts ("Its author left the team."), 9d0e6d9, 2026-12-18 (2 pts) ^tsk-2dab7d
+- [ ] How changes go out is changed in a sheet over the page, the one form sheet the app shares, which closes once saved (1 pt) ^tsk-96410f
 
 ## Approach
 

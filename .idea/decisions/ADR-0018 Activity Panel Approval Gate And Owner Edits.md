@@ -1,7 +1,7 @@
 ---
 title: ADR-0018 Activity Panel Approval Gate And Owner Edits
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-23
 tags: [adr, decision, agreeing, documents]
 status: accepted
 decision: Opt-in rounds, owner edits, diffs everywhere
@@ -10,6 +10,10 @@ superseded_by:
 ---
 
 # ADR-0018 Activity Panel Approval Gate And Owner Edits
+
+> [!note] Amended on 2026-12-23
+> The panel is now an overview: Pending, Conflicts and the latest three changes, with all of History on the
+> activity page. See [[ADR-0047 Activity Panel Is An Overview]].
 
 ## Context
 

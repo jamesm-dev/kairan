@@ -5,7 +5,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { openDocument } from '#lib/server/access/index.ts';
 import { archiveDocument, restoreDocument } from '#lib/server/documents/archive.ts';
 import { diffBudget } from '#lib/documents/diff.ts';
-import { documentHistory, olderFrom } from '#lib/server/documents/history.ts';
+import { documentHistory } from '#lib/server/documents/history.ts';
 import { lineFrom, lineRecord, lineStart } from '#lib/server/documents/line.ts';
 import { openOwnerEditor, ownerEdit } from '#lib/server/editor/owner.ts';
 import { setDocumentPlacement, shareDocument, unshareDocument } from '#lib/server/access/manage.ts';
@@ -17,6 +17,9 @@ import { checkerInUse, loadChecks } from './checks.ts';
 import { pendingActions } from './pending.ts';
 import { NO_CHECKS, soloHistory, soloPending } from './solo.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** The changes the activity panel names, a line each (ActivityLists.svelte). */
+const LATEST_CHANGES = 3;
 
 export const load: PageServerLoad = async ({ params, locals, url, cookies }) => {
 	// Signed in is checked once, in hooks.server.ts. Every "no" below is the same 404.
@@ -55,14 +58,16 @@ export const load: PageServerLoad = async ({ params, locals, url, cookies }) => 
 	});
 	// One set of limits for the whole load: each team's answer is worked out once.
 	const limits = limitsNow();
-	const history = await documentHistory(db, locals.account.id, params.id, {
-		older: olderFrom(url),
+	// The panel beside the text is an overview: the newest changes only. Every change, and the older ones,
+	// are on the activity's own page.
+	const newest = await documentHistory(db, locals.account.id, params.id, {
 		budget,
 		permissions: held,
 		checker: await checkerInUse(db, params.id),
 		limits
 	});
-	if (!pending || !history) error(404, 'There is no document here.');
+	if (!pending || !newest) error(404, 'There is no document here.');
+	const history = { ...newest, entries: newest.entries.slice(0, LATEST_CHANGES) };
 	const checks = await loadChecks(db, locals.account.id, params.id, limits);
 	// `?edit`: the team owner edits the text in place. For anyone else the page is the page to read.
 	const editor = url.searchParams.has('edit')

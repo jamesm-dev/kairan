@@ -37,8 +37,11 @@ test.describe('the clash checker demo', () => {
 			// The owner lets each change go out at once, so Ben's does not wait for tomorrow's round.
 			await page.goto(`${path}/activity`);
 			await page.waitForLoadState('networkidle');
-			await page.getByText('changes go out at most once a day').click();
-			await page.getByLabel('Changes go out').selectOption({ label: 'At once' });
+			await page.getByRole('button', { name: 'Change how changes go out' }).click();
+			await page
+				.getByRole('dialog', { name: 'How changes go out' })
+				.getByLabel('Changes go out', { exact: true })
+				.selectOption({ label: 'At once' });
 			await page.getByRole('button', { name: 'Save', exact: true }).click();
 			await expect(page.getByText('Here each change goes out at once')).toBeVisible();
 			// Ana's line becomes official: the other two agree.
