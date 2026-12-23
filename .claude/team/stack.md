@@ -82,7 +82,12 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
 - **Idioms this repo uses:** data loaded in `+page.server.ts`; `#lib/...` imports with the file
   extension; links through `resolve()`; pages readable without JavaScript. A settings row is a `TileRow`;
   a step that asks for the password again is `#lib/ui/ConfirmPassword.svelte`, a `Sheet` opened by a
-  button's `popovertarget`, so it opens without script too (`download` for a form answered with a file).
+  button's `popovertarget`, so it opens without script too (`download` for a form answered with a file);
+  it is built on `#lib/ui/FormSheet.svelte`, the one form in a sheet, which closes itself once saved. A
+  panel at the right of a document (the Activity panel, "Why?") widens by `#lib/ui/WidthHandle.svelte`:
+  one width for both, `--activity-share` on `main` and its cookie. "Why?" loads lazily, so the page hands it
+  the handle as a snippet: a component shared with a lazy part becomes a file of its own, which costs the
+  document page more of its 80 KB than the same code inside the page.
   Styling is Tailwind CSS 4 classes in the markup, mobile-first: unprefixed classes are the phone
   layout, `sm:`/`md:`/`lg:` only add to it. Colours only from the theme in `app.css` (Tailwind's palette is off), see ADR-0011.
 - **Pitfalls at this version:** settings are declared in `src/env.ts` and read from

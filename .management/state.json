@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T20:38:27Z",
+  "generatedAt": "2026-12-22T22:38:29Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -548,6 +548,14 @@
           "done": true,
           "priority": "normal",
           "points": 2
+        },
+        {
+          "id": "TSK-96410F",
+          "text": "How changes go out is changed in a sheet over the page, the one form sheet the app shares, which closes once saved",
+          "description": "verified by approval.e2e.ts (the settings opened in a sheet, saved, and the sheet closed) and clash-demo.e2e.ts (the same sheet used to send changes at once), 6122d83, 2026-12-23",
+          "done": true,
+          "priority": "normal",
+          "points": 1
         }
       ]
     },
@@ -589,6 +597,14 @@
           "id": "TSK-806386",
           "text": "Each entry names people through a label that can later be replaced without touching the entry",
           "description": "verified by db/events.test.ts (labels only, no email in any entry; History changes after a removal or a deletion while the entries stay byte-identical), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-7082BB",
+          "text": "\"Why?\" opens the record beside the text from md up, as wide as the activity panel and widened with it, and as a sheet from the bottom on a phone; the keyboard lands in it, and Close and Escape go back to the line",
+          "description": "verified by line-record.e2e.ts (beside the text from md up and a sheet from the bottom on a phone; the keyboard in it, Escape and Close back to the line; 352 pixels like the docked panel, and its edge widening both to half, from the keyboard and the pointer), 6122d83, 2026-12-23",
           "done": true,
           "priority": "normal",
           "points": 2
@@ -823,6 +839,14 @@
           "done": true,
           "priority": "normal",
           "points": 2
+        },
+        {
+          "id": "TSK-889F29",
+          "text": "The panel is an overview: Pending, Conflicts and the latest three changes, each with who, when and the reason; every change, old against new and in pages, is on the activity page one link away, per [[ADR-0047 Activity Panel Is An Overview]]",
+          "description": "verified by activity.e2e.ts (Pending, Conflicts and the three latest changes in the panel, each with who and when, then every change old against new on the activity page through See all activity), owner-edit.e2e.ts (the reason on a panel line) and agent-tools.e2e.ts (a change read in full on the activity page), and history.test.ts (older changes a page at a time), 6122d83, 2026-12-23",
+          "done": true,
+          "priority": "normal",
+          "points": 3
         }
       ]
     },
@@ -1898,8 +1922,8 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 171,
-    "tasksDone": 161,
+    "tasksTotal": 174,
+    "tasksDone": 164,
     "epicsTotal": 25,
     "epicsDone": 16,
     "phasesTotal": 6,

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import DocumentBar from '#lib/ui/DocumentBar.svelte';
 	import DocumentBody from '#lib/ui/DocumentBody.svelte';
+	import WidthHandle from '#lib/ui/WidthHandle.svelte';
 	import Activity from './Activity.svelte';
 	import Reach from './Reach.svelte';
 	import type { PageProps } from './$types';
@@ -104,7 +105,16 @@
 	{/if}
 	{#if data.lineId && data.line && data.LineRecord}
 		{#key data.lineId}
-			<data.LineRecord record={data.line} lineId={data.lineId} documentId={doc.id} />
+			<data.LineRecord record={data.line} lineId={data.lineId} documentId={doc.id}>
+				{#snippet edge(peek: HTMLElement | undefined)}
+					<WidthHandle
+						panel={peek}
+						controls="line-record"
+						label="Width of this panel"
+						class="max-md:hidden"
+					/>
+				{/snippet}
+			</data.LineRecord>
 		{/key}
 	{/if}
 {/if}

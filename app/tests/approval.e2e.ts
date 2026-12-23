@@ -133,6 +133,9 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 				await p.getByText('Object', { exact: true }).click();
 				await p.getByLabel('Why do you object?').fill(why);
 				await p.getByRole('button', { name: 'Send objection' }).click();
+				// Without script the page that comes back, its objection box folded again, says the answer is in:
+				// only then may the next person answer, or theirs could arrive first and find nothing settled.
+				await expect(p.getByLabel('Why do you object?')).toBeHidden();
 			}
 			await expect(approver.getByText('Nothing is waiting.')).toBeVisible();
 			await expect(history(approver).first()).toContainText(
@@ -261,7 +264,7 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 		}
 	});
 
-	test('a second change the same day waits for the next round, until the owner lets each go at once', async ({
+	test('TSK-96410F a second change the same day waits for the next round, until the owner lets each go at once', async ({
 		page,
 		browser
 	}, info) => {
@@ -279,11 +282,17 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 
 			await page.goto(`${path}/activity`);
 			await page.waitForLoadState('networkidle');
-			await page.getByText('changes go out at most once a day').click();
-			await page.getByLabel('Changes go out').selectOption({ label: 'At once' });
-			await page.getByLabel('People have this long to answer').selectOption({ label: '24 hours' });
-			await page.getByRole('button', { name: 'Save', exact: true }).click();
+			// The settings open in a sheet over the page, and it closes once they are saved.
+			const sheet = page.getByRole('dialog', { name: 'How changes go out' });
+			await expect(sheet).toBeHidden();
+			await page.getByRole('button', { name: 'Change how changes go out' }).click();
+			await expect(sheet).toBeVisible();
+			await sheet.getByLabel('Changes go out').selectOption({ label: 'At once' });
+			await sheet.getByLabel('People have this long to answer').selectOption({ label: '24 hours' });
+			await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+			await expect(sheet).toBeHidden();
 			await expect(page.getByText('Here each change goes out at once')).toBeVisible();
+			await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 			await expect(waiting(page)).not.toContainText('Goes out');
 			await expect(waiting(page).getByText('Open until')).toHaveCount(2);
 		} finally {

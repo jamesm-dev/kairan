@@ -9,17 +9,10 @@
 		PendingChange
 	} from '#lib/server/rounds/pending.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import FormSheet from '#lib/ui/FormSheet.svelte';
 	import Moment from '#lib/ui/Moment.svelte';
 	import SoftSelect from '#lib/ui/SoftSelect.svelte';
-	import {
-		label,
-		problemBox,
-		savedBox,
-		softInput,
-		softSm,
-		solidSm,
-		summary
-	} from '#lib/ui/styles.ts';
+	import { label, problemBox, savedBox, softInput, softSm, solidSm } from '#lib/ui/styles.ts';
 	import Answers from './Answers.svelte';
 	import type { FormAnswer } from './forms.svelte.ts';
 	import Steps from './Steps.svelte';
@@ -65,6 +58,9 @@
 		resolve('/(app)/documents/[id]/activity/[change]', { id: page.params.id ?? '', change: id });
 	const refusal = (id: string) =>
 		form?.where === `change:${id}` && form.problem ? form.problem : undefined;
+
+	const ROUNDS_SHEET = 'rounds-sheet';
+	const roundsAnswer = $derived(form?.where === 'rounds' ? form : null);
 </script>
 
 {#if change && cut(change)}
@@ -109,46 +105,56 @@
 		</div>
 	</form>
 {:else if rounds}
-	<details class="{pad} pt-5">
-		<summary class="{summary} text-sm leading-relaxed text-mute hover:text-ink">
+	<div class="{pad} space-y-3 pt-5">
+		<p class="text-sm leading-relaxed text-mute">
 			Here {roundEveryWords(pending.gate.everyHours)}, with {answerWithinWords(
 				pending.gate.answerHours
 			)} to answer.
-			<span class="underline underline-offset-4">Change</span>
-		</summary>
-		<form method="POST" action={action('rounds')} use:enhance={submit} class="space-y-4 pt-4">
-			<div>
-				<label class={label} for="rounds-every">Changes go out</label>
-				<SoftSelect id="rounds-every" name="every" small class="w-full">
-					{#each ROUND_EVERY as choice (choice.hours)}
-						<option value={choice.hours} selected={choice.hours === pending.gate.everyHours}>
-							{choice.label}
-						</option>
-					{/each}
-				</SoftSelect>
-			</div>
-			<div>
-				<label class={label} for="rounds-within">People have this long to answer</label>
-				<SoftSelect id="rounds-within" name="within" small class="w-full">
-					{#each ANSWER_WITHIN as choice (choice.hours)}
-						<option value={choice.hours} selected={choice.hours === pending.gate.answerHours}>
-							{choice.label}
-						</option>
-					{/each}
-				</SoftSelect>
-			</div>
-			<button type="submit" disabled={busy} class={softSm}>Save</button>
-		</form>
-		<div class="pt-3 empty:hidden">
-			{#if form?.where === 'rounds'}
-				{#if form.problem}
-					<p role="alert" class={problemBox}>{form.problem}</p>
-				{:else if form.saved}
-					<p role="status" class={savedBox}>Saved.</p>
-				{/if}
-			{/if}
+			<button
+				type="button"
+				popovertarget={ROUNDS_SHEET}
+				aria-label="Change how changes go out"
+				class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 sm:min-h-0"
+			>
+				Change
+			</button>
+		</p>
+		{#if roundsAnswer?.saved}
+			<p role="status" class={savedBox}>Saved.</p>
+		{/if}
+	</div>
+	<FormSheet
+		id={ROUNDS_SHEET}
+		title="How changes go out"
+		line="For this document only."
+		action={action('rounds')}
+		enhance={submit}
+		pending={busy}
+		button="Save"
+		problem={roundsAnswer?.problem}
+		reopen={!!roundsAnswer?.problem}
+	>
+		<div>
+			<label class={label} for="rounds-every">Changes go out</label>
+			<SoftSelect id="rounds-every" name="every" small class="w-full">
+				{#each ROUND_EVERY as choice (choice.hours)}
+					<option value={choice.hours} selected={choice.hours === pending.gate.everyHours}>
+						{choice.label}
+					</option>
+				{/each}
+			</SoftSelect>
 		</div>
-	</details>
+		<div>
+			<label class={label} for="rounds-within">People have this long to answer</label>
+			<SoftSelect id="rounds-within" name="within" small class="w-full">
+				{#each ANSWER_WITHIN as choice (choice.hours)}
+					<option value={choice.hours} selected={choice.hours === pending.gate.answerHours}>
+						{choice.label}
+					</option>
+				{/each}
+			</SoftSelect>
+		</div>
+	</FormSheet>
 {:else}
 	<ul role="list" aria-label="Changes you can override" class="space-y-7 {pad} pb-7">
 		{#each pending.overridable as o (o.id)}

@@ -106,8 +106,12 @@ deadlines close, and any line can say why it says that.
 >   [[ADR-0021 Password Changes Account Deletion And The Team Key]].
 > - a waiting change going back to its author when they leave the team (2026-12-18): 1 more task in
 >   [[Approval Rounds]], 2 points. See [[ADR-0026 A Waiting Change Goes Back When Its Author Leaves]].
+> - the panel as an overview with every change on the activity page, "Why?" beside the text, and how
+>   changes go out set in a sheet (2026-12-23): 1 more task each in [[Document Activity Panel]],
+>   [[Decision Record Beside The Document]] and [[Approval Rounds]], 6 points. See
+>   [[ADR-0047 Activity Panel Is An Overview]].
 >
-> Phase 1 went from 73 points to 216. The clash checker in Phase 2, Kairan's biggest risk, starts
+> Phase 1 went from 73 points to 222. The clash checker in Phase 2, Kairan's biggest risk, starts
 > later by that much.
 
 **Exit criteria**

@@ -1,26 +1,24 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import {
-		ACTIVITY_COOKIE,
-		ACTIVITY_SHARE_COOKIE,
-		MOST_SHARE,
-		type ActivityState
-	} from '#lib/activity.ts';
+	import { ACTIVITY_COOKIE, type ActivityState } from '#lib/activity.ts';
 	import { keepPreference } from '#lib/preference.ts';
 	import type { DocumentHistory } from '#lib/server/documents/history.ts';
 	import type { ChecksShown } from '#lib/server/findings/shown.ts';
 	import type { DocumentPending } from '#lib/server/rounds/pending.ts';
 	import Icon from '#lib/ui/Icon.svelte';
+	import WidthHandle from '#lib/ui/WidthHandle.svelte';
 	import ActivityLists from './ActivityLists.svelte';
+	import LatestChanges from './LatestChanges.svelte';
 	import type { Parts } from './parts.ts';
 
 	/**
 	 * A document's activity, beside it (ADR-0018). From `xl` up the panel sits beside the text until
 	 * folded away, and its left edge is dragged to widen it; from md to xl it is a drawer over the page, and
-	 * on a phone a sheet from the bottom. While it is away, a round button at the bottom right brings it. The same lists have a page of
-	 * their own, one link away.
+	 * on a phone a sheet from the bottom. While it is away, a round button at the bottom right brings it. It is
+	 * an overview: what waits and what clashes, and the latest changes. Everything is on a page of its own,
+	 * one link away.
 	 */
 	let {
 		history,
@@ -56,79 +54,11 @@
 		keepPreference(ACTIVITY_COOKIE, docked ? 'open' : 'folded');
 		await tick();
 		(docked ? away : show)?.focus();
-		measure();
 	}
 	const back = $derived(page.url.pathname + page.url.search);
 
-	const here = $derived(resolve('/(app)/documents/[id]', { id: documentId }));
-	// The page of its own opens on the changes being looked at here.
-	const older = $derived(page.url.searchParams.get('older'));
 	const fullPage = $derived(resolve('/(app)/documents/[id]/activity', { id: documentId }));
-
-	// The width, as a share in percent of the page beside the sidebar. app.css works out the width from it
-	// and holds it between 22rem and half the page; here it is measured, changed and kept.
-	const LEAST_REM = 22;
-	const STEP = 2;
-	let panel: HTMLElement;
-	let share = $state(0);
-	let least = $state(0);
-	/** How far from the panel's edge the pointer took hold, while it is being dragged. */
-	let held = $state<number | null>(null);
-	let mounted = $state(false);
-
-	const beside = () => panel.closest('main');
-	function measure() {
-		const all = beside()?.clientWidth ?? 0;
-		if (all === 0 || panel.offsetWidth === 0) return;
-		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-		// Rounded down: app.css makes up the difference, so the least is the usual width exactly.
-		least = Math.min(Math.floor((LEAST_REM * rem * 100) / all), MOST_SHARE);
-		share = Math.min((panel.offsetWidth * 100) / all, MOST_SHARE);
-	}
-	onMount(() => {
-		mounted = true;
-		measure();
-	});
-
-	function widen(to: number) {
-		share = Math.min(Math.max(to, least), MOST_SHARE);
-		// Set by script, which the security policy allows, on the page: its padding goes by it too.
-		beside()?.style.setProperty('--activity-share', String(share));
-	}
-	function widenAndKeep(to: number) {
-		widen(Math.round(to));
-		keepPreference(ACTIVITY_SHARE_COOKIE, String(Math.max(share, 1)));
-	}
-
-	function take(event: PointerEvent & { currentTarget: HTMLElement }) {
-		if (event.button !== 0) return;
-		measure();
-		event.currentTarget.setPointerCapture(event.pointerId);
-		held = event.clientX - panel.getBoundingClientRect().left;
-	}
-	function drag(event: PointerEvent) {
-		if (held === null) return;
-		const all = beside()?.clientWidth ?? 0;
-		if (all === 0) return;
-		const edge = event.clientX - held;
-		widen(((panel.getBoundingClientRect().right - edge) * 100) / all);
-	}
-	function letGo() {
-		if (held === null) return;
-		held = null;
-		widenAndKeep(share);
-	}
-	function press(event: KeyboardEvent) {
-		const to = {
-			ArrowLeft: share + STEP,
-			ArrowRight: share - STEP,
-			Home: least,
-			End: MOST_SHARE
-		}[event.key];
-		if (to === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
-		event.preventDefault();
-		widenAndKeep(to);
-	}
+	let panel: HTMLElement | undefined = $state();
 
 	const round = $derived(
 		`group fixed right-5 z-10 inline-flex size-12 items-center justify-center rounded-full bg-ink text-paper shadow-pop transition-colors duration-150 hover:bg-ink/85 [&>svg]:size-5 ${
@@ -152,8 +82,6 @@
 	const iconButton =
 		'relative inline-flex size-9 items-center justify-center rounded-lg text-mute transition-colors duration-150 before:absolute before:-inset-1 before:content-[""] hover:bg-soft hover:text-ink [&_svg]:size-5';
 </script>
-
-<svelte:window onresize={measure} />
 
 {#snippet face()}
 	<Icon name="activity" />
@@ -202,50 +130,13 @@
 	data-docked={docked}
 	aria-labelledby="activity-heading"
 >
-	{#if mounted}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-		<div
-			role="separator"
-			tabindex="0"
-			aria-label="Width of the activity panel"
-			aria-orientation="vertical"
-			aria-controls={PANEL}
-			aria-valuemin={least}
-			aria-valuemax={MOST_SHARE}
-			aria-valuenow={Math.round(share)}
-			aria-valuetext="{Math.round(share)}% of the page"
-			title="Drag to widen"
-			class="group absolute inset-y-0 left-0 z-10 w-3 cursor-col-resize touch-none outline-none select-none max-xl:hidden"
-			onfocus={measure}
-			onpointerdown={take}
-			onpointermove={drag}
-			onlostpointercapture={letGo}
-			ondblclick={() => widenAndKeep(least)}
-			onkeydown={press}
-		>
-			<!-- Quiet until pointed at; the line all the way down also shows that the keyboard is on it. -->
-			<span
-				aria-hidden="true"
-				class="absolute inset-y-0 left-0 w-1 transition-colors duration-150 group-hover:bg-line group-focus-visible:bg-accent {held ===
-				null
-					? ''
-					: 'bg-line'}"
-			></span>
-			<span
-				aria-hidden="true"
-				class="absolute top-1/2 left-1 h-10 w-1 -translate-y-1/2 rounded-full transition-colors duration-150 group-hover:bg-mute {held ===
-				null
-					? 'bg-edge'
-					: 'bg-mute'}"
-			></span>
-		</div>
-	{/if}
+	<WidthHandle {panel} controls={PANEL} label="Width of the activity panel" class="max-xl:hidden" />
 
 	<div class="flex flex-none items-center justify-between gap-4 border-b border-line px-6 py-4">
 		<h2 id="activity-heading" class="font-sans text-base font-semibold">Activity</h2>
 		<div class="flex items-center gap-2">
 			<a
-				href="{fullPage}{older ? `?older=${encodeURIComponent(older)}#history` : ''}"
+				href={fullPage}
 				aria-label="Open the activity on a full page"
 				title="Open on a full page"
 				class="{iconButton} max-xl:w-auto max-xl:gap-2 max-xl:px-2.5"
@@ -276,6 +167,8 @@
 	</div>
 
 	<div class="flex-1 overflow-y-auto pb-10">
-		<ActivityLists {history} {pending} {checks} {parts} base={here} />
+		<ActivityLists {pending} {checks} {parts}>
+			<LatestChanges {history} all={fullPage} />
+		</ActivityLists>
 	</div>
 </aside>

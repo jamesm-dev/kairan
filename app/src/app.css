@@ -286,6 +286,44 @@
 		}
 	}
 
+	/* "Why it says this" beside a document (TSK-B808FA): a side peek at the right edge from md up, as wide as
+	   the activity panel and over it when that is docked, and a sheet from the bottom on a phone, like the
+	   activity panel. Not a popover: the page has it whenever the address asks for it, so it shows without
+	   script. */
+	.peek {
+		position: fixed;
+		z-index: 30;
+		inset: 0 0 0 auto;
+		display: flex;
+		flex-direction: column;
+		width: var(--activity-width, 22rem);
+		height: 100dvh;
+		overflow: hidden;
+		border-left: 1px solid var(--color-line);
+		background: var(--color-panel);
+		color: var(--color-ink);
+		box-shadow: var(--shadow-pop);
+		animation: peek-in 0.3s var(--ease-smooth) both;
+	}
+	@media (width < 48rem) {
+		.peek {
+			inset: auto 0 0 0;
+			width: 100%;
+			height: auto;
+			max-height: 80dvh;
+			border-left: 0;
+			border-top: 1px solid var(--color-line);
+			border-radius: 1rem 1rem 0 0;
+			padding-bottom: env(safe-area-inset-bottom);
+			animation-name: peek-up;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.peek {
+			animation: none;
+		}
+	}
+
 	.sheet {
 		inset: auto 0 0 0;
 		width: 100%;
@@ -481,5 +519,17 @@
 	::view-transition-old(*),
 	::view-transition-new(*) {
 		animation: none !important;
+	}
+}
+
+/* The side peek comes in from the edge it sits on. */
+@keyframes peek-in {
+	from {
+		translate: 100% 0;
+	}
+}
+@keyframes peek-up {
+	from {
+		translate: 0 100%;
 	}
 }

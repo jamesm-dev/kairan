@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const FIRST = 'Send the welcome email with the start time, the address and who to ask for';
 const SLOGAN = "One doc. Everyone's input. A record of why.";
 
-test('the landing page says what Kairan is, with no script, and leads to the example', async ({
+test('the landing page says what Kairan is, with no script, and leads to asking for access and the example', async ({
 	page
 }) => {
 	const problems: string[] = [];
@@ -27,6 +27,17 @@ test('the landing page says what Kairan is, with no script, and leads to the exa
 		.poll(() => page.evaluate(() => document.fonts.check('800 16px "Inter Variable"', 'KΛIRΛN')))
 		.toBe(true);
 	expect(problems).toEqual([]);
+
+	// Teams join by invite: the way in is asking, and what a team gets is listed.
+	for (const link of await page.getByRole('link', { name: 'Ask for access' }).all())
+		// A page sent without script writes its links relative to itself.
+		await expect(link).toHaveAttribute('href', /^\.?\/request-access$/);
+	await expect(
+		page.getByRole('heading', { level: 2, name: 'Everything else a team needs' })
+	).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 3, name: 'Your agent works here too' })
+	).toBeVisible();
 
 	await page.getByRole('link', { name: 'See an example SOP' }).first().click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('New hire onboarding');

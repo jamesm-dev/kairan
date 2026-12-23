@@ -16,7 +16,7 @@ Dashboard: /management, dev only
 | Phase | Goal | Tasks | Status |
 |---|---|---|---|
 | 0 | Walking skeleton | 8/11 | in-progress |
-| 1 | Agree on one SOP | 76/76 | verified |
+| 1 | Agree on one SOP | 79/79 | verified |
 | 2 | Settle clashes | 13/16 | in-progress |
 | 3 | Agents join in | 29/32 | in-progress |
 | 4 | Owners and upkeep | 11/11 | verified |
