@@ -110,6 +110,9 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   before it; the root layout puts such picks back (`#lib/early-picks.ts`), for fields in the server's HTML.
   To test a form used before its script starts, hold the scripts back with `page.route`
   (`tests/early-picks.e2e.ts`).
+  A page answered by a plain form post (no `use:enhance`) stays at the action's address, and on an iPhone
+  `page.reload()` sends that form again: open such a page with `goto`. In a window without script, wait
+  for the post's answer (`waitForResponse`), not for a box to fold, which it can do before the answer is in.
 - **Never:** put a rule about rounds, answers or access in a component.
 
 ### implementer — server
