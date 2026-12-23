@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-21
+updated: 2026-12-23
 tags: [moc]
 status: active
 ---
@@ -10,7 +10,7 @@ status: active
 
 > [!abstract] State
 > **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 50 ideas across 9 themes ·
-> 25 epics in 6 phases · 169 tasks, 159 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> 25 epics in 6 phases · 171 tasks, 161 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
 > (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
 > release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day and merged into develop (#57),
@@ -46,7 +46,7 @@ status: active
 | 2 | [[Wording And Combined Versions]] | 4 | 11 |
 | 3 | [[Agent Access]] | 5 | 12 |
 | 3 | [[Kairan Tools For Agents]] | 5 | 14 |
-| 3 | [[Live Notices]] | 9 | 28 |
+| 3 | [[Live Notices]] | 11 | 33 |
 | 3 | [[Notices In The Assistant]] | 5 | 13 |
 | 3 | [[Email When Nobody Is Listening]] | 6 | 14 |
 | 4 | [[Gated Documents And Overrides]] | 4 | 10 |

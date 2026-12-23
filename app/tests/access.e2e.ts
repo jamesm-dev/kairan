@@ -396,15 +396,23 @@ for (const who of Object.keys(LISTS) as Person[]) {
 				.evaluateAll((all) =>
 					all.map((a) => ({
 						href: a.getAttribute('href') ?? '',
-						text: (a as HTMLElement).innerText
+						text: (a as HTMLElement).innerText,
+						// The Dashboard's chart links the busiest documents again, each title in its first span.
+						chart: a.closest('[aria-labelledby="busiest-heading"]') !== null,
+						title: a.querySelector('span')?.textContent?.trim() ?? ''
 					}))
 				);
-			const titles = links
-				.filter((link) => /documents\/[0-9a-f-]{36}$/.test(link.href))
+			const toDocuments = links.filter((link) => /documents\/[0-9a-f-]{36}$/.test(link.href));
+			// Documents the editor tests make are called "E2E …".
+			const named = (title: string) => title !== BOARD.title && !title.startsWith('E2E ');
+			const titles = toDocuments
+				.filter((link) => !link.chart)
 				.map((link) => link.text.split('\n')[0]!.trim())
-				// Documents the editor tests make are called "E2E …".
-				.filter((title) => title !== BOARD.title && !title.startsWith('E2E '));
+				.filter(named);
 			expect(titles.sort(), `${who} on ${path}`).toEqual([...LISTS[who]].sort());
+			// The chart names only documents the lists give this person, never another's.
+			for (const { title } of toDocuments.filter((link) => link.chart && named(link.title)))
+				expect(LISTS[who], `${who}'s chart on ${path}`).toContain(title);
 		}
 	});
 }

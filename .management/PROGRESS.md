@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-22
+updated: 2026-12-23
 tags: [progress, management]
 status: active
 ---
@@ -18,7 +18,7 @@ Dashboard: /management, dev only
 | 0 | Walking skeleton | 8/11 | in-progress |
 | 1 | Agree on one SOP | 76/76 | verified |
 | 2 | Settle clashes | 13/16 | in-progress |
-| 3 | Agents join in | 27/30 | in-progress |
+| 3 | Agents join in | 29/32 | in-progress |
 | 4 | Owners and upkeep | 11/11 | verified |
 | 5 | Ready for a real team | 24/25 | in-progress |
 

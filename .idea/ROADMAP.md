@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-21
+updated: 2026-12-23
 tags: [roadmap, project]
 status: active
 ---
@@ -175,6 +175,10 @@ them live, through their agent when it is running and by email when nothing is
 > the phase, which had 10 tasks and 26 points. The owner chose to keep them in Phase 3 rather than move
 > email to Phase 5 or add a phase. The Dashboard's list of notices (TSK-5A4017) joined the same day, also
 > at the owner's request.
+
+> [!note] Added on 2026-12-23
+> At the owner's request, the Dashboard opens with the team's last two weeks on the reader's documents as
+> a chart, and its notices are one row a document: 2 more tasks in [[Live Notices]], 5 points.
 
 **Exit criteria**
 - [ ] Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.
