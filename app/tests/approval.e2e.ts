@@ -133,6 +133,9 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 				await p.getByText('Object', { exact: true }).click();
 				await p.getByLabel('Why do you object?').fill(why);
 				await p.getByRole('button', { name: 'Send objection' }).click();
+				// Without script the page that comes back, its objection box folded again, says the answer is in:
+				// only then may the next person answer, or theirs could arrive first and find nothing settled.
+				await expect(p.getByLabel('Why do you object?')).toBeHidden();
 			}
 			await expect(approver.getByText('Nothing is waiting.')).toBeVisible();
 			await expect(history(approver).first()).toContainText(
