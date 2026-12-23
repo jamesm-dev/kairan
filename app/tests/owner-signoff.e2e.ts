@@ -6,6 +6,7 @@ import {
 	LEAD,
 	OWNER,
 	send,
+	sendObjection,
 	SEVERAL_PEOPLE,
 	signInAs,
 	submit,
@@ -263,26 +264,8 @@ test.describe('ADR-0037 the owner, sign-off and overrides on the web', () => {
 			await writer.goto(`${path}/edit`);
 			await submit(writer, 'First step', 'Skip this', 'It takes too long', 'Send for');
 			await expect(waiting(writer)).toBeVisible();
-			for (const [p, why] of [
-				[lead, 'We need it'],
-				[approver, 'The law asks for it']
-			] as const) {
-				await p.goto(`${path}/activity`);
-				await p.getByText('Object', { exact: true }).click();
-				await p.getByLabel('Why do you object?').fill(why);
-				// The answer is in once the server has sent it back: only then may the next person answer, or theirs
-				// could arrive first and find nothing settled. A folded box is no proof: with the answer held back
-				// 6.5 s, the box folded before it came 9 times in 10. And with every browser's server busy at once
-				// (a full run before a push), the box was still open after the usual 5 s on iPhone on 2026-12-24, so
-				// the wait is longer, as in submit().
-				const answered = p.waitForResponse((r) => r.request().method() === 'POST', {
-					timeout: 15_000
-				});
-				await p.getByRole('button', { name: 'Send objection' }).click();
-				// A yes: a refusal would open the box again.
-				expect((await answered).status(), 'the objection is taken').toBe(200);
-				await expect(p.getByLabel('Why do you object?')).toBeHidden();
-			}
+			await sendObjection(lead, path, 'We need it');
+			await sendObjection(approver, path, 'The law asks for it');
 			await expect(approver.getByText('Nothing is waiting.')).toBeVisible();
 
 			// The team owner may override: it is said plainly what that does, and a reason is asked for.

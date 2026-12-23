@@ -131,6 +131,26 @@ export async function submit(page: Page, from: string, to: string, reason: strin
 	await expect(page).not.toHaveURL(/\/edit\/review(\?|$)/, { timeout: 15_000 });
 }
 
+/**
+ * Objects to the one change waiting on a document, as someone asked about it, and waits until the server has
+ * taken the objection. When several people without script answer in turn, only then may the next one answer, or
+ * theirs could arrive first and find nothing settled. A folded box is no proof: with the answer held back 6.5 s,
+ * the box folded before it came 9 times in 10. And with every browser's server busy at once (a full run before a
+ * push), the box was still open after the usual 5 s on iPhone on 2026-12-24, so the wait is longer, as in submit().
+ */
+export async function sendObjection(page: Page, path: string, why: string) {
+	await page.goto(`${path}/activity`);
+	await page.getByText('Object', { exact: true }).click();
+	await page.getByLabel('Why do you object?').fill(why);
+	const answered = page.waitForResponse((r) => r.request().method() === 'POST', {
+		timeout: 15_000
+	});
+	await page.getByRole('button', { name: 'Send objection' }).click();
+	// A yes: a refusal would open the box again.
+	expect((await answered).status(), 'the objection is taken').toBe(200);
+	await expect(page.getByLabel('Why do you object?')).toBeHidden();
+}
+
 export const waiting = (page: Page) => page.getByRole('list', { name: 'Waiting changes' });
 export const answers = (page: Page) => page.getByRole('list', { name: 'Answers' });
 export const history = (page: Page) =>

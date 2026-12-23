@@ -16,6 +16,7 @@ The repository goes public, and two iPhone browser tests stop failing now and th
 
 - The GitHub repository is public, under the Functional Source License (FSL-1.1-MIT). `main`, the page visitors see first, carries the license and says all six phases are built in `develop` and none is released (#71). The held-back clash test cases are public with it, so a new set kept out of git is needed before a scoring run counts — [ADR-0048](../.idea/decisions/ADR-0048%20Functional%20Source%20License.md)
 - Two iPhone browser tests stop failing now and then. The public link test opens its page again instead of reloading it: on iPhone a reload sent "Turn on the link" a second time, so the test could check a link that had just been replaced. The objection test waits up to 15 s for the server to answer each objection, and checks it was taken, instead of trusting the objection box to fold away, which it can do before the answer is in — [Public Links For Solo Documents](../.idea/epics/Public%20Links%20For%20Solo%20Documents.md), [Gated Documents And Overrides](../.idea/epics/Gated%20Documents%20And%20Overrides.md)
+- The approval test in which two people object in turn waits for the server's answer the same way. It had the same folded-box check, though it had not failed yet. Both tests now share one step for objecting — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
 
 ## 2026-12-23
 
