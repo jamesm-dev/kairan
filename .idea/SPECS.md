@@ -16,7 +16,8 @@ status: active
 Product source: Kairan product spec v0.1, 2026-12-14, as an
 [interactive page](https://claude.ai/artifact/LabxLYxGajoPM419Fh1SPr) and an
 [editable document](https://claude.ai/artifact/1nNWZf1XRqxanHtvqS8A89). This note is the build contract
-made from it. Where the two disagree, ask.
+made from it. Where the two disagree, ask. The editable document stayed at v0.1, and since 2026-12-23 the
+page no longer links to it: the page is the one place the product spec is kept up to date.
 
 > [!note] The interactive page is v0.2 since 2026-12-17
 > It was brought in line with the decisions made since v0.1: departments, roles as sets of permissions,
@@ -32,7 +33,7 @@ made from it. Where the two disagree, ask.
 | One-liner | One doc. Everyone's input. A record of why. |
 | Domain | kairanhq.com, named in the spec; ownership not confirmed |
 | Repo / package | `kairan`, a private GitHub repository: work goes into `develop` by pull request, released phases into `main` |
-| License | Not chosen |
+| License | FSL-1.1-MIT, the Functional Source License with the MIT license two years on, chosen 2026-12-23: anyone may read and use the code except to compete with Kairan. What came from tateru keeps its MIT license. See [[ADR-0048 Functional Source License]] |
 
 ## Users and job
 

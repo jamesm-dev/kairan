@@ -34,3 +34,12 @@ pnpm dev
 | [`.idea/`](.idea/) | The plan: [spec](.idea/SPECS.md), [roadmap](.idea/ROADMAP.md), and [why each choice was made](.idea/decisions/) |
 | [`.management/`](.management/) | How it is going: [board](.management/BOARD.md), [progress](.management/PROGRESS.md), [what is stuck](.management/BLOCKERS.md) |
 | [`.claude/`](.claude/) | The workflow that builds it, [tateru](https://github.com/jamesm-dev/tateru.dev) |
+
+## License
+
+Kairan is under the [Functional Source License, Version 1.1, MIT Future License](LICENSE)
+(FSL-1.1-MIT). Anyone may read the code, change it and use it for anything except a product or service
+that competes with Kairan, and each version becomes MIT-licensed two years after it is made available.
+What came from [tateru](https://github.com/jamesm-dev/tateru.dev), as it came, keeps tateru's own
+[MIT license](LICENSE-tateru); what Kairan added or changed is under the FSL. Why:
+[ADR-0048](.idea/decisions/ADR-0048%20Functional%20Source%20License.md).
