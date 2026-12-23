@@ -6,6 +6,7 @@
 	import { invalidate, onNavigate } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { keepEarlyPicks } from '#lib/early-picks.ts';
 	import { zoneOf } from '#lib/time-zone.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
@@ -16,9 +17,14 @@
 	// A signed-in person on the app's own pages has the shell (sidebar, its own <main>), not this header.
 	const inShell = $derived(!!data.account && !!page.route.id?.startsWith('/(app)'));
 
+	// What someone picked or typed before the script started is noted here, before the page is drawn, and
+	// put back once it is: drawing it writes each form's values again (early-picks.ts).
+	const putBack = typeof document === 'object' ? keepEarlyPicks() : null;
+
 	// hooks.client.ts has saved the browser's zone by now. If the server wrote this page for another one (a
 	// first visit, or a journey), load again once, so every time shows the reader's own zone without a reload.
 	onMount(() => {
+		putBack?.();
 		const mine = zoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone);
 		if (mine !== data.timeZone) void invalidate('app:zone');
 	});
@@ -43,9 +49,6 @@
 			transition.finished.then(done, done);
 		});
 	});
-
-	const link =
-		'inline-flex min-h-11 items-center bg-transparent px-3 text-sm font-semibold hover:underline';
 </script>
 
 <svelte:head>
@@ -72,9 +75,19 @@
 				</a>
 				<!-- Plain links, so they work before any script has loaded. Signing out lives in the sidebar. -->
 				{#if data.account}
-					<a class={link} href={resolve('/(app)/dashboard')}>Dashboard</a>
+					<a
+						class="inline-flex min-h-11 items-center bg-transparent px-3 text-sm font-semibold hover:underline"
+						href={resolve('/(app)/dashboard')}
+					>
+						Dashboard
+					</a>
 				{:else}
-					<a class={link} href={resolve('/signin')}>Sign in</a>
+					<a
+						class="inline-flex min-h-11 items-center bg-transparent px-3 text-sm font-semibold hover:underline"
+						href={resolve('/signin')}
+					>
+						Sign in
+					</a>
 				{/if}
 			</div>
 		</header>
