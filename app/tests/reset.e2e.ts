@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { SEVERAL_PEOPLE } from './agreeing.ts';
 
 const PASSWORD = 'correct horse battery';
 const NEW_PASSWORD = 'a brand new passphrase';
@@ -20,6 +21,8 @@ test('TSK-B58243 the owner makes a reset link; the member opens it signed out, s
 	page,
 	browser
 }, info) => {
+	// Three people, four passwords checked: about 9 s alone on iPhone, past 30 s under a whole push's load.
+	test.setTimeout(SEVERAL_PEOPLE.timeout);
 	await signInAs(page, DEMO);
 	await page.goto('/team');
 	await page.getByLabel('Role they get').selectOption({ label: 'Viewer' });
