@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [specs, project]
 status: active
 ---
@@ -32,7 +32,7 @@ page no longer links to it: the page is the one place the product spec is kept u
 | Name | Kairan (回覧), after the board Japanese neighbours pass from house to house |
 | One-liner | One doc. Everyone's input. A record of why. |
 | Domain | kairanhq.com, named in the spec; ownership not confirmed |
-| Repo / package | `kairan`, a private GitHub repository: work goes into `develop` by pull request, released phases into `main` |
+| Repo / package | `kairan`, a GitHub repository, public since 2026-12-24 under the license below: work goes into `develop` by pull request, released phases into `main` |
 | License | FSL-1.1-MIT, the Functional Source License with the MIT license two years on, chosen 2026-12-23: anyone may read and use the code except to compete with Kairan. What came from tateru keeps its MIT license. See [[ADR-0048 Functional Source License]] |
 
 ## Users and job
@@ -143,6 +143,10 @@ Held like the performance budget, measured on the labelled set from [[Clash Judg
 | Real contradictions caught | ≥ 95% |
 | Flags that are real contradictions | ≥ 90% |
 | Quotes that appear word for word in the text | 100%, enforced by code |
+
+Since 2026-12-24 the repository is public, and the held-back set in it with it: anyone, and any AI model that
+learns from public code, may have read it. A new held-back set, kept out of git, is needed before a scoring run
+can count.
 
 ## Data model sketch
 
