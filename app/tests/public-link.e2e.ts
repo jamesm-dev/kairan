@@ -65,8 +65,9 @@ test('TSK-692F6B a solo owner shares a document by link, it reads signed out, an
 		await expect(reader.getByRole('link', { name: 'Closing' })).toHaveCount(0);
 		await expect(reader.getByText('Closing')).toBeVisible();
 
-		// A new link stops the first at once.
-		await page.reload();
+		// A new link stops the first at once. The page is opened again, not reloaded: on iPhone a reload sends
+		// "Turn on the link" again, which makes a link this test never sees, and its field could be read as the new one.
+		await page.goto(`/documents/${id}/link`);
 		await page.waitForLoadState('networkidle');
 		await page.getByRole('button', { name: 'Make a new link' }).click();
 		const second = await page.getByLabel('Your link').inputValue();
