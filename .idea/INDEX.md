@@ -158,6 +158,7 @@ themes, at `seed` or `exploring`.
 - [[ADR-0045 Sign-In With Google And GitHub]]
 - [[ADR-0046 Routes Stay In The Browser]]
 - [[ADR-0047 Activity Panel Is An Overview]]
+- [[ADR-0048 Functional Source License]]
 
 ## Sessions
 
