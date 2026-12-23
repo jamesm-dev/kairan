@@ -1,7 +1,7 @@
 ---
 title: PROGRESS
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [progress, management]
 status: active
 ---
@@ -26,8 +26,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,185 unit and 635 browser tests ran on the owner's laptop at fb728ee, the same files merged into develop in #68 as 36cf1fd, 2026-12-23: every unit test and 574 browser tests passed, 61 skipped, none failed. The license run at de7e2f5, merged in #69, had none fail either. The pushes before them stopped on three things, each fixed or rerun before its push passed: a box ticked before a page's script started was undone when it started, which #68 fixes; a unit run that ran short of memory, whose two failing files pass alone; and the reset-link test running past 30 s on an iPhone under load, which now gets the 90 s that tests with several people have. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at fb728ee, the same files merged into develop in #68 as 36cf1fd, and at de7e2f5, merged in #69, 2026-12-23
+- [x] **Tests** — 2,185 unit and 635 browser tests ran on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24: every unit test and 574 browser tests passed, 61 skipped, none failed. The push before it, at 9136525, lost two iPhone tests that had each failed before, and #73 fixes both: the public link test reloaded a page a form had answered, which on an iPhone sends the form again, and the objection test took a folded box as the sign its answer was in, though the box can fold first. Earlier pushes stopped on three things, each fixed or rerun before its push passed: a box ticked before a page's script started was undone when it started, which #68 fixes; a unit run that ran short of memory, whose two failing files pass alone; and the reset-link test running past 30 s on an iPhone under load, which now gets the 90 s that tests with several people have. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
