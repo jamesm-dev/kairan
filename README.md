@@ -12,10 +12,19 @@ The name is 回覧 (*kairan*), after the board Japanese neighbours pass from hou
 
 ## Where it stands
 
-Phase 0 of 6, the foundations, is in the
-[`develop`](https://github.com/jamesm-dev/kairan/tree/develop) branch, merged by
-[pull request #1](https://github.com/jamesm-dev/kairan/pull/1). The full README is there too. Work
-goes into `develop` through pull requests, and `main` gets each phase once it is released. The site
-is not on the internet yet.
+All six phases of the plan are built and merged into the
+[`develop`](https://github.com/jamesm-dev/kairan/tree/develop) branch, where the code and the full
+README are. None is released yet. Work goes into `develop` through pull requests, and `main` gets
+each phase once it is released, so for now it holds only the starting files. The site is not on the
+internet yet.
 
 Built with [tateru](https://github.com/jamesm-dev/tateru.dev).
+
+## License
+
+Kairan is under the [Functional Source License, Version 1.1, MIT Future License](LICENSE)
+(FSL-1.1-MIT). Anyone may read the code, change it and use it for anything except a product or service
+that competes with Kairan, and each version becomes MIT-licensed two years after it is made available.
+What came from [tateru](https://github.com/jamesm-dev/tateru.dev), as it came, keeps tateru's own
+[MIT license](LICENSE-tateru); what Kairan added or changed is under the FSL. Why:
+[ADR-0048](https://github.com/jamesm-dev/kairan/blob/develop/.idea/decisions/ADR-0048%20Functional%20Source%20License.md).
