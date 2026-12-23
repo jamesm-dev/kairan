@@ -105,7 +105,11 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   `DocumentBody.svelte`): check `pnpm perf` after adding one. A page whose load does a one-time step, such as
   a sign-in callback, sends no script (`csr = false`): on an iPhone SvelteKit loads a page again when Safari
   stops its scripts, and the second visit finds the step used. To change the layout from such a page, use a
-  style in the page, not a check in the layout, which every page's script would carry.
+  style in the page, not a check in the layout, which every page's script would carry. A one-way
+  `checked={…}` or `value={…}` is written again when the page's script starts, which undid a box ticked
+  before it; the root layout puts such picks back (`#lib/early-picks.ts`), for fields in the server's HTML.
+  To test a form used before its script starts, hold the scripts back with `page.route`
+  (`tests/early-picks.e2e.ts`).
 - **Never:** put a rule about rounds, answers or access in a component.
 
 ### implementer — server

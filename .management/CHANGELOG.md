@@ -20,6 +20,7 @@ A calmer Dashboard, an Activity panel that is an overview, and a landing page th
 - "Why?" opens beside the text instead of from the bottom, as wide as the Activity panel, and its edge widens both; on a phone it still rises from the bottom. The keyboard lands in it, and Escape closes it — [Decision Record Beside The Document](../.idea/epics/Decision%20Record%20Beside%20The%20Document.md)
 - How changes go out is changed in a sheet over the page, which closes once saved. The form in a sheet is one shared piece, which asking for the password again uses too — [Approval Rounds](../.idea/epics/Approval%20Rounds.md)
 - The landing page catches up: "Ask for access" is the way in, a section lists what a team gets today, and the last band says teams join by invite, with solo accounts, read-only links and Google and GitHub sign-in
+- A box ticked or text typed before a page has finished loading stays as it was left. Before, the page undid it when its script started, so Save kept the old choice while saying it was saved
 
 ## 2026-12-22
 
