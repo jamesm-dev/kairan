@@ -13,6 +13,7 @@ import {
 	noSideways,
 	OWNER,
 	send,
+	sendObjection,
 	SEVERAL_PEOPLE,
 	signInAs,
 	submit,
@@ -125,18 +126,8 @@ test.describe('ADR-0018 a change waits for agreement', () => {
 			await writer.goto(`${path}/edit`);
 			await submit(writer, 'First step', 'Skip this', 'It takes too long', 'Send for');
 			await expect(waiting(writer)).toBeVisible();
-			for (const [p, why] of [
-				[lead, 'We need it'],
-				[approver, 'The law asks for it']
-			] as const) {
-				await p.goto(`${path}/activity`);
-				await p.getByText('Object', { exact: true }).click();
-				await p.getByLabel('Why do you object?').fill(why);
-				await p.getByRole('button', { name: 'Send objection' }).click();
-				// Without script the page that comes back, its objection box folded again, says the answer is in:
-				// only then may the next person answer, or theirs could arrive first and find nothing settled.
-				await expect(p.getByLabel('Why do you object?')).toBeHidden();
-			}
+			await sendObjection(lead, path, 'We need it');
+			await sendObjection(approver, path, 'The law asks for it');
 			await expect(approver.getByText('Nothing is waiting.')).toBeVisible();
 			await expect(history(approver).first()).toContainText(
 				'asked for a change that was sent back'
