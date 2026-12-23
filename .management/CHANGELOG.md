@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,12 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-24
+
+The repository goes public. Not released.
+
+- The GitHub repository is public, under the Functional Source License (FSL-1.1-MIT). `main`, the page visitors see first, carries the license and says all six phases are built in `develop` and none is released (#71). The held-back clash test cases are public with it, so a new set kept out of git is needed before a scoring run counts — [ADR-0048](../.idea/decisions/ADR-0048%20Functional%20Source%20License.md)
 
 ## 2026-12-23
 

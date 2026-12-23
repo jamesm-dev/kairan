@@ -143,8 +143,8 @@ Rules that are easy to break without noticing:
 - Never read `app/evals/mediator/cases/holdout.json`. It judges the clash checker's instructions, and
   whoever has read it can no longer write them.
 - `pnpm eval:mediator --mediator claude` costs money on the owner's key: ask first. So does a deploy, in credits.
-- What exists, each with the owner's yes: the private GitHub repository `jamesm-dev/kairan` (work goes
-  into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
+- What exists, each with the owner's yes: the GitHub repository `jamesm-dev/kairan`, public since
+  2026-12-24 (work goes into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
   in us-east-2, migrated and seeded. Its connection details are only in `app/.env.supabase`, which git
   ignores: never print them. The Netlify site does not exist until the owner says yes.
 - `.management/` always matches the code and `.idea/` (the owner, 2026-12-18: "always always updated").
