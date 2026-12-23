@@ -130,6 +130,11 @@ test.describe('TSK-B808FA the record of one line', () => {
 		await page.getByRole('link', { name: LINK }).click();
 		const record = page.getByRole('region', { name: 'Why it says this' });
 		await expect(record).toBeVisible();
+		// It slides in from the edge for 0.3 s: its width is right at once, but its edge is only where the
+		// pointer will take hold once it has arrived.
+		await record.evaluate((peek) =>
+			Promise.all(peek.getAnimations().map((slide) => slide.finished))
+		);
 		const width = async (what: string) => (await page.locator(what).boundingBox())!.width;
 		const half = (await width('main')) / 2;
 		// As narrow as the activity panel it covers, 22rem, until widened.
