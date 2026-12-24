@@ -39,12 +39,14 @@
 
 	// The days are already the reader's own dates: written in UTC, they keep the date they name.
 	const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
-	const long = new Intl.DateTimeFormat('en-GB', {
+	const longDate = new Intl.DateTimeFormat('en-GB', {
 		weekday: 'short',
 		day: 'numeric',
 		month: 'short',
 		timeZone: 'UTC'
 	});
+	// "Fri 11 Dec" in every browser: newer date data puts a comma after the day's name (WebKit on Linux does).
+	const long = { format: (date: Date) => longDate.format(date).replace(',', '') };
 	const short = new Intl.DateTimeFormat('en-GB', {
 		day: 'numeric',
 		month: 'short',

@@ -94,7 +94,9 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   `$app/env/private`. The content policy refuses every inline `style="…"` and any `data:` address.
   Dates: the server writes them in the reader's own zone, from the `kairan_zone` cookie the browser
   sets (`#lib/time-zone.ts`: `zoneOf`, `formatMoment`, `formatDay`); never format one in the server's
-  own zone. Rendered Markdown is styled in `lib/ui/markdown.css`, which is outside any layer and beats
+  own zone. Browsers' date data differs: `en-GB` with a weekday reads `Fri, 11 Dec` in newer data (WebKit on
+  Linux, as GitHub's checks run it) and `Fri 11 Dec` in older, so a label tested by its wording drops the comma
+  (`ActivityChart.svelte`). Rendered Markdown is styled in `lib/ui/markdown.css`, which is outside any layer and beats
   Tailwind classes there. A static route beside `[id]` (`/documents/vault`) needs
   `data-sveltekit-reload` on links and forms to it, or the client router opens `[id]`. Routes stay
   resolved in the browser (ADR-0046): every page is one more entry in the route list each page carries,
@@ -102,7 +104,8 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   Prefer one `[param]` page over near-identical twins. Never set `router.resolution: 'server'`: a failed
   route request leaves a tap doing nothing, and WebKit failed it under load. A page outside the document
   page's circle that imports one of its components splits it into a file of its own (see
-  `DocumentBody.svelte`): check `pnpm perf` after adding one. A page whose load does a one-time step, such as
+  `DocumentBody.svelte`): check `pnpm perf` after adding one. On 2026-12-25 the document page's scripts were
+  81,920 bytes gzipped, the budget to the byte, so even a changed file name in the route list can tip it. A page whose load does a one-time step, such as
   a sign-in callback, sends no script (`csr = false`): on an iPhone SvelteKit loads a page again when Safari
   stops its scripts, and the second visit finds the step used. To change the layout from such a page, use a
   style in the page, not a check in the layout, which every page's script would carry. A one-way
