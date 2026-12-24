@@ -9,8 +9,9 @@ status: active
 # ROADMAP
 
 > [!abstract] Shape of the plan
-> Six phases. The riskiest assumption, that an AI can tell a real contradiction from a rewording, is
-> tested in Phase 0 by a spike that needs no app. The contract is [[SPECS]].
+> Seven phases. The riskiest assumption, that an AI can tell a real contradiction from a rewording, is
+> tested in Phase 0 by a spike that needs no app. Phases 0 to 5 are v1 and the release; Phase 6, for large
+> organizations, comes after it. The contract is [[SPECS]].
 
 | Phase | Goal | Exit | Status |
 |---|---|---|---|
@@ -20,6 +21,7 @@ status: active
 | 3 | Agents join in | An AI agent does everything its person can, recorded as that person, and tells them live what involves them | in-progress |
 | 4 | Owners and upkeep | Gated documents, reopening with a reason, and 90-day checks | verified |
 | 5 | Ready for a real team | Own AI keys, backups, cost limits, invite-only teams and Google or GitHub sign-in, and a month of real use | in-progress |
+| 6 | Ready for a large organization | A company's security review approves Kairan: an audit log, two-step sign-in, single sign-on, teams that outlive one owner, and published terms | planned |
 
 Phase status: `planned` → `in-progress` → `verified` (`/setup`: every criterion it can check is met) →
 `done` (`/ship`: the release is live).
@@ -33,6 +35,7 @@ graph LR
   P2 --> P4[Phase 4 - Owners and upkeep]
   P3 --> P4
   P4 --> P5[Phase 5 - Real team]
+  P5 -->|after the release| P6[Phase 6 - Large organization]
 ```
 
 ---
@@ -288,3 +291,43 @@ day 3, and found out."
 > - The free plans pause or run out mid-trial. Early sign: the credit use measured in Phase 0.
 
 **Non-goals.** Billing, imports, email.
+
+---
+
+## Phase 6 — Ready for a large organization
+
+**Goal.** A company's security review approves Kairan for a large team: it can show who did what and who got
+in, control how people sign in and when they stop, run a team that outlives one person, and find the terms
+and policies it needs.
+
+**Epics.** [[Audit Log And Security Events]] · [[Two-Step Sign-In Required By Teams]] · [[Single Sign-On And Provisioning]] · [[Team Ownership And Policies]] · [[Disclosure Terms And Operations]]
+
+**Exit criteria**
+- [ ] A team owner exports a year of the team's record and security events, and every sign-in and access change is in it.
+- [ ] A team that requires two-step sign-in has no member who reaches its documents without it.
+- [ ] A company signs its people in through its own identity provider, and a person it removes loses access at once.
+- [ ] A team outlives its owner: ownership moves to another member, and the team can be closed with a final copy.
+- [ ] A vulnerability can be reported by a published route, and a monthly restore test has passed.
+- [ ] One company's security review approves Kairan — at release
+
+> [!note] Planned on 2026-12-24, after the release
+> The owner asked for the app to be checked with governance and security compliance for large teams first.
+> What had to be fixed before the release is fixed in Phase 5 ([[ADR-0049 The Pre-Release Security Review]]);
+> what large teams need beyond fixes is this phase, which the owner chose to plan after the release. The
+> owner's four groups of work became five epics: two-step sign-in and single sign-on are two outcomes, so
+> they are two epics. Points are first estimates, and the two spikes settle the approach before the larger
+> tasks are sized again. See [[2026-12-24 Brainstorm - Enterprise Readiness]].
+
+**Demo.** "Their IT team removed a leaver in their identity provider at 9:02. At 9:02 the leaver's sessions
+and assistant keys stopped, and the team's audit export shows both."
+
+> [!warning] Risks
+> - Single sign-on needs an identity provider's account to try against. Early sign: the spike finds no free
+>   developer account for the provider it picks.
+> - Removing anything (old security events, a closed team) needs a login other than the app's own
+>   ([[ADR-0050 The App Runs As A Role That Owns Nothing]]). Early sign: a removal job is written to run
+>   inside the app.
+> - The terms wait on the owner and maybe a lawyer. Early sign: a company asks for a data processing
+>   agreement before one exists.
+
+**Non-goals.** A SOC 2 or ISO 27001 audit itself, billing, data kept in more than one region, imports.
