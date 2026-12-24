@@ -178,6 +178,9 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
     (`OPENAI_BASE_URL` is ignored).
   - The scheduled tick must not reach `mediator/claude.ts`, which loads the Anthropic client and zod. Code that
     only needs the clash instructions imports `mediator/prompt.ts`. `checks/boundary.test.ts` builds the tick to check.
+    A check on bundled modules looks at the package after the last `node_modules` folder, never the whole path:
+    on Linux pnpm names a folder after its peers too (`drizzle-orm@…_@electric-sql+pglite@…`), and Windows
+    shortens those names, so a whole-path match passes here and fails on GitHub.
   - Worker code is bundled into Netlify functions: no `$app/*`, no PGlite and no `__KAIRAN_HOSTED__` in
     `checks/`, `jobs/` or what they import. `hosted` is passed in.
   - `DATABASE_URL` is Supabase's transaction pooler: never a session-level advisory lock or session state.

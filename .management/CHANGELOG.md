@@ -12,7 +12,9 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-25
 
-Two more iPhone browser tests stop failing now and then. Not released.
+Two more iPhone browser tests stop failing now and then, and GitHub's checks stop failing on a false alarm. Not released.
+
+- GitHub has checked every pull request that changes the app since 2026-12-23, when the repository went public, and each run failed on one unit test. That test makes sure the job Kairan runs every 15 minutes carries no AI client, database engine or other heavy package. It read pnpm's folder names as packages: on Linux the folder of the database toolkit, drizzle-orm, names the in-process database it can work with. Nothing heavy was bundled. The test now looks at the package each file comes from, and its own small test holds the path GitHub reported. The board had said no check ran on #73 and #74; they ran and failed on this test — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md)
 
 - The recovery code test gets 90 s in all, and 15 s for each step that checks a password or a code, which is slow on purpose. Under a whole push's load on iPhone it ran past its limits twice, on 2026-12-17 and 2026-12-24 — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md)
 - The accessibility test of a real reset link waits for the Team page to finish loading before it presses Reset access, as the rest of that file already does. Pressed straight away under load, the press never reached the server. Reset access itself worked every time it was pressed with the page's scripts up to 3 s late, so the app was not at fault — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md)

@@ -152,7 +152,46 @@ describe('a team’s saved key', () => {
 	});
 });
 
+/**
+ * Whether a bundled module comes from a package the tick must not carry. Only the package path after the last
+ * node_modules folder counts: pnpm names a package's folder after its peers too, so on Linux drizzle-orm sits
+ * in `drizzle-orm@…_@electric-sql+pglite@…`, a name Windows shortens. Both AI clients are named: the whole-path
+ * match caught OpenAI's only through the `zod@` in its folder name.
+ */
+function heavyModule(id: string): boolean {
+	const parts = id.split(/[\\/]node_modules[\\/]/);
+	const from = parts.length > 1 ? (parts.at(-1) ?? '') : '';
+	return /^(@anthropic-ai|@electric-sql|openai|zod)[\\/]/.test(from) || id.includes('$app');
+}
+
 describe('the scheduled tick stays light', () => {
+	it('tells a bundled heavy package from a folder name that only mentions one', () => {
+		// Matching the whole path failed every GitHub run from 2026-12-23 on drizzle-orm's folder alone, while the
+		// laptop's shortened folder names hid it.
+		const store = '/home/runner/work/kairan/kairan/app/node_modules/.pnpm';
+		const drizzle = `${store}/drizzle-orm@0.45.4_@electric-sql+pglite@0.6.3_@opentelemetry+api@1.10.0_postgres@4.3.0/node_modules/drizzle-orm/table.js`;
+		expect(heavyModule(drizzle)).toBe(false);
+		expect(heavyModule('/repo/app/src/lib/server/checks/limits.ts')).toBe(false);
+		expect(
+			heavyModule(
+				`${store}/@electric-sql+pglite@0.6.3/node_modules/@electric-sql/pglite/dist/index.js`
+			)
+		).toBe(true);
+		expect(
+			heavyModule(
+				`${store}/@anthropic-ai+sdk@1.20.0_zod@4.6.7/node_modules/@anthropic-ai/sdk/index.mjs`
+			)
+		).toBe(true);
+		expect(heavyModule(`${store}/openai@7.80.0_zod@4.6.7/node_modules/openai/index.mjs`)).toBe(
+			true
+		);
+		expect(heavyModule(`${store}/openai@7.80.0/node_modules/openai/client.mjs`)).toBe(true);
+		expect(
+			heavyModule('C:\\app\\node_modules\\.pnpm\\zod@4.6.7\\node_modules\\zod\\index.js')
+		).toBe(true);
+		expect(heavyModule('$app/environment')).toBe(true);
+	});
+
 	it('bundles no AI client, schema library, in-process database or $app module', async () => {
 		// What is really bundled, not the source text: the tick imports the settings and the limits, and one stray
 		// import (the clash prompt in claude.ts once pulled in the Anthropic client and zod) doubles its size.
@@ -171,14 +210,13 @@ describe('the scheduled tick stays light', () => {
 			}
 		});
 		const chunk = (Array.isArray(out) ? out[0] : out) as {
-			output: { modules: Record<string, unknown> }[];
+			output: { modules?: Record<string, unknown> }[];
 		};
-		const ids = Object.keys(chunk.output[0]!.modules);
+		// Every file the build makes, not only the first: a heavy package loaded with import() lands in a file of
+		// its own.
+		const ids = chunk.output.flatMap((file) => Object.keys(file.modules ?? {}));
 		expect(ids.length).toBeGreaterThan(50);
 		expect(ids.some((id) => id.includes('netlify/functions/tick.ts'))).toBe(true);
-		const heavy = ids.filter((id) =>
-			/[\\/](@anthropic-ai|@electric-sql)[\\/]|[\\/]zod[\\/]|zod@|pglite|\$app/.test(id)
-		);
-		expect(heavy).toEqual([]);
+		expect(ids.filter(heavyModule)).toEqual([]);
 	}, 60_000);
 });
