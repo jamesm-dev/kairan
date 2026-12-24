@@ -263,6 +263,10 @@ test('TSK-186C54 the account page, signed out, leads to sign in and back again',
 });
 
 test('TSK-186C54 a recovery code sets a new password, once', async ({ page }, info) => {
+	// Five steps that check a password or a code, each slow on purpose: past 30 s under a push's load on iPhone
+	// (2026-12-17), and on 2026-12-24 the recovery alone still said "Checking your recovery code…" at 5 s.
+	test.setTimeout(SEVERAL_PEOPLE.timeout);
+	const checked = { timeout: 15_000 };
 	const email = emailFor(info);
 	const [code] = await createAccount(page, email);
 	await signOut(page);
@@ -275,23 +279,23 @@ test('TSK-186C54 a recovery code sets a new password, once', async ({ page }, in
 	await page.getByLabel('New password', { exact: true }).fill(fresh);
 	await page.getByLabel('Retype new password').fill(fresh);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page).toHaveURL(/\/dashboard$/, checked);
 	await expect(page.getByText('Recovery codes left: 9 of 10')).toBeVisible();
 	await signOut(page);
 
 	// The old password is gone, and the code that replaced it is spent.
 	await signIn(page, email, PASSWORD);
-	await expect(page.getByText("That email and password don't match.")).toBeVisible();
+	await expect(page.getByText("That email and password don't match.")).toBeVisible(checked);
 	await page.getByRole('button', { name: /Forgot your password/ }).click();
 	await page.getByLabel('Recovery code').fill(code!);
 	await page.getByLabel('New password', { exact: true }).fill('a third long password');
 	await page.getByLabel('Retype new password').fill('a third long password');
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page.getByText("That email and recovery code don't match.")).toBeVisible();
+	await expect(page.getByText("That email and recovery code don't match.")).toBeVisible(checked);
 	await expect(page).toHaveURL(/\/signin/);
 
 	await signIn(page, email, fresh);
-	await expect(page).toHaveURL(/\/dashboard$/);
+	await expect(page).toHaveURL(/\/dashboard$/, checked);
 });
 
 test.describe('without JavaScript', () => {
