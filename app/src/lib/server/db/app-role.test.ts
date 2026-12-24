@@ -59,7 +59,7 @@ describe('migration 0024 the app role', () => {
 		// Still there, unchanged, whatever the app role tried.
 		const rows = (await run(
 			sql`select count(*)::int as n from kairan.event where reason = 'changed'`
-		)) as unknown as { rows: { n: number }[] };
+		)) as { rows: { n: number }[] };
 		expect(rows.rows[0]?.n).toBe(0);
 	});
 
@@ -71,7 +71,7 @@ describe('migration 0024 the app role', () => {
 		).toBe('ok');
 		const tables = (await run(
 			sql`select table_name from information_schema.tables where table_schema = 'kairan' and table_type = 'BASE TABLE' order by table_name`
-		)) as unknown as { rows: { table_name: string }[] };
+		)) as { rows: { table_name: string }[] };
 		expect(tables.rows.length).toBeGreaterThan(30);
 		for (const { table_name } of tables.rows) {
 			const can = (await run(
@@ -79,7 +79,7 @@ describe('migration 0024 the app role', () => {
 					has_table_privilege('kairan_app', ${`kairan.${table_name}`}, 'INSERT') as i,
 					has_table_privilege('kairan_app', ${`kairan.${table_name}`}, 'UPDATE') as u,
 					has_table_privilege('kairan_app', ${`kairan.${table_name}`}, 'DELETE') as d`
-			)) as unknown as { rows: { s: boolean; i: boolean; u: boolean; d: boolean }[] };
+			)) as { rows: { s: boolean; i: boolean; u: boolean; d: boolean }[] };
 			const event = table_name === 'event';
 			expect({ table_name, ...can.rows[0] }).toEqual({
 				table_name,
