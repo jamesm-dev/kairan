@@ -56,6 +56,10 @@ test.describe('TSK-8A16AE accessibility checks, signed in', () => {
 	test('the reset page of a real link', async ({ page, browser }, info) => {
 		await signInAs(page, OWNER);
 		await page.goto('/team');
+		// Settled before each press, as everywhere else in this file. On 2026-12-24 a push under load pressed
+		// Reset access right after the visit, and the press never reached the server. The app is not at fault:
+		// pressed with its scripts 0 to 3 s late, Reset access made the link every time.
+		await page.waitForLoadState('networkidle');
 		await page.getByLabel('Role they get').selectOption({ label: 'Viewer' });
 		await page.getByRole('button', { name: 'Create invite link' }).click();
 		const invite = new URL(await page.getByLabel('Your invite link').inputValue()).pathname;
@@ -74,6 +78,7 @@ test.describe('TSK-8A16AE accessibility checks, signed in', () => {
 			await expect(joiner).toHaveURL(/\/dashboard$/);
 
 			await page.goto('/team');
+			await page.waitForLoadState('networkidle');
 			await page.getByRole('button', { name: `Reset access for ${email}` }).click();
 			const link = await page.getByLabel(`Access reset link for ${email}`).inputValue();
 			const guest = await browser.newContext();
