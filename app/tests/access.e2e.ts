@@ -126,6 +126,8 @@ const NOT_DOCUMENT_ROUTES: Record<string, string> = {
 		'a public read-only link to a solo document, never a team’s (ADR-0044 rule 8): public-link.e2e.ts and links/routes.test.ts cover it',
 	'/signin/[provider]/callback':
 		'where Google or GitHub sends someone back, not a document: sign-in-providers.e2e.ts and sign-in/sign-in.test.ts cover it',
+	'/signin/[provider]/claim':
+		'asks whether an account no provider vouched for is the person’s (ADR-0049 rule 4), not a document: sign-in-providers.e2e.ts and sign-in/security-review.test.ts cover it',
 	'/dev/sign-in/[provider]':
 		'the stand-in for Google and GitHub on a computer, missing when published: sign-in-providers.e2e.ts and sign-in/sign-in.test.ts cover it',
 	'/dev/sign-in/[provider]/[end]':
