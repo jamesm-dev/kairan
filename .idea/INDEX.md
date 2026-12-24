@@ -9,12 +9,13 @@ status: active
 # Idea Vault
 
 > [!abstract] State
-> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 50 ideas across 9 themes ·
-> 25 epics in 6 phases · 174 tasks, 164 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
+> **Spec:** [[SPECS]] (active) · **Roadmap:** [[ROADMAP]] (active) · 55 ideas across 9 themes ·
+> 30 epics in 7 phases · 202 tasks, 164 done. Phase 1 is verified in `app/`; Phase 0 waits for the model scores; Phases 2 and 3 are built and
 > merged into develop (#48, #50), with what remains waiting for the owner; Phase 4 is built and merged into develop
 > (#52); Phase 5 is built and merged into develop (#54), and on 2026-12-21 the owner added three epics to it before the
 > release (invite-only teams, solo accounts with public links, Google and GitHub sign-in), built the same day and merged into develop (#57),
-> with the rest waiting for the owner and the release.
+> with the rest waiting for the owner and the release. On 2026-12-24 a security review before the release fixed what it
+> found, and Phase 6, for large organizations, was planned after the release.
 
 ## Themes
 
@@ -26,7 +27,7 @@ status: active
 - [[People And Agents]] — People and their AI tools both write to team documents, and it is often unclear who did what on whose behalf. *(11 ideas, 11 committed)*
 - [[Staying Current]] — Documents rot quietly: nobody is asked whether an old section is still true, and long-running drafts go stale against the official text. *(2 ideas, 2 committed)*
 - [[Owning The Files]] — A team's documents end up locked inside whichever tool wrote them; Kairan keeps them as plain Markdown the team can take anywhere and open in Obsidian. *(3 ideas, 3 committed)*
-- [[Growing Past V1]] — What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. *(6 ideas, 0 committed)*
+- [[Growing Past V1]] — What the spec names as later: ways to bring existing documents in, reach people outside the app, and fit larger organizations. *(11 ideas, 6 committed)*
 
 ## Epics
 
@@ -57,6 +58,11 @@ status: active
 | 5 | [[Access Requests And Solo Accounts]] | 7 | 26 |
 | 5 | [[Public Links For Solo Documents]] | 3 | 8 |
 | 5 | [[Sign-In With Google And GitHub]] | 4 | 13 |
+| 6 | [[Audit Log And Security Events]] | 6 | 20 |
+| 6 | [[Two-Step Sign-In Required By Teams]] | 6 | 15 |
+| 6 | [[Single Sign-On And Provisioning]] | 5 | 17 |
+| 6 | [[Team Ownership And Policies]] | 5 | 15 |
+| 6 | [[Disclosure Terms And Operations]] | 6 | 13 |
 
 ## Committed
 
@@ -90,6 +96,12 @@ status: active
 - [[Solo Accounts]] → [[Access Requests And Solo Accounts]], Phase 5
 - [[Public Read-Only Links]] → [[Public Links For Solo Documents]], Phase 5
 - [[Google And GitHub Sign-In]] → [[Sign-In With Google And GitHub]], Phase 5
+- [[Security Event Log]] → [[Audit Log And Security Events]], Phase 6
+- [[Compliance Exports And Erasure]] → [[Audit Log And Security Events]], Phase 6
+- [[Two-Step Sign-In]] → [[Two-Step Sign-In Required By Teams]], Phase 6
+- [[Company Single Sign-On]] → [[Single Sign-On And Provisioning]], Phase 6
+- [[Team Lifecycle]] → [[Team Ownership And Policies]], Phase 6
+- [[Security Policy And Operations]] → [[Disclosure Terms And Operations]], Phase 6
 
 ## Promising, unshaped
 
@@ -105,7 +117,6 @@ themes, at `seed` or `exploring`.
 - [[Import And Sync]]
 - [[Custom Approval Rules]]
 - [[Real-Time Co-Editing]]
-- [[Compliance Exports And Erasure]]
 - [[More Document Types]]
 - [[Paid Plans]]
 
@@ -170,5 +181,6 @@ themes, at `seed` or `exploring`.
 - [[2026-12-17 Brainstorm - The Mediator Agent]]
 - [[2026-12-17 Brainstorm - Live Notices]]
 - [[2026-12-21 Brainstorm - Invite-Only Access]]
+- [[2026-12-24 Brainstorm - Enterprise Readiness]]
 
 How this folder works: [[README]]

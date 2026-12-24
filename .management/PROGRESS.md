@@ -21,13 +21,14 @@ Dashboard: /management, dev only
 | 3 | Agents join in | 29/32 | in-progress |
 | 4 | Owners and upkeep | 11/11 | verified |
 | 5 | Ready for a real team | 24/25 | in-progress |
+| 6 | Ready for a large organization | 0/28 | planned |
 
 ## Deployment readiness — Phase 0
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,185 unit and 635 browser tests ran on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24: every unit test and 574 browser tests passed, 61 skipped, none failed. The push before it, at 9136525, lost two iPhone tests that had each failed before, and #73 fixes both: the public link test reloaded a page a form had answered, which on an iPhone sends the form again, and the objection test took a folded box as the sign its answer was in, though the box can fold first. Earlier pushes stopped on three things, each fixed or rerun before its push passed: a box ticked before a page's script started was undone when it started, which #68 fixes; a unit run that ran short of memory, whose two failing files pass alone; and the reset-link test running past 30 s on an iPhone under load, which now gets the 90 s that tests with several people have. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24
+- [x] **Tests** — 2,208 unit and 644 browser tests ran on the owner's laptop at 6570474, the push of #75, 2026-12-24: every unit test and 583 browser tests passed, 61 skipped, none failed. Two pushes before it stopped, each fixed before this one: lint refused needless type casts in a new test, and the test that makes every new route be decided on needed the new claim page named; that run's six other failures came from the laptop sleeping mid-run, and they pass on a rerun. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at 6570474, the push of #75, 2026-12-24
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -99,3 +100,14 @@ Built on 2026-12-20 and merged into develop in #52: every task done and every ex
 - [ ] One team runs a real SOP for 30 days, and at least half its members open the decision record — at release
 
 Built on 2026-12-20 and merged into develop in #54: a full copy and its restore, the monthly cap and the Costs page, access reset links, the privacy page, the team's own AI key and the security review with its fixes. On 2026-12-21 the owner added invite-only teams, solo accounts with public read-only links, and Google and GitHub sign-in; they are built and merged into develop in #57, with Resend email and an OpenAI adapter, all on this computer with the demo people and a stand-in for Google and GitHub. What remains: a paid scoring run on the held-back set, so a model can be offered for a team's own key (it waits for the owner's yes); the Resend account and domain and the Google and GitHub apps, which only the owner can make; and the month with a real team, at release. Migrations 0019 to 0022 are on Supabase since 2026-12-21. On 2026-12-24 a second security review, before release, fixed what it found (ADR-0049); its migrations 0023 and 0024 are not on Supabase yet and wait for the owner's yes, and the app switches to its own database login at go-live (ADR-0050).
+
+## Phase 6 — Ready for a large organization
+
+- [ ] A team owner exports a year of the team's record and security events, and every sign-in and access change is in it.
+- [ ] A team that requires two-step sign-in has no member who reaches its documents without it.
+- [ ] A company signs its people in through its own identity provider, and a person it removes loses access at once.
+- [ ] A team outlives its owner: ownership moves to another member, and the team can be closed with a final copy.
+- [ ] A vulnerability can be reported by a published route, and a monthly restore test has passed.
+- [ ] One company's security review approves Kairan — at release
+
+Planned on 2026-12-24, after the release, at the owner's request: five epics for what a large organization's security review asks for (ADR-0049). Nothing is built yet.

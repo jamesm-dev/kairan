@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T03:28:10Z",
+  "generatedAt": "2026-12-24T11:00:33Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -228,6 +228,42 @@
       ],
       "nonGoals": [
         "Billing, imports, email."
+      ]
+    },
+    {
+      "n": 6,
+      "name": "Ready for a large organization",
+      "status": "planned",
+      "goal": "A company's security review approves Kairan for a large team: it can show who did what and who got in, control how people sign in and when they stop, run a team that outlives one person, and find the terms and policies it needs.",
+      "demo": "\"Their IT team removed a leaver in their identity provider at 9:02. At 9:02 the leaver's sessions and assistant keys stopped, and the team's audit export shows both.\"",
+      "exitCriteria": [
+        {
+          "text": "A team owner exports a year of the team's record and security events, and every sign-in and access change is in it.",
+          "done": false
+        },
+        {
+          "text": "A team that requires two-step sign-in has no member who reaches its documents without it.",
+          "done": false
+        },
+        {
+          "text": "A company signs its people in through its own identity provider, and a person it removes loses access at once.",
+          "done": false
+        },
+        {
+          "text": "A team outlives its owner: ownership moves to another member, and the team can be closed with a final copy.",
+          "done": false
+        },
+        {
+          "text": "A vulnerability can be reported by a published route, and a monthly restore test has passed.",
+          "done": false
+        },
+        {
+          "text": "One company's security review approves Kairan — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "A SOC 2 or ISO 27001 audit itself, billing, data kept in more than one region, imports."
       ]
     }
   ],
@@ -1909,6 +1945,286 @@
           "points": 2
         }
       ]
+    },
+    {
+      "title": "Audit Log And Security Events",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Security Event Log",
+        "Compliance Exports And Erasure"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-04FDF1",
+          "text": "Every sign-in and failed try, password change, recovery code used, provider connected or disconnected, assistant key made or withdrawn, reset link made or used, role or membership change, takeover and site-admin grant writes a security event with who, when, what and a hashed client address, and never a password, code, key or token",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-0BBAFF",
+          "text": "Security events are append-only like the record: the app's own database role can add them and never change or remove them",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-0C041B",
+          "text": "A team owner reads the team's security events newest first, filtered by person and kind, in pages, and each person sees their own on Account",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-13D0A6",
+          "text": "A team owner exports the team's record and security events for a date range as CSV and JSON, signed like the full copy, and the export is itself a security event",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-1755DE",
+          "text": "Security events are kept for a year, then removed by the scheduled job under a login that is not the app's, and the privacy page says how long they are kept",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-262282",
+          "text": "On request, a person who left is shown as \"Former member #N\" across the record, the events and every export, and the privacy page says what free text this cannot reach",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        }
+      ]
+    },
+    {
+      "title": "Disclosure Terms And Operations",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Security Policy And Operations"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-A79231",
+          "text": "SECURITY.md in the repository and /.well-known/security.txt on the site say how to report a vulnerability, what happens next and how soon",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-DD9F16",
+          "text": "Terms of service, a privacy notice for the published site and a data processing agreement, written or approved by whoever runs Kairan, are linked from every page",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E50973",
+          "text": "The published database is backed up every day and a restore into an empty database is tested every month, with the last test's date shown to the site admin",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E91EB9",
+          "text": "TEAM_KEY_SECRET, which seals each team's AI key among other things, can be replaced without losing anything sealed: old seals are read, new ones written, then the old secret retired",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E96B5D",
+          "text": "Only the published address serves the app: old Netlify deploys are removed or locked, and the release checklist checks it",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-E98E36",
+          "text": "A short security overview page answers what a company's review asks: where data lives, who can read it, what the AI sees, and how access ends",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Single Sign-On And Provisioning",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Company Single Sign-On"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-4C80E6",
+          "text": "A spike chooses SAML 2.0 or OpenID Connect first, by hand or with which library, against which identity providers (Okta, Microsoft Entra ID, Google Workspace), and its answer is an ADR",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-4CC0C8",
+          "text": "A team owner proves the company owns an email domain with a DNS record before single sign-on can be connected for it",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-5043CF",
+          "text": "A team owner connects the company's identity provider; people with an address at that domain then sign in only through it, with their password and Google or GitHub turned off",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-757834",
+          "text": "Through SCIM the identity provider adds, updates and removes members; removing one ends their sessions and withdraws their assistant keys at once",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-781F9E",
+          "text": "On a laptop and in tests, a local stand-in plays the identity provider and its SCIM client, so the whole flow runs with neither",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Team Ownership And Policies",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Team Lifecycle"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-79BBDB",
+          "text": "A team owner hands ownership to another member, who accepts it; until they do nothing changes, and both are told",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-7CF1DA",
+          "text": "A team can have co-owners, who can do everything its owner can except close the team or remove the last owner",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-812803",
+          "text": "A team owner closes the team: it stops at once, a final full copy is offered, and its documents and record are removed after 30 days unless the owner reopens it first",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-8801D2",
+          "text": "Team policies set how long a sign-in lasts, when an idle one ends, which ways to sign in members may use, and whether members may make assistant keys",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-96DDDF",
+          "text": "Every ownership and policy change is a security event, and the Team page shows every member the policies in force",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Two-Step Sign-In Required By Teams",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Two-Step Sign-In"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-26E39A",
+          "text": "A person turns on two-step sign-in with an authenticator app: Kairan shows a code to scan, asks for one current code to confirm, and gives new recovery codes",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-2FAECB",
+          "text": "With it on, every sign-in (password, Google, GitHub, a reset link, a takeover) asks for a current code before a session starts; a recovery code works in its place, and wrong codes are slowed like wrong passwords",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-308150",
+          "text": "The secret behind the codes is sealed at rest and never shown again, a code is used once, and turning two-step sign-in off asks for a code",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-3EE75D",
+          "text": "Adding a way in (a provider, an assistant key, a password) asks for a current code too when two-step sign-in is on",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-429ED6",
+          "text": "A team owner requires two-step sign-in: a member without it is sent to set it up before reaching the team's documents, and their assistant keys stop working until they have",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-435EF7",
+          "text": "A spike decides whether a passkey can stand in as the second step, or as a way in of its own, and its answer is an ADR",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
     }
   ],
   "blockers": [
@@ -1922,11 +2238,11 @@
     }
   ],
   "metrics": {
-    "tasksTotal": 174,
+    "tasksTotal": 202,
     "tasksDone": 164,
-    "epicsTotal": 25,
+    "epicsTotal": 30,
     "epicsDone": 16,
-    "phasesTotal": 6,
+    "phasesTotal": 7,
     "phasesDone": 0
   },
   "readiness": [
@@ -1943,12 +2259,12 @@
     {
       "name": "Tests",
       "met": true,
-      "why": "2,185 unit and 635 browser tests ran on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24: every unit test and 574 browser tests passed, 61 skipped, none failed. The push before it, at 9136525, lost two iPhone tests that had each failed before, and #73 fixes both: the public link test reloaded a page a form had answered, which on an iPhone sends the form again, and the objection test took a folded box as the sign its answer was in, though the box can fold first. Earlier pushes stopped on three things, each fixed or rerun before its push passed: a box ticked before a page's script started was undone when it started, which #68 fixes; a unit run that ran short of memory, whose two failing files pass alone; and the reset-link test running past 30 s on an iPhone under load, which now gets the 90 s that tests with several people have. Runs before it on the invite-only code found that asking the server for routes left a tap doing nothing on an iPhone when the request failed, so that change was dropped (ADR-0046), and that an iPhone could load the page Google and GitHub send someone back to twice, so that page now sends no script. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
+      "why": "2,208 unit and 644 browser tests ran on the owner's laptop at 6570474, the push of #75, 2026-12-24: every unit test and 583 browser tests passed, 61 skipped, none failed. Two pushes before it stopped, each fixed before this one: lint refused needless type casts in a new test, and the test that makes every new route be decided on needed the new claim page named; that run's six other failures came from the laptop sleeping mid-run, and they pass on a rerun. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job"
     },
     {
       "name": "Checks",
       "met": true,
-      "why": "lint, types, the build and the Netlify check pass on the owner's laptop at b95c720, merged into develop in #73, 2026-12-24"
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop at 6570474, the push of #75, 2026-12-24"
     },
     {
       "name": "Pull requests",

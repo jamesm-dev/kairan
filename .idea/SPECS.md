@@ -66,6 +66,15 @@ The last three joined v1 on 2026-12-21, before the release, at the owner's reque
 approved request, everyone else a solo account sharing by public link, and Google and GitHub sign-in. See
 [[ADR-0044 Invite-Only Teams And Solo Accounts]] and [[ADR-0045 Sign-In With Google And GitHub]].
 
+## After v1 — Phase 6
+
+- [[Audit Log And Security Events]], [[Two-Step Sign-In Required By Teams]], [[Single Sign-On And Provisioning]],
+  [[Team Ownership And Policies]], [[Disclosure Terms And Operations]]
+
+Planned on 2026-12-24, after the release, at the owner's request: what a large organization's security review asks
+for, beyond the fixes made before the release. See [[ADR-0049 The Pre-Release Security Review]] and
+[[2026-12-24 Brainstorm - Enterprise Readiness]].
+
 ## Non-goals
 
 | Out of v1 | Why |
@@ -75,7 +84,7 @@ approved request, everyone else a solo account sharing by public link, and Googl
 | [[Paid Plans]] | Prices are open, and billing proves nothing about the mediator |
 | [[Real-Time Co-Editing]] | Works against private drafts and explicit submit |
 | [[Custom Approval Rules]] | One set of rules until real teams show where it fails |
-| [[Compliance Exports And Erasure]] | The log is built for it now; the tools come later |
+| [[Compliance Exports And Erasure]] | The log is built for it now; the tools come in Phase 6, after the release |
 | [[More Document Types]] | SOPs are enough to prove the mediator |
 
 Departments were on this list until 2026-12-15, when the owner brought them into v1:
@@ -257,6 +266,11 @@ erDiagram
 | [[Invite-Only Teams And Access Requests]], [[Solo Accounts]] | [[Access Requests And Solo Accounts]] | 5 |
 | [[Public Read-Only Links]] | [[Public Links For Solo Documents]] | 5 |
 | [[Google And GitHub Sign-In]] | [[Sign-In With Google And GitHub]] | 5 |
+| [[Security Event Log]], [[Compliance Exports And Erasure]] | [[Audit Log And Security Events]] | 6 |
+| [[Two-Step Sign-In]] | [[Two-Step Sign-In Required By Teams]] | 6 |
+| [[Company Single Sign-On]] | [[Single Sign-On And Provisioning]] | 6 |
+| [[Team Lifecycle]] | [[Team Ownership And Policies]] | 6 |
+| [[Security Policy And Operations]] | [[Disclosure Terms And Operations]] | 6 |
 
 ## Setup log
 
