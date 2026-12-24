@@ -1,7 +1,7 @@
 ---
 title: SPECS
 created: 2026-12-15
-updated: 2026-12-24
+updated: 2026-12-25
 tags: [specs, project]
 status: active
 ---
@@ -114,7 +114,7 @@ Versions were read from npm on 2026-12-15. `/setup` pins what the lockfile resol
 | Styling / UI | Tailwind CSS 4, themed with the design tokens from the spec page only: black, white, mint `#b8f5d0`, Space Grotesk and Inter, light and dark. Mobile-first: unprefixed classes are the phone layout | The owner's choice, 2026-12-15. One vocabulary for every screen, phone-first by default. Costs a build plugin and long class lists. See [[ADR-0011 Tailwind CSS For Styling]] | Scoped Svelte CSS (the first choice, until the owner asked for Tailwind); Tailwind's default palette, which brings colours that are not Kairan's. |
 | Testing | Vitest for rules and server code, Playwright for flows at phone and laptop width, the labelled set for the mediator | Rounds and clashes are all edge cases; two people acting in two browsers is the real test. Costs browser downloads on every computer that pushes. | Unit tests alone — cannot prove two people see the right thing. |
 | Lint / format / typecheck | ESLint, Prettier, svelte-check, as offered by the `sv` scaffolder | The maintained Svelte set. Costs three tools. | Biome — recheck its `.svelte` support at setup. |
-| CI | GitHub Actions on Linux for a pull request that changes the app, within GitHub Free's allowance; one that changes only notes starts nothing. The pre-push hook also runs the checks before every push: lint, typecheck, unit and browser tests, the build and the Netlify check | Costs nothing for about 150 runs a month; past that, runner minutes. Runs start only once the owner clears GitHub's billing hold (2026-12-18). The security gate refuses a push made through Claude that skips the hook. Costs any check on macOS, and tateru's self-test on GitHub. See [[ADR-0027 App Checks On GitHub For Code Pull Requests]] and [[ADR-0025 Checks Run Before Each Push Not On GitHub]] | GitHub Actions on every push and pull request (until 2026-12-17), which checked a merge's tree twice; the pre-push hook alone (2026-12-17 and 18). |
+| CI | GitHub Actions on Linux for a pull request that changes the app, within GitHub Free's allowance; one that changes only notes starts nothing. The pre-push hook also runs the checks before every push: lint, typecheck, unit and browser tests, the build and the Netlify check | Costs nothing: GitHub's standard runners are free for a public repository, which Kairan's is since 2026-12-24, and runs start since then (while it was private, a billing hold stopped them). The security gate refuses a push made through Claude that skips the hook. Costs any check on macOS, and tateru's self-test on GitHub. See [[ADR-0027 App Checks On GitHub For Code Pull Requests]] and [[ADR-0025 Checks Run Before Each Push Not On GitHub]] | GitHub Actions on every push and pull request (until 2026-12-17), which checked a merge's tree twice; the pre-push hook alone (2026-12-17 and 18). |
 | Hosting / deploy | Netlify Free, deployed on purpose from a `deploy` branch | $0 and proven in Payday. Costs 15 of 300 monthly credits per deploy. | See [[ADR-0001 Same Hosting As Payday]]. |
 | Secrets / env | `.env` locally, ignored by git; documented empty in `.env.example`; Netlify settings in production | The database password and the Claude key must never be committed. | A secrets manager — too much for one owner. |
 
