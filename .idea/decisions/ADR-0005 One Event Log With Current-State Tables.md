@@ -1,7 +1,7 @@
 ---
 title: ADR-0005 One Event Log With Current-State Tables
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-24
 tags: [adr, decision]
 status: accepted
 decision: Append-only events plus state, in one transaction
@@ -39,3 +39,4 @@ writes state takes the event as an argument. A database trigger refuses update a
 ## Related
 
 - Epics: [[Walking Skeleton]], [[Decision Record Beside The Document]]
+- Made to hold for the app itself by: [[ADR-0050 The App Runs As A Role That Owns Nothing]] (the published app runs as a role that may only add to the record)

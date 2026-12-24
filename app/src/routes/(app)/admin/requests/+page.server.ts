@@ -14,6 +14,7 @@ import {
 import { getDb } from '#lib/server/db/index.ts';
 import { mailerFor } from '#lib/server/email/mailer.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 /**
  * The Access requests page (ADR-0044, TSK-50F90E). For anyone who is not a site admin it does not exist: the same
@@ -48,7 +49,7 @@ async function linkAnswer(
 	db: Awaited<ReturnType<typeof getDb>>,
 	made: NewLink
 ) {
-	const link = `${event.url.origin}/join/${made.token}`;
+	const link = `${siteOrigin(event.url.origin)}/join/${made.token}`;
 	let mailed: 'sent' | 'not sent' | 'failed' = 'not sent';
 	try {
 		const mailer = mailerFor(db, {
@@ -82,8 +83,12 @@ const problem = (result: Extract<Done, { ok: false }>) => fail(400, { problem: r
 export const actions = {
 	approve: async (event) => {
 		const { db, actorId } = await adminOnly(event);
-		const id = requestId(await event.request.formData());
-		const result = await approveRequest(db, actorId, id, new Date());
+		const data = await event.request.formData();
+		// What the admin read, so a request changed since is not approved on it (ADR-0049 rule 10).
+		const result = await approveRequest(db, actorId, requestId(data), new Date(), {
+			role: data.get('role') ?? '',
+			teamName: data.get('teamName') ?? ''
+		});
 		return result.ok ? linkAnswer(event, db, result) : problem(result);
 	},
 

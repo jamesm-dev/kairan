@@ -5,6 +5,7 @@ import { createDocument, createPlaces, readableLinks } from '#lib/server/editor/
 import { openNewDraft, saveNewDraft } from '#lib/server/editor/new-drafts.ts';
 import { actorOf, text } from '../../team/form.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.account) redirect(303, resolve('/signin'));
@@ -90,7 +91,7 @@ export const actions = {
 			created: { id: result.id, title: typed.title.trim(), page },
 			links: result.invites.map((i) => ({
 				email: i.email,
-				link: `${event.url.origin}/invite/${i.token}`,
+				link: `${siteOrigin(event.url.origin)}/invite/${i.token}`,
 				expiresOn: i.expiresAt.toISOString().slice(0, 10)
 			}))
 		};

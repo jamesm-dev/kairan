@@ -135,6 +135,23 @@ describe('TSK-25FB86 TSK-50F90E TSK-8FA1B2 requests for access', () => {
 		expect(await declineRequest(db(), a.id, id, later(9000))).toMatchObject({ ok: false });
 	});
 
+	it('approves only what the admin read: a request asked again with other words since is refused (ADR-0049 rule 10)', async () => {
+		const a = await admin();
+		const email = 'changed-since@example.test';
+		await ask(email, 'Lead', 'First Co');
+		const id = (await rowOf(email)).id;
+		const read = { role: 'Lead', teamName: 'First Co' };
+		// Asked again while the admin reads the page.
+		await ask(email, 'Lead', 'Other Co');
+		expect(await approveRequest(db(), a.id, id, T0, read)).toEqual({
+			ok: false,
+			problem: 'This request changed since you read it. Read it again, then decide.'
+		});
+		expect((await rowOf(email)).status).toBe('waiting');
+		const made = await approveRequest(db(), a.id, id, T0, { role: 'Lead', teamName: 'Other Co' });
+		expect(made.ok).toBe(true);
+	});
+
 	it('approves with a one-time link kept only as a hash, open 7 days', async () => {
 		const a = await admin();
 		const email = 'approve@example.test';
@@ -285,10 +302,20 @@ describe('TSK-50F90E the site-admin command', () => {
 		const flag = async () =>
 			(await opened.db.select().from(account).where(eq(account.id, made.account.id)))[0]!.siteAdmin;
 		expect(await flag()).toBe(false);
-		expect(await siteAdminCommand(opened.db, ['grant', ' Boss@Example.test '])).toMatchObject({
-			ok: true
-		});
+		const granted = await siteAdminCommand(opened.db, ['grant', ' Boss@Example.test ']);
+		expect(granted.ok).toBe(true);
 		expect(await flag()).toBe(true);
+		// Says who the account is, and warns that nobody has shown its email to be its own (ADR-0049 rule 5).
+		expect(granted.message).toContain(`Made on ${T0.toISOString().slice(0, 10)} (UTC)`);
+		expect(granted.message).toContain('Signs in with: a password.');
+		expect(granted.message).toContain('Warning: neither Google nor GitHub has shown this email');
+		await opened.db
+			.update(account)
+			.set({ emailVerifiedAt: T0 })
+			.where(eq(account.id, made.account.id));
+		expect(
+			(await siteAdminCommand(opened.db, ['grant', 'boss@example.test'])).message
+		).not.toContain('Warning');
 		const again = await siteAdminCommand(opened.db, ['grant', 'boss@example.test']);
 		expect(again.ok).toBe(true);
 		expect(again.message).toContain('already');

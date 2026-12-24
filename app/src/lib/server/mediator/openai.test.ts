@@ -1,7 +1,7 @@
 /** TSK-BEE698 the OpenAI mediator (ADR-0043 rules 6 to 8), against a local stand-in for the API: no network, no cost. */
 import OpenAI from 'openai';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { Unusable } from './answer.ts';
+import { ANSWER_TOKENS, Unusable } from './answer.ts';
 import { SYSTEM_PROMPT } from './claude.ts';
 import type { Answer, CheckInput } from './mediator.ts';
 import { openaiMediator } from './openai.ts';
@@ -124,6 +124,15 @@ describe('TSK-BEE698 the OpenAI mediator', () => {
 		await expect(m.check(input)).rejects.toBeInstanceOf(Unusable);
 		expect(stub.sent).toHaveLength(1);
 		expect(m.usage()).toEqual({ tokensIn: 10, tokensOut: 7 });
+	});
+
+	it('counts an answer that does not say what it used at the most it could cost (ADR-0049 rule 11)', async () => {
+		stub.reply(completed(JSON.stringify(good), { usage: null }));
+		const m = mediator();
+		const result = await m.check(input);
+		expect(result.tokensOut).toBe(ANSWER_TOKENS);
+		expect(result.tokensIn).toBeGreaterThan(0);
+		expect(m.usage()).toEqual({ tokensIn: result.tokensIn, tokensOut: ANSWER_TOKENS });
 	});
 
 	it('counts the tokens of an answer that cannot be read afterwards', async () => {

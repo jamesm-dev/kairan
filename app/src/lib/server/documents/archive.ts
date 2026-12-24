@@ -9,13 +9,14 @@
  * reason if one was given. Refused: no entry, no change, and the same answer for a document that does
  * not exist, is not the actor's team's, or one they do not hold both doc:read and doc:delete on.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { permissionsOn } from '#lib/server/access/index.ts';
 import { record } from '#lib/server/db/record.ts';
-import { document, submission } from '#lib/server/db/schema.ts';
+import { document, documentLink, submission } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { Stop } from '#lib/server/editor/rewrite.ts';
 import { SOLO_LABEL } from '#lib/server/editor/titles.ts';
+import { LINK_OFF } from '#lib/server/links/index.ts';
 import { advanceDocument } from '#lib/server/rounds/index.ts';
 import { isId, memberOf, NOT_FOUND, problem, type Done } from '#lib/server/team/index.ts';
 
@@ -90,10 +91,12 @@ async function change(
 	} else if (!found.doc.archivedAt) return problem(NOT_ARCHIVED);
 
 	const { member, doc } = found;
+	// Set inside the transaction, read by the entries written with it.
+	let linkStopped = false;
 	try {
 		await record(
 			db,
-			[
+			() => [
 				{
 					documentId: doc.id,
 					organizationId: member?.organizationId ?? null,
@@ -102,7 +105,20 @@ async function change(
 					viaAgent: false,
 					at: now,
 					reason: typed.reason
-				}
+				},
+				...(linkStopped
+					? [
+							{
+								documentId: doc.id,
+								organizationId: null,
+								type: LINK_OFF,
+								actorLabel: SOLO_LABEL,
+								viaAgent: false,
+								at: now,
+								reason: 'The document was archived.'
+							}
+						]
+					: [])
 			],
 			async (tx) => {
 				// Under the document's row lock, ask again: another person may have got in first.
@@ -121,6 +137,16 @@ async function change(
 					.update(document)
 					.set({ archivedAt: archive ? now : null })
 					.where(eq(document.id, doc.id));
+				// A solo document's public link stops with the archive (ADR-0049 rule 7): bringing the document
+				// back does not open it to the public again, its owner turns a new link on if they want one.
+				if (archive) {
+					const stopped = await tx
+						.update(documentLink)
+						.set({ stoppedAt: now })
+						.where(and(eq(documentLink.documentId, doc.id), isNull(documentLink.stoppedAt)))
+						.returning({ id: documentLink.id });
+					linkStopped = stopped.length > 0;
+				}
 			}
 		);
 	} catch (error) {

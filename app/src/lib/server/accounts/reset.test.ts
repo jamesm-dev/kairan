@@ -11,8 +11,12 @@ import {
 	event,
 	membership,
 	recoveryCode,
-	session
+	session,
+	signInLink
 } from '#lib/server/db/schema.ts';
+import { createDocument } from '#lib/server/editor/index.ts';
+import { findByToken, turnOn } from '#lib/server/links/index.ts';
+import { connectProvider } from '#lib/server/sign-in/links.ts';
 import type { Opened } from '#lib/server/db/types.ts';
 import {
 	ACCESS_RESET_MADE,
@@ -353,6 +357,42 @@ describe('TSK-B58243 access reset links', () => {
 		});
 		expect(await lastReset(db(), t.member.id)).toEqual({ at: later(2 * HOUR), by: 'Member 1' });
 		expect(await lastReset(db(), t.owner.id)).toBeNull();
+	});
+
+	it('disconnects Google and GitHub, and stops the public links of the member’s own documents (ADR-0049 rule 3)', async () => {
+		const owner = await person();
+		const made = await createTeam(db(), owner.id, `Reset ${n}`, T0);
+		if (!made.ok) throw new Error(made.problem);
+		const roles = (await teamOverview(db(), owner.id, T0))!.roles;
+		const invite = await createInvite(db(), owner.id, roles[0]!.id, T0);
+		if (!invite.ok) throw new Error(invite.problem);
+		// Before joining, the member had a solo document with a public link, and Google connected.
+		const member = await person();
+		const doc = await createDocument(
+			db(),
+			member.id,
+			{ title: `Own ${n}`, text: '## Start\n\nCount the till.\n', departmentIds: [] },
+			T0
+		);
+		if (!doc.ok) throw new Error(doc.problem);
+		const shared = await turnOn(db(), { accountId: member.id, documentId: doc.id, now: T0 });
+		if (!shared.ok) throw new Error(shared.problem);
+		const who = { subject: `g-reset-${n}`, email: member.email };
+		expect(await connectProvider(db(), member.id, 'google', who, T0)).toBe('connected');
+		const joined = await joinWithInvite(db(), member.id, invite.token, T0);
+		if (!joined.ok) throw new Error(joined.problem);
+
+		const token = await link({ owner, member });
+		const used = await useResetLink(
+			db(),
+			token,
+			{ password: NEW, again: NEW },
+			later(2 * HOUR),
+			`c-${n}`
+		);
+		expect(used.ok).toBe(true);
+		expect(await db().$count(signInLink, eq(signInLink.accountId, member.id))).toBe(0);
+		expect(await findByToken(db(), shared.token)).toBeNull();
 	});
 
 	it('says nothing about keys when the account had none', async () => {

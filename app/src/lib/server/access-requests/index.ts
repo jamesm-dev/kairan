@@ -224,21 +224,27 @@ const newToken = (now: Date) => {
 
 export type NewLink = { token: string; expiresAt: Date; requestId: string; email: string };
 
+const CHANGED_SINCE = 'This request changed since you read it. Read it again, then decide.';
+
 /**
  * Approves a waiting request: the link's token comes back once, here, and only its hash is kept. Who approved
- * and when stay on the request.
+ * and when stay on the request. `seen` is the role and team name the admin read: a request asked again with
+ * other words since is not approved on what they read (ADR-0049 rule 10), since its team is named from it.
  */
 export async function approveRequest(
 	db: Db,
 	actorId: string,
 	requestId: string,
-	now: Date
+	now: Date,
+	seen?: { role: unknown; teamName: unknown }
 ): Promise<Done<NewLink>> {
 	const made = newToken(now);
 	try {
 		return await db.transaction(async (tx) => {
 			const row = await lockedRequest(tx, actorId, requestId);
 			if (row.status !== 'waiting') throw new Refused(ANSWERED);
+			if (seen && (oneLine(seen.role) !== row.role || oneLine(seen.teamName) !== row.teamName))
+				throw new Refused(CHANGED_SINCE);
 			await tx
 				.update(accessRequest)
 				.set({

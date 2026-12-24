@@ -42,7 +42,8 @@
 		<h1 class="text-[clamp(1.75rem,6vw,2.5rem)] tracking-[-0.02em]">Set a new password</h1>
 		<p>
 			This resets the access of <b class="font-semibold">{data.preview.email}</b> to the team
-			{data.preview.teamName}. Every sign-in of this account ends, and you get new recovery codes.
+			{data.preview.teamName}. Every sign-in of this account ends, Google and GitHub are
+			disconnected, its public links stop, and you get new recovery codes.
 		</p>
 		<form method="POST" class="space-y-4" novalidate>
 			{#if problems.form}

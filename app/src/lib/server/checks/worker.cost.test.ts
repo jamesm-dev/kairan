@@ -4,7 +4,7 @@
  * is cut off (it throws before the caller can read `usage`) is what these tests see.
  */
 import { and, eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkEntry, foundClash, submissionStep } from '#lib/server/db/schema.ts';
 import { practiceMediator } from '../mediator/practice.ts';
 import { createDocument } from '#lib/server/editor/index.ts';
@@ -26,7 +26,15 @@ import {
 	type FakeReply,
 	type World
 } from './world.fixture.ts';
-import { CALL_TIMEOUT_MS, claudeClient, drain, drainAll, LEASE_MS, type Deps } from './worker.ts';
+import {
+	CALL_TIMEOUT_MS,
+	claudeClient,
+	drain,
+	drainAll,
+	LEASE_MS,
+	openaiClient,
+	type Deps
+} from './worker.ts';
 
 const USAGE = { input_tokens: 60_000, output_tokens: 16_000 };
 const open: World[] = [];
@@ -330,6 +338,25 @@ describe('TSK-78C2C6 a call that is not answered is counted at the most it could
 		const client = claudeClient('a-key-for-a-test');
 		expect(client.timeout).toBe(CALL_TIMEOUT_MS);
 		expect(client.maxRetries).toBe(0);
+	});
+
+	it('takes nothing from the environment: not its address, a second credential or its logging (ADR-0049 rule 8)', () => {
+		vi.stubEnv('ANTHROPIC_BASE_URL', 'https://elsewhere.example');
+		vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'a-token-from-the-environment');
+		vi.stubEnv('ANTHROPIC_LOG', 'debug');
+		vi.stubEnv('OPENAI_BASE_URL', 'https://elsewhere.example/v1');
+		vi.stubEnv('OPENAI_LOG', 'debug');
+		try {
+			const claude = claudeClient('a-key-for-a-test');
+			expect(claude.baseURL).toBe('https://api.anthropic.com');
+			expect(claude.authToken).toBeNull();
+			expect(claude.logLevel).toBe('warn');
+			const openai = openaiClient('a-key-for-a-test');
+			expect(openai.baseURL).toBe('https://api.openai.com/v1');
+			expect(openai.logLevel).toBe('warn');
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 

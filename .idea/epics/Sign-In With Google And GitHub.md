@@ -1,7 +1,7 @@
 ---
 title: Sign-In With Google And GitHub
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-24
 tags: [epic, access]
 status: done
 theme: People And Agents
@@ -30,6 +30,13 @@ against endpoints read from the providers' own documents; a provider's account i
 (Google's `sub`, GitHub's numeric `id`), never on the email. See
 [[ADR-0045 Sign-In With Google And GitHub]].
 
+> [!note] Amended on 2026-12-24 by the pre-release security review
+> Connecting a provider on Account now asks for the password, or a sign-in in the last 10 minutes.
+> An account no provider has shown to be its own can be taken over through a provider that has: the
+> person is asked "Is this account yours?" and must confirm, and the takeover ends the password, every
+> session, connection and key. An account a provider has vouched for is still never joined by itself.
+> See [[ADR-0049 The Pre-Release Security Review]].
+
 ## Dependencies
 
 - Blocked by: [[Access Requests And Solo Accounts]] (which rules a first sign-in follows)
@@ -43,5 +50,6 @@ against endpoints read from the providers' own documents; a provider's account i
 
 - Theme: [[People And Agents]]
 - From: [[Google And GitHub Sign-In]]
+- Decisions: [[ADR-0045 Sign-In With Google And GitHub]] · [[ADR-0049 The Pre-Release Security Review]]
 - Decisions: [[ADR-0045 Sign-In With Google And GitHub]]
 - Phase: 5, in [[ROADMAP]]

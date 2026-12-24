@@ -15,10 +15,31 @@ import { type CheckInput, type Mediator, verify } from './mediator.ts';
 /** What one call to OpenAI is sent. */
 type Params = OpenAI.Responses.ResponseCreateParamsNonStreaming;
 
+/** The most a call with these words could cost, in tokens. */
+const mostOf = (params: Params) => ({
+	input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(params)) / BYTES_PER_TOKEN),
+	output_tokens: params.max_output_tokens ?? ANSWER_TOKENS
+});
+
+/**
+ * The tokens an answer says it used, or, when it does not say both, the most the call could cost (ADR-0049 rule 11):
+ * a team's spending cap is never passed on a number that was not there.
+ */
+export function tokensOf(
+	response: { usage?: { input_tokens?: number; output_tokens?: number } | null },
+	params: Params
+): { input_tokens: number; output_tokens: number } {
+	const usage = response.usage;
+	return typeof usage?.input_tokens === 'number' && typeof usage.output_tokens === 'number'
+		? { input_tokens: usage.input_tokens, output_tokens: usage.output_tokens }
+		: mostOf(params);
+}
+
 /**
  * One call to OpenAI whose cost is counted whatever happens, as `callClaude` does for Claude: the answer's tokens are
  * counted before anything else is done with it, and a call that may have run and was lost (a broken connection, a
- * timeout) is counted at the most it could cost. A timeout is `Unusable`; a request that never left costs nothing.
+ * timeout), or whose answer does not say what it used, is counted at the most it could cost. A timeout is
+ * `Unusable`; a request that never left costs nothing.
  */
 export async function callOpenAI(
 	client: OpenAI,
@@ -27,16 +48,11 @@ export async function callOpenAI(
 ): Promise<OpenAI.Responses.Response> {
 	try {
 		const response = await client.responses.create(params);
-		count.add(response);
+		count.add({ usage: tokensOf(response, params) });
 		return response;
 	} catch (error) {
 		if (error instanceof APIConnectionError && !neverSent(error)) {
-			count.add({
-				usage: {
-					input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(params)) / BYTES_PER_TOKEN),
-					output_tokens: params.max_output_tokens ?? ANSWER_TOKENS
-				}
-			});
+			count.add({ usage: mostOf(params) });
 			if (error instanceof APIConnectionTimeoutError)
 				throw new Unusable('The checker did not answer in time.');
 		}
@@ -87,7 +103,7 @@ export function openaiMediator(
 			const total = { tokensIn: 0, tokensOut: 0, misquoted: 0 };
 			// A second try only when a finding misquoted: it was thrown away, and it may have been real.
 			for (let attempt = 1; ; attempt += 1) {
-				const response = await callOpenAI(client, count, {
+				const params: Params = {
 					model,
 					max_output_tokens: ANSWER_TOKENS,
 					instructions: SYSTEM_PROMPT,
@@ -98,9 +114,11 @@ export function openaiMediator(
 					text: {
 						format: { type: 'json_schema', name: format.name, schema: format.schema, strict: true }
 					}
-				});
-				total.tokensIn += response.usage?.input_tokens ?? 0;
-				total.tokensOut += response.usage?.output_tokens ?? 0;
+				};
+				const response = await callOpenAI(client, count, params);
+				const used = tokensOf(response, params);
+				total.tokensIn += used.input_tokens;
+				total.tokensOut += used.output_tokens;
 				const answer = readOpenAIAnswer(response, AnswerSchema);
 				const checked = verify(input, answer);
 				total.misquoted += checked.misquoted;

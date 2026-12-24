@@ -1,7 +1,7 @@
 ---
 title: ADR-0041 Access Reset Links
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-24
 tags: [adr, decision, access]
 status: accepted
 decision: The team owner makes a one-time link, valid for 24 hours, that lets one member of the team set a new password; it ends that member's sessions and gives new recovery codes, and the record and the member's Account page show it
@@ -81,6 +81,7 @@ Built in Phase 5 on its branch, 2026-12-20 (62d3d42). Details the build settled 
 ## Related
 
 - Rule 2 amended by: [[ADR-0042 The Phase 5 Security Review]] (the member's own password change or recovery code withdraws an open link too)
+- Rule 3 amended by: [[ADR-0049 The Pre-Release Security Review]] (using a link also disconnects Google and GitHub and stops the public links of the member's own documents)
 - Builds on: [[ADR-0003 Password Sign-In And Invite Links]] · [[ADR-0024 Live Notices To People And Their Assistants]]
 - Companions: [[ADR-0039 A Full Copy Of A Team And Its Restore]] · [[ADR-0040 Check Costs The Monthly Cap And The Team Key]]
 - Epic: [[Safe To Rely On]]

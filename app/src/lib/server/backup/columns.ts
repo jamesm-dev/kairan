@@ -52,6 +52,8 @@ export const COPIED: TableCopy[] = [
 		columns: ['id', 'email', 'created_at', 'deleted_at'],
 		leftOut: {
 			password_hash: 'a password, however it is stored, never leaves the site',
+			email_verified_at:
+				'whether Google or GitHub showed the email to be the person’s own: shown again on the restored site, as its links are connected again',
 			site_admin:
 				'whoever runs Kairan, made so by a command on the site: never carried by a team’s copy'
 		},

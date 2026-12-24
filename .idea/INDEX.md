@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [moc]
 status: active
 ---
@@ -159,6 +159,8 @@ themes, at `seed` or `exploring`.
 - [[ADR-0046 Routes Stay In The Browser]]
 - [[ADR-0047 Activity Panel Is An Overview]]
 - [[ADR-0048 Functional Source License]]
+- [[ADR-0049 The Pre-Release Security Review]]
+- [[ADR-0050 The App Runs As A Role That Owns Nothing]]
 
 ## Sessions
 

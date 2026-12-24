@@ -3,6 +3,7 @@
 	"compilerOptions": {
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
+		"erasableSyntaxOnly": true,
 		"types": ["$app/types", "node"]
 	},
 	"include": ["src", "netlify", "scripts", "tests", "evals", "tools", "*.config.ts", "*.config.js"]

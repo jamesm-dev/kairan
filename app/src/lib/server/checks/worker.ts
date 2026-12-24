@@ -115,9 +115,23 @@ export const BATCH = 3;
 export const PER_MINUTE = 20;
 export const LEASE_MS = 5 * 60 * 1000;
 export { CALL_TIMEOUT_MS };
-/** The client of one Claude call: it gives up after `CALL_TIMEOUT_MS` and the SDK never tries again by itself. */
+/**
+ * The client of one Claude call: it gives up after `CALL_TIMEOUT_MS` and the SDK never tries again by itself. As
+ * for OpenAI below, everything the SDK would read from the environment is written here instead (ADR-0049 rule 8):
+ * Anthropic's own address (not `ANTHROPIC_BASE_URL`), the team's key alone (not `ANTHROPIC_AUTH_TOKEN`), logging
+ * of warnings only (not `ANTHROPIC_LOG`, whose debug level prints requests, documents included), and no
+ * OpenTelemetry spans (whose content mode would copy documents to wherever traces go).
+ */
 export const claudeClient = (apiKey: string) =>
-	new Anthropic({ apiKey, timeout: CALL_TIMEOUT_MS, maxRetries: 0 });
+	new Anthropic({
+		apiKey,
+		authToken: null,
+		baseURL: 'https://api.anthropic.com',
+		logLevel: 'warn',
+		openTelemetry: false,
+		timeout: CALL_TIMEOUT_MS,
+		maxRetries: 0
+	});
 /**
  * The client of one OpenAI call (TSK-BEE698): the key and nothing else. The address is OpenAI's own, written here, so
  * neither the environment (`OPENAI_BASE_URL`) nor a team can send a key or a document anywhere else (ADR-0022);
@@ -129,6 +143,8 @@ export const openaiClient = (apiKey: string) =>
 		baseURL: 'https://api.openai.com/v1',
 		organization: null,
 		project: null,
+		// Not `OPENAI_LOG`, whose debug level prints requests, documents included (ADR-0049 rule 8).
+		logLevel: 'warn',
 		timeout: CALL_TIMEOUT_MS,
 		maxRetries: 0
 	});

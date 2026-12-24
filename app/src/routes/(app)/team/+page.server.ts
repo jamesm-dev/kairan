@@ -11,6 +11,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { fail } from '@sveltejs/kit';
 import { actorOf, answer, text, type Answer } from './form.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 /** Each member's open reset link: when it ends, never the link (only its hash is kept). */
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -61,7 +62,7 @@ export const actions = {
 		return {
 			where: 'invite',
 			saved: true,
-			link: `${event.url.origin}/invite/${result.token}`
+			link: `${siteOrigin(event.url.origin)}/invite/${result.token}`
 		};
 	},
 
@@ -77,7 +78,7 @@ export const actions = {
 		return {
 			where: 'reset:' + id,
 			saved: true,
-			link: `${event.url.origin}/reset/${result.token}`
+			link: `${siteOrigin(event.url.origin)}/reset/${result.token}`
 		};
 	},
 

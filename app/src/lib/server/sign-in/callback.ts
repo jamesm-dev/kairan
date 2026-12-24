@@ -28,7 +28,9 @@ export type Finished =
 			recoveryCodes: string[];
 			to: string | null;
 	  }
-	| { done: 'connected' };
+	| { done: 'connected' }
+	/** The email is held by an account nobody ever showed to own it: the person may claim it (ADR-0049 rule 4). */
+	| { done: 'claim'; identity: { subject: string; email: string }; to: string | null };
 
 const refused = (message: string, to: string | null = null): Finished => ({
 	done: 'refused',
@@ -140,6 +142,7 @@ async function signInOrCreate(
 			recoveryCodes: made.recoveryCodes,
 			to
 		};
+	if (made.reason === 'unverified') return { done: 'claim', identity, to };
 	return refused(
 		made.reason === 'exists'
 			? `There is already a Kairan account for that email. Sign in as you usually do, then connect ${name} on your Account page.`

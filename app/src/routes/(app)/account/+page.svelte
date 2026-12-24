@@ -191,7 +191,12 @@
 			</TileRow>
 		</section>
 
-		<Tokens keys={data.assistantKeys} answer={form} />
+		<Tokens
+			keys={data.assistantKeys}
+			answer={form}
+			hasPassword={data.hasPassword}
+			recentMinutes={data.recentMinutes}
+		/>
 	{/if}
 
 	{#if data.key}

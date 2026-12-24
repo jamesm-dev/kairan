@@ -170,6 +170,10 @@ export const account = kairan.table(
 		// Set when the person deleted their account (ADR-0021): the row stays for the record to point at,
 		// emptied of its email and password.
 		deletedAt: instant('deleted_at'),
+		// When Google or GitHub first showed this account's email to be its own (ADR-0049 rule 4): at a first sign-in
+		// through one, or when one whose checked email is this one was connected. Null for an account made with a
+		// password and never shown: a verified sign-in for its email may then take it over, after a confirmation.
+		emailVerifiedAt: instant('email_verified_at'),
 		// Whoever runs Kairan, who answers requests for access (ADR-0044). Set only by a command run against the
 		// database, never by a page or a setting: an email address is not checked, so it proves nothing.
 		siteAdmin: boolean('site_admin').notNull().default(false)
