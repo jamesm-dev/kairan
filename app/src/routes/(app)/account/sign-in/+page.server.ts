@@ -73,7 +73,8 @@ export const actions: Actions = {
 			event.getClientAddress()
 		);
 		if (!you.ok)
-			return fail(400, {
+			// Slowed after too many wrong passwords: a 429, as the key form and sign-in answer.
+			return fail(you.problem.startsWith('Too many') ? 429 : 400, {
 				where: 'connect',
 				field: you.field,
 				problem: you.problem

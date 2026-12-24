@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T20:22:08Z",
+  "generatedAt": "2026-12-24T03:28:10Z",
   "project": {
     "name": "Kairan",
     "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
@@ -206,7 +206,7 @@
           "done": true
         },
         {
-          "text": "The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20",
+          "text": "The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20; reviewed again before release, at 3fe5fe0, in [[ADR-0049 The Pre-Release Security Review]]: no serious finding, the moderate and low ones fixed, each with its test, 98493df, 2026-12-24",
           "done": true
         },
         {
@@ -1844,7 +1844,7 @@
         {
           "id": "TSK-78C2C6",
           "text": "A security review of sign-in, invites, tokens and access has no open serious finding",
-          "description": "verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc in three parts; the one serious finding, Claude answers that were never counted, and every moderate one fixed), worker.cost.test.ts and claude.test.ts (every call counted whatever its answer, a timeout at the most it could cost), audit-accounts.test.ts and forms.test.ts (no session or password change survives a reset made meanwhile; keys and open links withdrawn), limit.test.ts (heavy downloads limited before anything is read), backup.test.ts and backup.e2e.ts (copies throttled), 7402ba2, cda4fed and 443ae7d, 2026-12-20",
+          "description": "verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc in three parts; the one serious finding, Claude answers that were never counted, and every moderate one fixed), worker.cost.test.ts and claude.test.ts (every call counted whatever its answer, a timeout at the most it could cost), audit-accounts.test.ts and forms.test.ts (no session or password change survives a reset made meanwhile; keys and open links withdrawn), limit.test.ts (heavy downloads limited before anything is read), backup.test.ts and backup.e2e.ts (copies throttled), 7402ba2, cda4fed and 443ae7d, 2026-12-20; reviewed again before release in [[ADR-0049 The Pre-Release Security Review]] (the whole app read at 3fe5fe0 in four parts, no serious finding, the moderate and low ones fixed) by sign-in/security-review.test.ts, reset.test.ts, access-requests.test.ts, worker.cost.test.ts, openai.test.ts, app-role.test.ts (the app's own role cannot change or remove an entry, nor alter a table or trigger), email-verified-migration.test.ts, sign-in-providers.e2e.ts and agent-tokens.e2e.ts, 98493df, 2026-12-24",
           "done": true,
           "priority": "low",
           "points": 3
@@ -1895,7 +1895,7 @@
         {
           "id": "TSK-5C104C",
           "text": "An address that already has an account is never joined to a provider by itself: the person signs in as they always did and connects Google or GitHub on Account, where they can also disconnect it, never leaving the account with no way in",
-          "description": "verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58",
+          "description": "verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58; amended by [[ADR-0049 The Pre-Release Security Review]] and verified again by sign-in/security-review.test.ts (connecting asks for the password or a recent sign-in; an account no provider vouched for is taken over only after \"Is this account yours?\", and one a provider vouched for is refused), sign-in.test.ts and sign-in-providers.e2e.ts, 98493df, 2026-12-24",
           "done": true,
           "priority": "low",
           "points": 3

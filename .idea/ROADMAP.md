@@ -1,7 +1,7 @@
 ---
 title: ROADMAP
 created: 2026-12-15
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [roadmap, project]
 status: active
 ---
@@ -253,7 +253,7 @@ her reason."
 
 **Exit criteria**
 - [x] A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20
-- [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20
+- [x] The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20; reviewed again before release, at 3fe5fe0, in [[ADR-0049 The Pre-Release Security Review]]: no serious finding, the moderate and low ones fixed, each with its test, 98493df, 2026-12-24
 - [ ] An organization runs the mediator on its own key, on a model that met the bar.
 - [x] A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20
 - [x] Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules. — verified by access-requests.e2e.ts (asked, approved, and the link starts the team, once), solo.e2e.ts (a plain sign-up has no team, no Team page and no checks, and keeps its documents apart after joining one), public-link.e2e.ts, sign-in-providers.e2e.ts (a first Google sign-in is a solo account; an existing address is never joined by itself) and access.e2e.ts (every route, by these rules), with solo-routes.test.ts, editor/solo.test.ts, links.test.ts, sign-in.test.ts and mcp/tools.test.ts, 3af5b58, 0f2ba2d and c10b288, 2026-12-21
