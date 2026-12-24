@@ -115,8 +115,9 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   (`tests/early-picks.e2e.ts`).
   A page answered by a plain form post (no `use:enhance`) stays at the action's address, and on an iPhone
   `page.reload()` sends that form again: open such a page with `goto`. In a window without script, wait
-  for the post's answer (`waitForResponse`; `sendObjection` in `tests/agreeing.ts` does), not for a box to
-  fold, which it can do before the answer is in. After a `goto`, wait for `networkidle` before pressing
+  for the post's answer (`postWithoutScript` or `sendObjection` in `tests/agreeing.ts`), not for a box to
+  fold, which it can do before the answer is in, nor for the next page's text, which a push's load can hold
+  back past 5 s. After a `goto`, wait for `networkidle` before pressing
   anything: under a push's load a press made at once can be lost on an iPhone. A step that checks a password
   or a recovery code is slow on purpose, so its wait gets 15 s, not the usual 5, and a test with several of
   them gets `SEVERAL_PEOPLE`'s 90 s.

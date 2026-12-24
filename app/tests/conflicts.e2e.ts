@@ -7,6 +7,7 @@ import {
 	LEAD,
 	noSideways,
 	OWNER,
+	postWithoutScript,
 	send,
 	SEVERAL_PEOPLE,
 	signInAs,
@@ -131,14 +132,14 @@ test.describe('TSK-496B7B a clash over one step', () => {
 		const { path, writer, lead } = await clashing(page, browser, info, false);
 		try {
 			await writer.goto(`${path}/activity`);
-			await writer.getByRole('button', { name: 'Keep mine' }).click();
+			await postWithoutScript(writer, writer.getByRole('button', { name: 'Keep mine' }));
 			await expect(versions(writer).nth(1)).toContainText('you keep yours');
 			await expect(writer.getByRole('button', { name: 'Keep mine' })).toHaveCount(0);
 			await expect(heading(writer)).toHaveText(/^Conflicts\s*1\s*$/);
 
 			await lead.goto(`${path}/activity`);
 			await expect(versions(lead).nth(0)).toContainText('keeps this version');
-			await lead.getByRole('button', { name: 'Keep mine' }).click();
+			await postWithoutScript(lead, lead.getByRole('button', { name: 'Keep mine' }));
 			await expect(clashes(lead)).toContainText(
 				'Both keep their own, so the team owner settles it'
 			);

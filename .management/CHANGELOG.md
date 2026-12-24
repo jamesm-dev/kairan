@@ -12,13 +12,14 @@ Nothing has been released. Entries say what was finished and checked on this com
 
 ## 2026-12-25
 
-Two more iPhone browser tests stop failing now and then, and GitHub's checks stop failing on a false alarm and on a date with a comma. Not released.
+Four more iPhone browser tests stop failing now and then, and GitHub's checks stop failing on a false alarm and on a date with a comma. Not released.
 
 - GitHub has checked every pull request that changes the app since 2026-12-24, when the repository went public, and each run failed on one unit test. That test makes sure the job Kairan runs every 15 minutes carries no AI client, database engine or other heavy package. It read pnpm's folder names as packages: on Linux the folder of the database toolkit, drizzle-orm, names the in-process database it can work with. Nothing heavy was bundled. The test now looks at the package each file comes from, and its own small test holds the path GitHub reported. The board had said no check ran on #73 and #74; they ran and failed on this test — [Clash Check On Submit](../.idea/epics/Clash%20Check%20On%20Submit.md)
 - The Dashboard's chart names each day the same way in every browser, "Fri 11 Dec". GitHub's iPhone browser, WebKit on Linux, has newer date data that writes "Fri, 11 Dec", so its Dashboard test failed once the unit tests passed. The document page's scripts are 1 byte over their 80 KB budget with this change (81,921 bytes gzipped, from 81,920): the byte is the chart file's new name in the list of pages every page carries, and the room left was none — [Live Notices](../.idea/epics/Live%20Notices.md)
 
 - The recovery code test gets 90 s in all, and 15 s for each step that checks a password or a code, which is slow on purpose. Under a whole push's load on iPhone it ran past its limits twice, on 2026-12-17 and 2026-12-24 — [Accounts And Document Access](../.idea/epics/Accounts%20And%20Document%20Access.md)
 - The accessibility test of a real reset link waits for the Team page to finish loading before it presses Reset access, as the rest of that file already does. Pressed straight away under load, the press never reached the server. Reset access itself worked every time it was pressed with the page's scripts up to 3 s late, so the app was not at fault — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md)
+- The two tests that answer a clash with the page's scripts off wait up to 15 s for each answer to come back, then read the page. Under a whole push's load on iPhone, on 2026-12-25, "Keep mine" still showed 5 s after it was pressed. The test of a clash found by the checker and the test of a clash over one step now share one way to press and wait — [Settling A Clash](../.idea/epics/Settling%20A%20Clash.md)
 
 ## 2026-12-24
 

@@ -6,6 +6,7 @@ import {
 	history,
 	LEAD,
 	OWNER,
+	postWithoutScript,
 	SEVERAL_PEOPLE,
 	TWO_DOORS,
 	signInAs,
@@ -255,10 +256,10 @@ test.describe('the clash checker, as people see it', () => {
 		const { path, writer, lead } = await clashing(page, browser, info, false);
 		try {
 			await lead.goto(`${path}/activity`);
-			await found(lead).getByRole('button', { name: 'Keep mine' }).click();
+			await postWithoutScript(lead, found(lead).getByRole('button', { name: 'Keep mine' }));
 			await expect(found(lead)).toContainText('you keep your own words');
 			await writer.goto(`${path}/activity`);
-			await found(writer).getByRole('button', { name: 'Accept theirs' }).click();
+			await postWithoutScript(writer, found(writer).getByRole('button', { name: 'Accept theirs' }));
 			await expect(writer.getByText('Settled.')).toBeVisible();
 		} finally {
 			for (const p of [writer, lead]) await p.context().close();
