@@ -295,6 +295,12 @@
 			it. Set when you start, for 10 minutes, sent only to the sign-in pages. Scripts cannot read them.
 		</li>
 		<li>
+			<b class="font-semibold">kairan_claim_google and kairan_claim_github</b> hold a sealed note when
+			Google or GitHub has shown that your email is yours, but an account here already uses it and nobody
+			ever showed that account to own it. The note waits while you choose whether to take that account
+			over, and works once. 10 minutes, sent only to the sign-in pages. Scripts cannot read them.
+		</li>
+		<li>
 			<b class="font-semibold">kairan-offered</b> remembers which finished drafts you were already asked
 			about, so you are asked once. 90 days.
 		</li>

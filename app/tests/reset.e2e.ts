@@ -47,6 +47,7 @@ test('TSK-B58243 the owner makes a reset link; the member opens it signed out, s
 		await joiner.goto('/account');
 		const keys = joiner.getByRole('region', { name: 'Keys for your AI assistant' });
 		await keys.getByLabel('Name of the new key').fill('Helper');
+		await keys.getByLabel('Your password').fill(PASSWORD);
 		await keys.getByRole('button', { name: 'Make a key' }).click();
 		await expect(keys.getByText('shown only once')).toBeVisible();
 

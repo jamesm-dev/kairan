@@ -23,8 +23,10 @@ import { problem, type Problem } from '#lib/server/team/index.ts';
 
 /** Thrown inside a write to leave it, writing nothing, with this answer. */
 export class Stop extends Error {
-	constructor(readonly answer: Problem) {
+	readonly answer: Problem;
+	constructor(answer: Problem) {
 		super('stop');
+		this.answer = answer;
 	}
 }
 

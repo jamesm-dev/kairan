@@ -16,13 +16,16 @@
 
 	/**
 	 * How you sign in (ADR-0045 rule 6, TSK-5C104C): Google and GitHub, each connected or not, and a first
-	 * password for an account that has none. Connecting is a link that leaves for the provider; disconnecting is
-	 * refused when it would leave no way in.
+	 * password for an account that has none. Connecting is a plain form, not a link: the person shows it is them
+	 * (their password, or a recent sign-in, ADR-0049 rule 1), then the browser leaves for the provider. Disconnecting
+	 * is refused when it would leave no way in.
 	 */
 	let { data, form }: PageProps = $props();
 	const problems = $derived(form?.where === 'password' ? (form.problems ?? {}) : {});
 	const saved = $derived(form?.where === 'password' && form.saved === true);
 	const connected = $derived(data.providers.filter((p) => p.linkedAt));
+	const connectable = $derived(data.providers.filter((p) => !p.linkedAt && p.canConnect));
+	const connectProblem = $derived(form?.where === 'connect' ? form : null);
 	const disconnectedNow = $derived(
 		form?.where === 'disconnect' && form.done === true ? form.provider : null
 	);
@@ -68,17 +71,6 @@
 						<input type="hidden" name="provider" value={item.provider} />
 						<button class={danger} type="submit">Disconnect</button>
 					</form>
-				{:else if item.canConnect}
-					<!-- A fixed path, resolved. A full page load: it leaves for the provider. -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						class={soft}
-						href={`${item.provider === 'google' ? resolve('/signin/google') : resolve('/signin/github')}?connect=1`}
-						data-sveltekit-reload
-					>
-						Connect
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 			{/snippet}
 			<TileRow icon="person" title={item.name} {action}>
@@ -94,6 +86,46 @@
 				<p role="alert" class={problemBox}>{form.problem}</p>
 			{/if}
 		{/each}
+		{#if connectable.length > 0}
+			<!-- Not enhanced: a full page load, as the browser leaves for the provider. -->
+			<form method="POST" action="?/connect" novalidate class="max-w-[28rem] space-y-3">
+				{#if connectProblem?.field === 'form'}
+					<p role="alert" class={problemBox}>{connectProblem.problem}</p>
+				{/if}
+				{#if data.hasPassword}
+					<div>
+						<label for="current">Your password</label>
+						<input
+							class={input}
+							id="current"
+							name="current"
+							type="password"
+							autocomplete="current-password"
+							aria-invalid={connectProblem?.field === 'current' ? 'true' : undefined}
+							aria-describedby={connectProblem?.field === 'current' ? 'current-error' : undefined}
+						/>
+						{#if connectProblem?.field === 'current'}
+							<p id="current-error" class="mt-1 text-sm text-red">{connectProblem.problem}</p>
+						{/if}
+					</div>
+					<p class="text-sm text-mute">
+						Connecting adds a way into your account, so it asks for your password first.
+					</p>
+				{:else}
+					<p class="text-sm text-mute">
+						Connecting adds a way into your account, so it needs a sign-in from the last
+						{data.recentMinutes} minutes.
+					</p>
+				{/if}
+				<div class="flex flex-wrap gap-2">
+					{#each connectable as item (item.provider)}
+						<button class={soft} type="submit" name="provider" value={item.provider}>
+							Connect {item.name}
+						</button>
+					{/each}
+				</div>
+			</form>
+		{/if}
 		<p class="text-sm text-mute">
 			Kairan keeps only each one’s id and the email it checked, and when you connected it. Never its
 			token, your name or your picture.

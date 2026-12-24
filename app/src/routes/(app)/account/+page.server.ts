@@ -4,6 +4,8 @@ import { providerOf, type ProviderId } from '#lib/ai-providers.ts';
 import { deleteAccount, ownerMustWait } from '#lib/server/accounts/delete.ts';
 import {
 	changePassword,
+	confirmItIsYou,
+	RECENT_SIGN_IN_MINUTES,
 	recoveryCodesLeft,
 	SESSION_COOKIE,
 	type Problems
@@ -31,8 +33,15 @@ export type Answer =
 	| { where: 'delete'; problems: Problems }
 	| { where: 'key'; problem?: string; chosen?: ProviderId; saved?: true }
 	| { where: 'removeKey'; problem?: string; removed?: true }
-	// The new assistant key is in this one answer and nowhere else: it is shown once, and never kept.
-	| { where: 'assistantKey'; problem?: string; name?: string; token?: string }
+	// The new assistant key is in this one answer and nowhere else: it is shown once, and never kept. `field` says
+	// the problem is the password typed to show it is them, or the whole form, rather than the key's name.
+	| {
+			where: 'assistantKey';
+			problem?: string;
+			field?: 'current' | 'form';
+			name?: string;
+			token?: string;
+	  }
 	| { where: 'withdrawAssistantKey'; problem?: string; withdrawn?: true };
 
 const field = (data: FormData, name: string) => {
@@ -66,6 +75,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		ownerMustWait: await ownerMustWait(db, id, await memberOf(db, id)),
 		// Keys for an AI assistant: name, made, last used. Never the key itself: only its hash is stored.
 		assistantKeys: solo ? [] : await listTokens(db, id),
+		// How recent a sign-in must be for an account with no password to make a key (ADR-0049 rule 1).
+		recentMinutes: RECENT_SIGN_IN_MINUTES,
 		// When an owner's reset link was last used on this account, and by whom (ADR-0041 rule 4).
 		lastReset: await lastReset(db, id),
 		// How notices reach this person, in a few numbers: the choices themselves are on their own page.
@@ -142,18 +153,33 @@ export const actions = {
 		return { where: 'key', saved: true } satisfies Answer;
 	},
 
-	/** A key for an AI assistant (ADR-0009). Its words are in the answer once; a reload does not bring them back. */
+	/**
+	 * A key for an AI assistant (ADR-0009). Its words are in the answer once; a reload does not bring them back. A key
+	 * outlives the session that made it, so the person shows it is them first (ADR-0049 rule 1): a stolen session
+	 * alone cannot leave a key behind.
+	 */
 	assistantKey: async (event) => {
 		const account = event.locals.account;
 		if (!account) redirect(303, resolve('/signin'));
 		if (!event.locals.member) error(404);
 		const data = await event.request.formData();
-		const result = await createToken(
-			await getDb(),
+		const db = await getDb();
+		const now = new Date();
+		const you = await confirmItIsYou(
+			db,
 			account.id,
-			{ name: field(data, 'name') },
-			new Date()
+			event.cookies.get(SESSION_COOKIE) ?? '',
+			field(data, 'current'),
+			now,
+			event.getClientAddress()
 		);
+		if (!you.ok)
+			return fail(you.problem.startsWith('Too many') ? 429 : 400, {
+				where: 'assistantKey',
+				field: you.field,
+				problem: you.problem
+			} satisfies Answer);
+		const result = await createToken(db, account.id, { name: field(data, 'name') }, now);
 		if (!result.ok)
 			return fail(400, { where: 'assistantKey', problem: result.problem } satisfies Answer);
 		return { where: 'assistantKey', name: result.name, token: result.token } satisfies Answer;

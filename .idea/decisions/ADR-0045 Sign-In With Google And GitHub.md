@@ -1,7 +1,7 @@
 ---
 title: ADR-0045 Sign-In With Google And GitHub
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-24
 tags: [adr, decision]
 status: accepted
 decision: Password, Google or GitHub; a provider keyed on its stable id, linked only by the signed-in person
@@ -100,5 +100,6 @@ invite links, and reset links ([[ADR-0041 Access Reset Links]]). Added, by the o
 ## Related
 
 - Supersedes: [[ADR-0003 Password Sign-In And Invite Links]]
+- Rules 5 and 6 amended by: [[ADR-0049 The Pre-Release Security Review]] (a verified sign-in may claim an account nobody showed to own its email, after a confirmation; connecting asks for the password or a recent sign-in)
 - Epic: [[Sign-In With Google And GitHub]]
 - Builds on: [[ADR-0044 Invite-Only Teams And Solo Accounts]] · [[ADR-0042 The Phase 5 Security Review]]

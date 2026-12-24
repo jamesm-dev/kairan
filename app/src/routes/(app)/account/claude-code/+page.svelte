@@ -56,9 +56,10 @@
 		<p class="leading-relaxed">
 			On your <a class="underline underline-offset-4" href="{resolve('/(app)/account')}#assistants">
 				account page
-			</a>, make a key and name it for what it is used for, such as “Claude Code on my laptop”. Make
-			a separate key for each thing you connect{#if local}: step 3 has you make a second one for the
-				live helper{/if}. Then you can switch one off without stopping the other.
+			</a>, make a key and name it for what it is used for, such as “Claude Code on my laptop”.
+			Kairan first asks for your password, or for a recent sign-in if you have none. Make a separate
+			key for each thing you connect{#if local}: step 3 has you make a second one for the live
+				helper{/if}. Then you can switch one off without stopping the other.
 		</p>
 		<p class="leading-relaxed">
 			The key is shown once. Keep it as private as a password: anyone who has it can do what you can

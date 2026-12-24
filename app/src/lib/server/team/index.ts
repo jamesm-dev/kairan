@@ -16,6 +16,7 @@ import { record, recordForTeam, type NewEvent, type NewTeamEvent } from '#lib/se
 import {
 	accessReset,
 	account,
+	agentToken,
 	department,
 	departmentMember,
 	document,
@@ -1060,6 +1061,12 @@ export async function endMembership(
 			)
 		);
 	await tx.delete(session).where(eq(session.accountId, person.accountId));
+	// Their assistants' keys too (ADR-0049 rule 6): a key works only while its person is in a team, so one made
+	// here would otherwise work again in the next team they join, with nobody there having seen it made.
+	await tx
+		.update(agentToken)
+		.set({ withdrawnAt: now })
+		.where(and(eq(agentToken.accountId, person.accountId), isNull(agentToken.withdrawnAt)));
 	// Their open reset link goes in the same write: it must never outlive the membership (ADR-0041).
 	const links = await tx
 		.update(accessReset)

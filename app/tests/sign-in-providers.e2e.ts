@@ -8,6 +8,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
  */
 
 // Every test makes its own email, as the others do: tests in one browser run side by side.
+const PASSWORD = 'correct horse battery';
 const emailFor = (info: TestInfo) =>
 	`${info.project.name}-${Math.random().toString(36).slice(2, 10)}@example.test`;
 
@@ -104,7 +105,8 @@ test('connect GitHub on Account, sign out, and sign in with GitHub', async ({ pa
 	await page.goto('/account/sign-in');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How you sign in');
 	await expect(page.getByText('You have no password')).toBeVisible();
-	await page.getByRole('link', { name: 'Connect' }).click();
+	// A sign-in a moment ago is what an account with no password shows before it adds a way in (ADR-0049 rule 1).
+	await page.getByRole('button', { name: 'Connect GitHub' }).click();
 	await playProvider(page, 'GitHub', email);
 	await expect(page).toHaveURL(/\/account\/sign-in$/);
 	await expect(page.getByText('Connected', { exact: false }).first()).toBeVisible();
@@ -119,6 +121,67 @@ test('connect GitHub on Account, sign out, and sign in with GitHub', async ({ pa
 	await page.goto('/signin/github');
 	await playProvider(page, 'GitHub', email);
 	await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+/** A new account made with a password, as the sign-in page makes one, signed in on the dashboard. */
+async function withPassword(page: Page, email: string) {
+	await page.goto('/signin');
+	await page.getByLabel('Email').fill(email);
+	await page.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(page.getByText(`No account for ${email} yet.`)).toBeVisible();
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByLabel('Retype password').fill(PASSWORD);
+	await page.getByRole('button', { name: 'Create account' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await settled(page);
+}
+
+test('an account with a password types it before connecting Google', async ({ page }, info) => {
+	const email = emailFor(info);
+	await withPassword(page, email);
+	await page.goto('/account/sign-in');
+	await settled(page);
+	await page.getByRole('button', { name: 'Connect Google' }).click();
+	await expect(page.getByText('Enter your password.')).toBeVisible();
+	await page.getByLabel('Your password').fill(PASSWORD);
+	await page.getByRole('button', { name: 'Connect Google' }).click();
+	await playProvider(page, 'Google', email);
+	await expect(page).toHaveURL(/\/account\/sign-in$/);
+	await expect(page.getByText('Connected', { exact: false }).first()).toBeVisible();
+});
+
+test('the old connect link connects nothing: it goes to the Account page', async ({ request }) => {
+	const answer = await request.get('/signin/github?connect=1', { maxRedirects: 0 });
+	expect(answer.status()).toBe(303);
+	expect(answer.headers()['location']).toMatch(/\/account\/sign-in$/);
+});
+
+test('Google for an email made with a password asks first, then takes the account over', async ({
+	page
+}, info) => {
+	const email = emailFor(info);
+	await withPassword(page, email);
+	await signOut(page);
+	await page.goto('/signin/google');
+	await playProvider(page, 'Google', email);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is this account yours?');
+	await expect(page.getByText(email)).toBeVisible();
+	// Like the callback page, it sends no script, so its answer can never be sent twice by a reload.
+	expect(await page.locator('script').count()).toBe(0);
+	await page.getByRole('button', { name: 'Take over this account' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your recovery codes');
+	expect(await page.getByRole('listitem').allTextContents()).toHaveLength(10);
+	await page.getByRole('link', { name: 'Continue', exact: true }).click();
+	await expect(page).toHaveURL(/\/dashboard$/);
+	await settled(page);
+	// Its password is gone: it signs in with Google now.
+	await page.goto('/account/sign-in');
+	await expect(page.getByText('You have no password: you sign in with Google.')).toBeVisible();
+	// Used once: the claim's page has nothing more to confirm.
+	await page.goto('/signin/google/claim');
+	await expect(page.getByRole('alert')).toContainText('nothing to confirm here');
 });
 
 test('an account with no password sets one on Account', async ({ page }, info) => {

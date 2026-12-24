@@ -8,12 +8,24 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import {
 	checkNewPassword,
 	newRecoveryCodes,
+	signedInRecently,
 	startSession,
+	takeOverUnverified,
+	RECENT_SIGN_IN_MINUTES,
 	type Account,
 	type NewSession,
-	type Problems
+	type Problems,
+	type TakenOver
 } from '#lib/server/accounts/index.ts';
 import { hashPassword } from '#lib/server/accounts/password.ts';
+import {
+	claimTry,
+	counterKey,
+	FREE_FAILURES_PER_CLIENT,
+	releaseTry,
+	tooManyTries
+} from '#lib/server/accounts/slowdown.ts';
+import { stopLinksOf } from '#lib/server/links/index.ts';
 import { account, recoveryCode, signInLink } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import type { Identity } from './exchange.ts';
@@ -52,12 +64,13 @@ export async function signInThroughLink(
 
 export type Made =
 	| { ok: true; account: Account; session: NewSession; recoveryCodes: string[] }
-	| { ok: false; reason: 'exists' | 'again' };
+	| { ok: false; reason: 'exists' | 'unverified' | 'again' };
 
 /**
- * A first sign-in whose verified email has no account: a new account with no password, its recovery codes
- * (shown once, never kept), the link and a session, in one transaction. An email that already has an account is
- * never joined to the provider (rule 5): it is refused.
+ * A first sign-in whose verified email has no account: a new account with no password, its email marked shown, its
+ * recovery codes (shown once, never kept), the link and a session, in one transaction. An email that already has an
+ * account is never joined to the provider (ADR-0045 rule 5): it is refused, as 'unverified' when nobody ever showed
+ * that account to own it, which the person may then claim after a confirmation (ADR-0049 rule 4).
  */
 export async function createThroughProvider(
 	db: Db,
@@ -65,13 +78,21 @@ export async function createThroughProvider(
 	identity: Identity,
 	now: Date
 ): Promise<Made> {
-	const exists = async () => (await db.$count(account, eq(account.email, identity.email))) > 0;
-	if (await exists()) return { ok: false, reason: 'exists' };
+	const holder = async () => {
+		const [row] = await db
+			.select({ deletedAt: account.deletedAt, emailVerifiedAt: account.emailVerifiedAt })
+			.from(account)
+			.where(eq(account.email, identity.email));
+		if (!row) return null;
+		return !row.deletedAt && !row.emailVerifiedAt ? ('unverified' as const) : ('exists' as const);
+	};
+	const held = await holder();
+	if (held) return { ok: false, reason: held };
 	try {
 		return await db.transaction(async (tx) => {
 			const [row] = await tx
 				.insert(account)
-				.values({ email: identity.email, passwordHash: '', createdAt: now })
+				.values({ email: identity.email, passwordHash: '', createdAt: now, emailVerifiedAt: now })
 				.returning();
 			if (!row) throw new Error('The account was not created.');
 			const { codes, rows } = newRecoveryCodes(row.id);
@@ -95,7 +116,7 @@ export async function createThroughProvider(
 	} catch (error) {
 		if (!uniqueViolation(error)) throw error;
 		// The same email or the same provider account arrived twice at once.
-		return { ok: false, reason: (await exists()) ? 'exists' : 'again' };
+		return { ok: false, reason: (await holder()) ?? 'again' };
 	}
 }
 
@@ -104,6 +125,7 @@ export type Connected = 'connected' | 'already' | 'taken' | 'other' | 'gone';
 /**
  * Links a provider account to the signed-in person's account (rule 6). Refused when that provider account is
  * linked to another account ('taken'), or this account already has another one of the same provider ('other').
+ * A provider whose checked email is the account's own marks that email shown (ADR-0049 rule 4).
  */
 export async function connectProvider(
 	db: Db,
@@ -116,7 +138,7 @@ export async function connectProvider(
 		return await db.transaction(async (tx) => {
 			// Locked: a deletion under way finishes first, and the account is then gone.
 			const [row] = await tx
-				.select({ id: account.id })
+				.select({ id: account.id, email: account.email, emailVerifiedAt: account.emailVerifiedAt })
 				.from(account)
 				.where(and(eq(account.id, accountId), isNull(account.deletedAt)))
 				.for('update');
@@ -140,6 +162,8 @@ export async function connectProvider(
 				email: identity.email,
 				linkedAt: now
 			});
+			if (!row.emailVerifiedAt && row.email === identity.email)
+				await tx.update(account).set({ emailVerifiedAt: now }).where(eq(account.id, accountId));
 			return 'connected' as const;
 		});
 	} catch (error) {
@@ -179,17 +203,39 @@ export async function disconnectProvider(
 	});
 }
 
+const ALREADY = 'You already have a password. Change it from your Account page.';
+
 /**
  * A first password for an account that has none (rule 6), checked and hashed as at sign-up. Only while there
- * is none: an account that has a password changes it on Account, with the current one.
+ * is none: an account that has a password changes it on Account, with the current one. A password is a new way
+ * in, so it needs a sign-in in the last RECENT_SIGN_IN_MINUTES (ADR-0049 rule 1), and the client is counted
+ * before the hashing, as a sign-in is.
  */
 export async function setFirstPassword(
 	db: Db,
 	accountId: string,
-	input: { password: string; confirm: string }
+	token: string,
+	input: { password: string; confirm: string },
+	now: Date,
+	client: string
 ): Promise<{ ok: true } | { ok: false; problems: Problems }> {
 	const problems = checkNewPassword(input?.password, input?.confirm);
 	if (Object.keys(problems).length > 0) return { ok: false, problems };
+	const form = (text: string) => ({ ok: false as const, problems: { form: text } as Problems });
+	const [row] = await db
+		.select({ passwordHash: account.passwordHash })
+		.from(account)
+		.where(and(eq(account.id, accountId), isNull(account.deletedAt)));
+	if (!row) return form('Sign in again.');
+	// Looked at before any hashing: an account that has a password costs nothing to refuse.
+	if (row.passwordHash !== '') return form(ALREADY);
+	if (!(await signedInRecently(db, token, accountId, now)))
+		return form(
+			`For your safety, this needs a fresh sign-in. Sign out, sign in again, then set it within ${RECENT_SIGN_IN_MINUTES} minutes.`
+		);
+	const clientKey = counterKey('fail-client', client);
+	const wait = await claimTry(db, clientKey, FREE_FAILURES_PER_CLIENT, now);
+	if (wait > 0) return form(tooManyTries(wait));
 	const passwordHash = await hashPassword(input.password);
 	// Only while the hash is still empty, so it cannot replace a password set meanwhile.
 	const set = await db
@@ -197,11 +243,8 @@ export async function setFirstPassword(
 		.set({ passwordHash })
 		.where(and(eq(account.id, accountId), eq(account.passwordHash, ''), isNull(account.deletedAt)))
 		.returning({ id: account.id });
-	if (set.length === 0)
-		return {
-			ok: false,
-			problems: { form: 'You already have a password. Change it from your Account page.' }
-		};
+	if (set.length === 0) return form(ALREADY);
+	await releaseTry(db, clientKey);
 	return { ok: true };
 }
 
@@ -234,4 +277,20 @@ export async function methodsOf(db: Db, accountId: string): Promise<Methods> {
 /** Deleting an account deletes its provider links, and with them the address they held (rule 10). Run inside the deletion. */
 export async function removeProviderLinks(db: Db, accountId: string): Promise<void> {
 	await db.delete(signInLink).where(eq(signInLink.accountId, accountId));
+}
+
+/**
+ * Takes over the account that holds an email nobody ever showed to own, for the person a provider has just shown
+ * to own it (ADR-0049 rule 4), then stops the public links of that account's own documents: whatever its earlier
+ * holder shared is not left open. The person confirmed it first, on the claim page.
+ */
+export async function claimUnverified(
+	db: Db,
+	provider: Provider,
+	identity: Identity,
+	now: Date
+): Promise<TakenOver> {
+	const taken = await takeOverUnverified(db, provider, identity, now);
+	if (taken.ok) await stopLinksOf(db, taken.account.id, now);
+	return taken;
 }

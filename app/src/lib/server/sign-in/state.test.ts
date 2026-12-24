@@ -3,7 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { lockFrom } from '#lib/server/team/key.ts';
 import { authorizeUrl } from './exchange.ts';
 import type { ProviderConfig } from './providers.ts';
-import { challengeOf, FLOW_SECONDS, newFlow, openFlow, sealFlow, stateCookie } from './state.ts';
+import {
+	challengeOf,
+	CLAIM_SECONDS,
+	claimCookie,
+	FLOW_SECONDS,
+	newFlow,
+	openClaim,
+	openFlow,
+	sealClaim,
+	sealFlow,
+	stateCookie
+} from './state.ts';
 
 const lock = lockFrom('a long enough phrase for the tests of the sign-in cookie')!;
 const other = lockFrom('a different long enough phrase for the sign-in tests')!;
@@ -95,5 +106,42 @@ describe('TSK-35B451 the address a person is sent to', () => {
 		});
 		expect(url.toString()).not.toContain('the-client-shh');
 		expect(url.toString()).not.toContain(flow.verifier);
+	});
+});
+
+describe('ADR-0049 the claim cookie', () => {
+	const claim = {
+		provider: 'google' as const,
+		subject: 'g-123',
+		email: 'person@example.com',
+		to: '/documents',
+		until: T0.getTime() + CLAIM_SECONDS * 1000
+	};
+
+	it('opens to what it sealed, for the same provider within its ten minutes, and shows nothing it holds', () => {
+		const sealed = sealClaim(lock, claim);
+		expect(sealed).not.toContain('person@example.com');
+		expect(sealed).not.toContain('g-123');
+		expect(openClaim(lock, sealed, 'google', new Date(T0.getTime() + 9 * 60_000))).toEqual(claim);
+		expect(claimCookie('google')).not.toBe(stateCookie('google'));
+	});
+
+	it('does not open past its time, under another secret, for another provider, changed, or as a flow', () => {
+		const sealed = sealClaim(lock, claim);
+		expect(openClaim(lock, sealed, 'google', new Date(claim.until))).toBeNull();
+		expect(openClaim(other, sealed, 'google', T0)).toBeNull();
+		expect(openClaim(lock, sealed, 'github', T0)).toBeNull();
+		const bytes = Buffer.from(sealed, 'base64url');
+		const last = bytes.length - 1;
+		bytes[last] = (bytes[last] ?? 0) ^ 1;
+		expect(openClaim(lock, bytes.toString('base64url'), 'google', T0)).toBeNull();
+		expect(openClaim(lock, undefined, 'google', T0)).toBeNull();
+		// A flow's cookie is not a claim, nor a claim's a flow: each is sealed for its own purpose.
+		const flow = sealFlow(lock, made().flow);
+		expect(openClaim(lock, flow, 'google', T0)).toBeNull();
+		expect(openFlow(lock, sealed, 'google', T0)).toBeNull();
+		// A claim with nothing to claim with does not open either.
+		expect(openClaim(lock, sealClaim(lock, { ...claim, subject: '' }), 'google', T0)).toBeNull();
+		expect(openClaim(lock, sealClaim(lock, { ...claim, email: '' }), 'google', T0)).toBeNull();
 	});
 });

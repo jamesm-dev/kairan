@@ -2,7 +2,14 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { and, desc, eq, isNull, ne } from 'drizzle-orm';
 import { withdrawAll } from '#lib/server/agents/tokens.ts';
 import { record } from '#lib/server/db/record.ts';
-import { accessReset, account, membership, recoveryCode, session } from '#lib/server/db/schema.ts';
+import {
+	accessReset,
+	account,
+	membership,
+	recoveryCode,
+	session,
+	signInLink
+} from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import { ACCESS_RESET_WITHDRAWN } from '#lib/server/team/events.ts';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password.ts';
@@ -379,6 +386,9 @@ export async function recoverWithCode(
 				if (spent.length === 0) throw noMatch;
 				await tx.update(account).set({ passwordHash }).where(eq(account.id, row.id));
 				await tx.delete(session).where(eq(session.accountId, row.id));
+				// Google and GitHub are disconnected too (ADR-0049 rule 2): a recovery takes the account back from
+				// whoever had another way in, and the person connects their own again on Account.
+				await tx.delete(signInLink).where(eq(signInLink.accountId, row.id));
 				if (withdrawKeys) await withdrawAll(tx, row.id, now);
 				return {
 					account: { id: row.id, email: row.email },
@@ -431,6 +441,157 @@ export async function readSession(
 		expiresAt,
 		renewed
 	};
+}
+
+/** How recent a sign-in must be for a change that adds a way in when there is no password to ask for (ADR-0049 rule 1). */
+export const RECENT_SIGN_IN_MINUTES = 10;
+const NOT_RECENT = `For your safety, this needs a fresh sign-in. Sign out, sign in again, then do it within ${RECENT_SIGN_IN_MINUTES} minutes.`;
+
+/**
+ * Whether the browser holding this session, of this account, signed in within the last RECENT_SIGN_IN_MINUTES. A
+ * renewed session keeps the time it started.
+ */
+export async function signedInRecently(
+	db: Db,
+	token: string,
+	accountId: string,
+	now: Date
+): Promise<boolean> {
+	const raw = text(token);
+	if (raw === '') return false;
+	const [row] = await db
+		.select({ createdAt: session.createdAt })
+		.from(session)
+		.where(and(eq(session.id, sha256(raw)), eq(session.accountId, accountId)));
+	return !!row && now.getTime() - row.createdAt.getTime() <= RECENT_SIGN_IN_MINUTES * 60_000;
+}
+
+export type ItIsYou = { ok: true } | { ok: false; field: 'current' | 'form'; problem: string };
+
+/**
+ * The signed-in person shows it is them before a change that adds a way into the account (ADR-0049 rule 1): with a
+ * password, by typing it, counted as a wrong sign-in is; with none, by a sign-in in the last RECENT_SIGN_IN_MINUTES.
+ * A stolen session alone then cannot connect another Google or GitHub account, nor set a first password.
+ */
+export async function confirmItIsYou(
+	db: Db,
+	accountId: string,
+	token: string,
+	current: string,
+	now: Date,
+	client: string
+): Promise<ItIsYou> {
+	const [row] = await db
+		.select({ email: account.email, passwordHash: account.passwordHash })
+		.from(account)
+		.where(and(eq(account.id, accountId), isNull(account.deletedAt)));
+	if (!row) return { ok: false, field: 'form', problem: 'Sign in again.' };
+	if (!row.passwordHash.startsWith('scrypt$'))
+		return (await signedInRecently(db, token, accountId, now))
+			? { ok: true }
+			: { ok: false, field: 'form', problem: NOT_RECENT };
+	const password = text(current);
+	if (password === '') return { ok: false, field: 'current', problem: 'Enter your password.' };
+	const emailKey = counterKey('fail-email', row.email);
+	const clientKey = counterKey('fail-client', text(client));
+	// Claimed before any scrypt work: a burst of guesses cannot all get through.
+	const wait = await claimFailureTries(db, emailKey, clientKey, now);
+	if (wait > 0) return { ok: false, field: 'form', problem: tooManyTries(wait) };
+	if (!(await verifyPassword(password, row.passwordHash)))
+		return { ok: false, field: 'current', problem: 'That is not your password.' };
+	await clearFailures(db, emailKey, clientKey);
+	return { ok: true };
+}
+
+// No parameter property: the restore command loads this file under plain Node, which only strips types.
+class TakeoverRefused extends Error {
+	readonly reason: 'verified' | 'gone' | 'taken';
+	constructor(reason: 'verified' | 'gone' | 'taken') {
+		super(reason);
+		this.reason = reason;
+	}
+}
+
+export type TakenOver =
+	| { ok: true; account: Account; session: NewSession; recoveryCodes: string[] }
+	| { ok: false; reason: 'verified' | 'gone' | 'taken' };
+
+/**
+ * A verified sign-in wins (ADR-0049 rule 4): the person Google or GitHub has just shown to own an email takes over
+ * the account that holds it, when nobody ever showed that account to own it. In one transaction its password is
+ * cleared, every browser is signed out, its recovery codes are replaced (the new ones come back once), its provider
+ * links give way to this one, its assistants' keys and open access reset links are withdrawn, and its email is marked
+ * shown. The account, its documents and its teams stay. Its public links are stopped by the caller, after.
+ */
+export async function takeOverUnverified(
+	db: Db,
+	provider: 'google' | 'github',
+	identity: { subject: string; email: string },
+	now: Date
+): Promise<TakenOver> {
+	// Read only to find which account's open links go with the change; the lock below decides.
+	const [found] = await db
+		.select({ id: account.id })
+		.from(account)
+		.where(and(eq(account.email, identity.email), isNull(account.deletedAt)));
+	if (!found) return { ok: false, reason: 'gone' };
+	const name = provider === 'google' ? 'Google' : 'GitHub';
+	try {
+		return await changeWithdrawingLinks(
+			db,
+			found.id,
+			now,
+			`Their email was claimed through ${name}.`,
+			async (tx) => {
+				const [row] = await tx
+					.select()
+					.from(account)
+					.where(
+						and(
+							eq(account.id, found.id),
+							eq(account.email, identity.email),
+							isNull(account.deletedAt)
+						)
+					)
+					.for('update');
+				if (!row) throw new TakeoverRefused('gone');
+				if (row.emailVerifiedAt) throw new TakeoverRefused('verified');
+				const [held] = await tx
+					.select({ accountId: signInLink.accountId })
+					.from(signInLink)
+					.where(and(eq(signInLink.provider, provider), eq(signInLink.subject, identity.subject)));
+				if (held) throw new TakeoverRefused('taken');
+				await tx
+					.update(account)
+					.set({ passwordHash: '', emailVerifiedAt: now })
+					.where(eq(account.id, row.id));
+				await tx.delete(session).where(eq(session.accountId, row.id));
+				await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, row.id));
+				const fresh = newRecoveryCodes(row.id);
+				await tx.insert(recoveryCode).values(fresh.rows);
+				await tx.delete(signInLink).where(eq(signInLink.accountId, row.id));
+				await tx.insert(signInLink).values({
+					provider,
+					subject: identity.subject,
+					accountId: row.id,
+					email: identity.email,
+					linkedAt: now
+				});
+				await withdrawAll(tx, row.id, now);
+				return {
+					ok: true as const,
+					account: { id: row.id, email: row.email },
+					session: await newSession(tx, row.id, now),
+					recoveryCodes: fresh.codes
+				};
+			}
+		);
+	} catch (error) {
+		if (error instanceof TakeoverRefused) return { ok: false, reason: error.reason };
+		// The same provider account was linked by another request between the look and the insert.
+		if (uniqueViolation(error)) return { ok: false, reason: 'taken' };
+		throw error;
+	}
 }
 
 /** Ends one session. A token nobody holds is not an error. */

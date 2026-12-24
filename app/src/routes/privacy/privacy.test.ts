@@ -92,6 +92,9 @@ describe('TSK-AA9A8B the privacy page lists every cookie the app sets', () => {
 				// The sign-in flow's note, one cookie for each company a person can sign in with (sign-in/state.ts).
 				if (m[1] === 'stateCookie')
 					for (const p of ['google', 'github']) found.add(`kairan_oauth_${p}`);
+				// The claim of an account nobody showed to own its email, one for each company too (ADR-0049 rule 4).
+				else if (m[1] === 'claimCookie')
+					for (const p of ['google', 'github']) found.add(`kairan_claim_${p}`);
 				else found.add(named(m[1]!, where));
 			}
 			// The helper itself writes whatever name it is given: its callers are what is counted.
@@ -107,7 +110,7 @@ describe('TSK-AA9A8B the privacy page lists every cookie the app sets', () => {
 	}
 
 	it('finds the ones it should, so a change that hid one would fail here', () => {
-		expect(cookiesSet().size).toBe(9);
+		expect(cookiesSet().size).toBe(11);
 	});
 
 	it('lists exactly the cookies the code sets, no more and no fewer', () => {

@@ -9,6 +9,7 @@ import {
 } from '#lib/server/documents/download/limit.ts';
 import { catchUp } from '#lib/server/rounds/index.ts';
 import type { RequestHandler } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 /**
  * `GET /documents/<id>/download?format=md|html|pdf|docx&look=kairan|plain`. Signed out is a redirect
@@ -33,7 +34,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 				params.id,
 				url.searchParams.get('format'),
 				url.searchParams.get('look'),
-				url.origin
+				siteOrigin(url.origin)
 			)
 		: null;
 	if (!file) error(404, 'There is no document here.');

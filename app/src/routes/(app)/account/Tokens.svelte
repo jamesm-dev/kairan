@@ -10,15 +10,20 @@
 
 	/**
 	 * Keys for an AI assistant (ADR-0009, ADR-0033): make one, name it, switch it off. A new key is shown here
-	 * once, in the answer to the form, and is not kept anywhere that can show it again. Plain forms: everything
-	 * works without script.
+	 * once, in the answer to the form, and is not kept anywhere that can show it again. A key outlives the session
+	 * that made it, so making one asks for the password, or a recent sign-in for an account with none (ADR-0049
+	 * rule 1). Plain forms: everything works without script.
 	 */
 	let {
 		keys,
-		answer
+		answer,
+		hasPassword,
+		recentMinutes
 	}: {
 		keys: { id: string; name: string; createdAt: Date; lastUsedAt: Date | null }[];
 		answer: Answer | null | undefined;
+		hasPassword: boolean;
+		recentMinutes: number;
 	} = $props();
 
 	const make = oneAtATime();
@@ -26,6 +31,8 @@
 	const zone = $derived(zoneOf(page.data.timeZone));
 	const made = $derived(answer?.where === 'assistantKey' && answer.token ? answer : null);
 	const makeProblem = $derived(answer?.where === 'assistantKey' ? answer.problem : undefined);
+	// Which input the problem is about: the password typed, or the key's name; a whole-form one marks neither.
+	const makeField = $derived(answer?.where === 'assistantKey' ? (answer.field ?? 'name') : null);
 	const withdrawProblem = $derived(
 		answer?.where === 'withdrawAssistantKey' ? answer.problem : undefined
 	);
@@ -116,11 +123,35 @@
 				maxlength="60"
 				autocomplete="off"
 				placeholder="For example: Claude on my laptop"
-				aria-invalid={makeProblem ? 'true' : undefined}
-				aria-describedby={makeProblem ? 'assistant-key-error' : undefined}
+				aria-invalid={makeProblem && makeField === 'name' ? 'true' : undefined}
+				aria-describedby={makeProblem && makeField === 'name' ? 'assistant-key-error' : undefined}
 			/>
 		</div>
+		{#if hasPassword}
+			<div class="min-w-0 flex-1 basis-56">
+				<label for="assistant-key-current">Your password</label>
+				<input
+					class={input}
+					id="assistant-key-current"
+					name="current"
+					type="password"
+					autocomplete="current-password"
+					aria-invalid={makeProblem && makeField === 'current' ? 'true' : undefined}
+					aria-describedby={makeProblem && makeField === 'current'
+						? 'assistant-key-error assistant-key-why'
+						: 'assistant-key-why'}
+				/>
+			</div>
+		{/if}
 		<button class={soft} type="submit" disabled={make.pending}>Make a key</button>
+		<p id="assistant-key-why" class="basis-full text-sm text-mute">
+			{#if hasPassword}
+				A key keeps working after you sign out, so making one asks for your password.
+			{:else}
+				A key keeps working after you sign out, so making one needs a sign-in from the last
+				{recentMinutes} minutes.
+			{/if}
+		</p>
 	</form>
 	{#if makeProblem}
 		<p id="assistant-key-error" role="alert" class="text-sm text-red">{makeProblem}</p>

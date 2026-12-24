@@ -35,8 +35,10 @@ import { clearFailures, claimFailureTries, counterKey, tooManyTries } from './sl
 
 /** Thrown inside the change to undo all of it, with the words to show instead. */
 class Refused extends Error {
-	constructor(readonly problem: string) {
+	readonly problem: string;
+	constructor(problem: string) {
 		super(problem);
+		this.problem = problem;
 	}
 }
 const GONE = 'Sign in again to delete your account.';

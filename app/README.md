@@ -128,8 +128,12 @@ read-only link. Run `pnpm dev` in `app/`; everyone in the demo uses the password
 4. **Google and GitHub.** On the sign-in page, **Continue with Google** or **Continue with GitHub** opens a
    stand-in page on this computer that plays the provider: type the email to sign in as. A new address gets a
    solo account and its recovery codes. An address that already has an account is never joined by itself: sign
-   in as usual, then connect Google or GitHub under Account, **How you sign in**. Published, the real providers
-   are used once their four settings are set (`.env.example`), and the stand-in does not exist.
+   in as usual, then connect Google or GitHub under Account, **How you sign in**. Connecting asks for your
+   password, or for a sign-in in the last 10 minutes when the account has none (ADR-0049). If the account was made
+   with a password and no provider ever showed its email to be its own, the page asks first whether it is yours;
+   if it is not, you can take it over, and its password, sessions, recovery codes, keys and public links go.
+   Published, the real providers are used once their four settings are set (`.env.example`), and the stand-in
+   does not exist.
 5. **Make someone a site admin** (published, on Supabase): the command under **Who answers requests for access**,
    below, run against the database. Nothing on a page can do it.
 
@@ -198,12 +202,16 @@ node --env-file=.env.supabase scripts/site-admin.ts grant <email>
 node --env-file=.env.supabase scripts/site-admin.ts revoke <email>
 ```
 
+A grant also says when the account was made and how it signs in, and warns when neither Google nor GitHub has
+shown its email to be its own: whoever signed up with an address first holds it, so check it is the account you
+made (ADR-0049).
+
 ### Access reset links (ADR-0041)
 
 A person who lost their password and their recovery codes gets back in through a link the team owner makes. No email is sent.
 
 1. As the team owner, open Team and press "Reset access" beside a member. The link is shown once: copy it and give it to them yourself, not in a chat where a preview robot opens links (opening it does not use it, but the page shows their email and team). It works once, for 24 hours. A new link withdraws the older one; "Withdraw" ends it.
-2. They open it signed out (`/reset/<link>`), see whose access it is, choose a new password (the sign-up rules) and whether to withdraw their assistants' keys, and then see ten new recovery codes once. Every session of that account ends and the old codes stop working.
+2. They open it signed out (`/reset/<link>`), see whose access it is, choose a new password (the sign-up rules) and whether to withdraw their assistants' keys, and then see ten new recovery codes once. Every session of that account ends, the old codes stop working, Google and GitHub are disconnected, and the public links of their own documents stop (ADR-0049).
 3. Their Account page says when the access was last reset and by whom. The record holds who it was for and by whom, never the link.
 
 Only a SHA-256 of the link is stored. Leaving or being removed withdraws an open link, and using one checks again that the person is still in the team. The code is in `src/lib/server/accounts/reset.ts`; `makeRestoreLink` is what the restore of a full copy calls for the team owner.
@@ -310,8 +318,9 @@ Anthropic sign-in or plan).
 
 1. Run `pnpm dev` in `app/` and sign in as `editor@kairan.test` with `demo-password`.
 2. **Make a key.** Open Account, then "Keys for your AI assistant", give the key a name such as "Claude Code
-   on my laptop" and press "Make a key". It is shown once: copy it. Everyone on the team sees the key's name in
-   History next to each change or answer it sent, and only you see the words you gave it.
+   on my laptop", type your password (`demo-password`) and press "Make a key". It is shown once: copy it.
+   Everyone on the team sees the key's name in History next to each change or answer it sent, and only you see
+   the words you gave it.
 3. **Connect Claude Code.** The page `/account/claude-code` (linked under the keys) has the commands, with this
    computer's own address filled in. In short, in the folder you want it in (the default setting registers Kairan for that folder only), in Git Bash or a Mac or Linux terminal:
 
@@ -371,8 +380,11 @@ The scripted proof that an assistant gets the same result as the pages is
 | `src/lib/clashes.ts`                          | Rules for clashes the checker finds: pure functions                        |
 | `drizzle/`                                    | Migrations. Change `schema.ts`, run `pnpm db:generate`, read what it wrote |
 
-The record (`kairan.event`) can only be added to. The database itself refuses to change or delete an
-entry, for everyone.
+The record (`kairan.event`) can only be added to. A trigger in the database refuses to change, delete or
+empty an entry, whoever asks (ADR-0005). The table's owner could turn that trigger off, so the published app does
+not connect as the owner: it connects as a login in the `kairan_app` role (migration 0024, ADR-0050), which adds
+to the record and reads it, and cannot change an entry, turn the trigger off or alter a table. On a computer, the
+database inside the process has one user, who owns everything.
 
 ## The live site
 
@@ -391,5 +403,20 @@ The site is not published yet. When it is: Netlify builds the `deploy` branch wi
 migrations second, so if either fails the old version stays up. `pnpm db:seed` adds the example once.
 
 Build on Netlify, not on Windows: pnpm's links on Windows point at folders on this computer.
+
+### Going live: the app's own database login (ADR-0050)
+
+Migrations run as the database's owner, through `DATABASE_MIGRATION_URL`. The running site must not: it uses
+`DATABASE_URL`, with a login that is a member of `kairan_app` and owns nothing. Once, before the site goes live,
+with the owner:
+
+1. Run the migrations (above). Migration 0024 makes the `kairan_app` role, with no login.
+2. In Supabase's SQL editor, as `postgres`, make the site's login, with a new long password kept only in
+   Netlify's settings: `create role kairan_web login password '…' in role kairan_app;`
+3. Check that `postgres` owns every table:
+   `select tablename, tableowner from pg_tables where schemaname = 'kairan';` lists no other owner.
+4. Set `DATABASE_URL` in Netlify to the transaction pooler's address with the user `kairan_web.<project ref>`
+   and that password. `DATABASE_MIGRATION_URL` keeps the session pooler's address as `postgres`.
+5. Open `/health`: it answers when the database does.
 
 `/health` says whether the database answers and when each background job last finished.

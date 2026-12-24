@@ -72,6 +72,9 @@
 						<div class="flex flex-wrap gap-3">
 							<form method="POST" action="?/approve" use:enhance={submit}>
 								<input type="hidden" name="id" value={request.id} />
+								<!-- What is approved is what was read here. -->
+								<input type="hidden" name="role" value={request.role} />
+								<input type="hidden" name="teamName" value={request.teamName} />
 								<button class={solid} type="submit" disabled={busy.pending}>
 									Approve <span class="sr-only">{request.email}</span>
 								</button>

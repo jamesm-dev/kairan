@@ -42,8 +42,10 @@ export type NeedsConfirm = Problem & { confirm: 'narrows' | 'opens' };
 
 /** Thrown inside a change to leave it, writing nothing, with this answer. */
 class Stop extends Error {
-	constructor(readonly result: Done) {
+	readonly result: Done;
+	constructor(result: Done) {
 		super('stop');
+		this.result = result;
 	}
 }
 

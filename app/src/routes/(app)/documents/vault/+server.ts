@@ -5,6 +5,7 @@ import { claimDownload, tooManyDownloads } from '#lib/server/documents/download/
 import { downloadVault, isTooBig } from '#lib/server/documents/download/vault.ts';
 import { catchUpTeam } from '#lib/server/rounds/index.ts';
 import type { RequestHandler } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 /**
  * `GET /documents/vault` is the whole team as a zip that opens as an Obsidian vault;
@@ -30,7 +31,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 				locals.account.id,
 				// A form sends an empty choice for the whole team.
 				wanted === null || wanted === '' ? null : wanted,
-				url.origin
+				siteOrigin(url.origin)
 			)
 		: null;
 	if (!file) error(404, 'There is no document here.');

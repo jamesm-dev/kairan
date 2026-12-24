@@ -131,6 +131,18 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   unique clash, unless what was undone came after the change was saved (moving a document on: the schedule redoes it);
   the error page says so for any that does not. Test it by making `db.transaction` fail as a
   deadlock after the work (`team/collisions.test.ts`).
+  A change that adds a way into an account (a provider connected, a first password, an assistant key) first calls
+  `confirmItIsYou` (accounts/index.ts): the password, or a sign-in in the last 10 minutes (ADR-0049 rule 1). One
+  that takes an account back (a recovery code, an access reset, a claim) removes its `sign_in_link` rows in the
+  same write. A link Kairan hands out (invite, reset, approval, public link, download) is built on
+  `siteOrigin(url.origin)` (sign-in/live.ts), never on the request's own origin. An SDK client is given every
+  setting the SDK would otherwise read from the environment (`checks/worker.ts`). The published app runs as a
+  member of `kairan_app` (migration 0024, ADR-0050): it has every right on a new table by default, and may only
+  add to `event`; a statement that needs a table's owner (`alter`, `disable trigger`, `truncate`) belongs in a
+  migration, never in the app.
+  `app/scripts/` (restore, site-admin) run under plain Node, which only strips types: no parameter properties
+  (`constructor(readonly x)`), enums or namespaces in anything they import. `erasableSyntaxOnly` in tsconfig makes
+  `pnpm check` refuse them; a backup test runs the restore command itself.
 - **Never:** update or delete an event, log what a person wrote, or migrate on a request.
 
 ### implementer — mediator

@@ -379,20 +379,65 @@ describe('sign in with a provider', () => {
 	});
 
 	describe('TSK-5C104C an address that already has an account', () => {
-		it('is never joined to the provider by itself, however it matches', async () => {
+		it('is never joined to the provider by itself: one nobody showed to own its email is offered to claim', async () => {
 			const existing = await signedUp();
 			identity(existing.email, 'g-someone-who-claims-it');
-			const done = await come('google', leave('google').arrival);
-			expect(done.done).toBe('refused');
-			if (done.done === 'refused')
-				expect(done.message).toContain('connect Google on your Account page');
+			const done = await come('google', leave('google', 'signin', null, '/documents').arrival);
+			// A confirmation first (ADR-0049 rule 4): nothing is linked, signed in or changed yet.
+			expect(done).toEqual({
+				done: 'claim',
+				identity: { subject: 'g-someone-who-claims-it', email: existing.email },
+				to: '/documents'
+			});
 			expect(await linksOf(existing.id)).toHaveLength(0);
 			const claimed = eq(signInLink.subject, 'g-someone-who-claims-it');
 			expect(await db().$count(signInLink, claimed)).toBe(0);
 			expect(await db().$count(session, eq(session.accountId, existing.id))).toBe(1);
-			// Not for a different case of the same address either.
+			const [row] = await db().select().from(account).where(eq(account.id, existing.id));
+			expect(row?.passwordHash.startsWith('scrypt$')).toBe(true);
+			expect(row?.emailVerifiedAt).toBeNull();
+			// The same for a different case of the same address.
 			identity(existing.email.toUpperCase(), 'g-shouting');
+			expect((await come('google', leave('google').arrival)).done).toBe('claim');
+		});
+
+		it('is refused, as before, once a provider has shown its email to be its own', async () => {
+			// Made through GitHub: its email is shown.
+			const email = address();
+			identity(email, 'g-first');
+			const made = await come('github', leave('github').arrival);
+			if (made.done !== 'created') throw new Error('not created');
+			identity(email, 'g-second');
+			const done = await come('google', leave('google').arrival);
+			expect(done.done).toBe('refused');
+			if (done.done === 'refused')
+				expect(done.message).toContain('connect Google on your Account page');
+			expect(await linksOf(made.account.id)).toHaveLength(1);
+
+			// Made with a password, then GitHub connected with the same email: shown from then on.
+			const existing = await signedUp();
+			identity(existing.email, 'g-owner');
+			const connected = await come('github', leave('github', 'connect', existing.id).arrival, {
+				signedInAs: existing.id
+			});
+			expect(connected.done).toBe('connected');
+			const [row] = await db().select().from(account).where(eq(account.id, existing.id));
+			expect(row?.emailVerifiedAt).not.toBeNull();
+			identity(existing.email, 'g-someone-else');
 			expect((await come('google', leave('google').arrival)).done).toBe('refused');
+		});
+
+		it('connecting a provider of another email leaves the account’s own email not shown', async () => {
+			const existing = await signedUp();
+			await connectProvider(
+				db(),
+				existing.id,
+				'github',
+				{ subject: 'g-elsewhere', email: 'elsewhere@example.com' },
+				T0
+			);
+			const [row] = await db().select().from(account).where(eq(account.id, existing.id));
+			expect(row?.emailVerifiedAt).toBeNull();
 		});
 
 		it('is connected on Account by the signed-in person, and then signs in through it', async () => {
@@ -497,24 +542,39 @@ describe('sign in with a provider', () => {
 			const made = await come('google', leave('google').arrival);
 			if (made.done !== 'created') throw new Error('not created');
 			const id = made.account.id;
-			expect((await setFirstPassword(db(), id, { password: 'short', confirm: 'short' })).ok).toBe(
-				false
-			);
-			const mismatch = await setFirstPassword(db(), id, {
-				password: PASSWORD,
-				confirm: 'a different one entirely'
-			});
+			const token = made.session.token;
+			// The session started a minute after T0 (come); two minutes on is still a recent sign-in.
+			const soon = new Date(T0.getTime() + 2 * 60_000);
+			const set = (input: { password: string; confirm: string }, now = soon, t = token) =>
+				setFirstPassword(db(), id, t, input, now, `c-first-${n}`);
+			expect((await set({ password: 'short', confirm: 'short' })).ok).toBe(false);
+			const mismatch = await set({ password: PASSWORD, confirm: 'a different one entirely' });
 			expect(mismatch.ok).toBe(false);
 			if (!mismatch.ok) expect(mismatch.problems.confirm).toBeTruthy();
-			expect(await setFirstPassword(db(), id, { password: PASSWORD, confirm: PASSWORD })).toEqual({
-				ok: true
-			});
+			// A password is a new way in (ADR-0049 rule 1): not from a sign-in older than ten minutes, nor from a
+			// session that is not this account's.
+			const stale = await set(
+				{ password: PASSWORD, confirm: PASSWORD },
+				new Date(T0.getTime() + 12 * 60_000)
+			);
+			expect(stale.ok).toBe(false);
+			if (!stale.ok) expect(stale.problems.form).toContain('fresh sign-in');
+			const otherSession = await set(
+				{ password: PASSWORD, confirm: PASSWORD },
+				soon,
+				'not-a-token'
+			);
+			expect(otherSession.ok).toBe(false);
+			expect((await db().select().from(account).where(eq(account.id, id)))[0]?.passwordHash).toBe(
+				''
+			);
+			expect(await set({ password: PASSWORD, confirm: PASSWORD })).toEqual({ ok: true });
 			const [row] = await db().select().from(account).where(eq(account.id, id));
 			expect(row?.passwordHash.startsWith('scrypt$')).toBe(true);
 			expect((await signIn(db(), { email, password: PASSWORD }, T0, `c-${n}`)).ok).toBe(true);
 			expect((await methodsOf(db(), id)).hasPassword).toBe(true);
 			// It is not a way to change a password: that is done on Account, with the current one.
-			const again = await setFirstPassword(db(), id, {
+			const again = await set({
 				password: 'another long enough one',
 				confirm: 'another long enough one'
 			});

@@ -12,7 +12,8 @@ export type Sent = { key: string | undefined; body: Record<string, unknown> };
 /** A whole answer: one message holding the text, and the tokens it used. */
 export const completed = (
 	text: string,
-	over: { model?: string; usage?: { input_tokens: number; output_tokens: number } } = {}
+	/** `usage: null` is an answer that does not say what it used. */
+	over: { model?: string; usage?: { input_tokens: number; output_tokens: number } | null } = {}
 ): Reply => ({
 	status: 200,
 	body: {
@@ -29,7 +30,10 @@ export const completed = (
 				content: [{ type: 'output_text', text, annotations: [] }]
 			}
 		],
-		usage: over.usage ?? { input_tokens: 10, output_tokens: 5, total_tokens: 15 }
+		usage:
+			over.usage === null
+				? null
+				: (over.usage ?? { input_tokens: 10, output_tokens: 5, total_tokens: 15 })
 	}
 });
 

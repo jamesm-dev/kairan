@@ -367,6 +367,10 @@
 								it.
 							</label>
 						</p>
+						<p class="text-sm text-mute">
+							Every other browser is signed out, and Google and GitHub are disconnected: connect
+							yours again on your Account page.
+						</p>
 						<button class={solid} type="submit">Sign in</button>
 					</fieldset>
 				</form>

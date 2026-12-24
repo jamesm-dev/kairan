@@ -3,6 +3,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { liveLinkOf, turnOff, turnOn } from '#lib/server/links/index.ts';
 import { actorOf } from '../../../team/form.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { siteOrigin } from '#lib/server/sign-in/live.ts';
 
 /**
  * The owner's sharing page for a solo document (ADR-0044 rule 8, TSK-692F6B): turn its public link on, make a new
@@ -27,7 +28,7 @@ async function make(event: RequestEvent, where: 'on' | 'again') {
 		now: new Date()
 	});
 	return result.ok
-		? { where, link: `${event.url.origin}/s/${result.token}` }
+		? { where, link: `${siteOrigin(event.url.origin)}/s/${result.token}` }
 		: fail(400, { where, problem: result.problem });
 }
 

@@ -25,7 +25,17 @@ test('TSK-8E969D TSK-2E1F7E a key is made once, works at /mcp without a cookie, 
 	const section = page.getByRole('region', { name: 'Keys for your AI assistant' });
 	await expect(section.getByText('No keys yet')).toBeVisible();
 
+	// A key outlives the session that made it, so the session alone cannot make one (ADR-0049 rule 1).
 	await section.getByLabel('Name of the new key').fill('My helper');
+	await section.getByRole('button', { name: 'Make a key' }).click();
+	await expect(section.getByRole('alert')).toHaveText('Enter your password.');
+	await section.getByLabel('Your password').fill('not the password');
+	await section.getByRole('button', { name: 'Make a key' }).click();
+	await expect(section.getByRole('alert')).toHaveText('That is not your password.');
+	await expect(section.getByText('No keys yet')).toBeVisible();
+
+	await section.getByLabel('Name of the new key').fill('My helper');
+	await section.getByLabel('Your password').fill(PASSWORD);
 	await section.getByRole('button', { name: 'Make a key' }).click();
 	await expect(section.getByText('shown only once')).toBeVisible();
 	await expect(section.getByText(WARNING)).toBeVisible();
@@ -97,17 +107,20 @@ test('TSK-8E969D making and switching off a key works without JavaScript, and a 
 
 	// A name with "@" is refused, in plain words, and no key is made.
 	await section.getByLabel('Name of the new key').fill('me@example.com');
+	await section.getByLabel('Your password').fill(PASSWORD);
 	await section.getByRole('button', { name: 'Make a key' }).click();
 	await expect(section.getByRole('alert')).toContainText('without “@”');
 	await expect(section.getByText('No keys yet')).toBeVisible();
 
 	await section.getByLabel('Name of the new key').fill('No script');
+	await section.getByLabel('Your password').fill(PASSWORD);
 	await section.getByRole('button', { name: 'Make a key' }).click();
 	await expect(section.getByText('shown only once')).toBeVisible();
 	const token = (await section.locator('code').first().textContent())?.trim() ?? '';
 	expect(token).toMatch(/^kairan_/);
 	// The same name twice is refused.
 	await section.getByLabel('Name of the new key').fill('no script');
+	await section.getByLabel('Your password').fill(PASSWORD);
 	await section.getByRole('button', { name: 'Make a key' }).click();
 	await expect(section.getByRole('alert')).toContainText('already');
 

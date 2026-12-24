@@ -42,7 +42,10 @@ class FakeSocket implements SocketLike {
 	onerror: SocketLike['onerror'] = null;
 	sent: unknown[][] = [];
 	closed = false;
-	constructor(readonly address: string) {}
+	readonly address: string;
+	constructor(address: string) {
+		this.address = address;
+	}
 	send(data: string) {
 		this.sent.push(JSON.parse(data) as unknown[]);
 	}

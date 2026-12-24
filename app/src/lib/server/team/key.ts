@@ -150,8 +150,10 @@ const NOT_OWNER = 'Only the team owner can do that.';
 
 /** Thrown inside a change to undo it, with the words to show instead. */
 class Refused extends Error {
-	constructor(readonly problem: string) {
+	readonly problem: string;
+	constructor(problem: string) {
 		super(problem);
+		this.problem = problem;
 	}
 }
 

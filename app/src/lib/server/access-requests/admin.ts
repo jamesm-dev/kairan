@@ -8,8 +8,8 @@
  * The mark sits on the account and belongs to no team, so there is no entry for it in the record, which
  * names a team or a document; the command says on screen what it did.
  */
-import { and, eq, isNull } from 'drizzle-orm';
-import { account } from '#lib/server/db/schema.ts';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { account, signInLink } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 
 const isId = (value: unknown): value is string =>
@@ -50,6 +50,40 @@ export async function setSiteAdmin(
 const USAGE = 'Use: node --env-file=.env.supabase scripts/site-admin.ts grant|revoke <email>';
 
 /**
+ * Who the account is, for the person granting (ADR-0049 rule 5): when it was made and how it signs in, and a
+ * warning when no provider ever showed its email to be its own, since whoever signed up first holds an address.
+ */
+async function aboutAccount(db: Db, address: string): Promise<string> {
+	const [row] = await db
+		.select({
+			id: account.id,
+			createdAt: account.createdAt,
+			passwordHash: account.passwordHash,
+			emailVerifiedAt: account.emailVerifiedAt
+		})
+		.from(account)
+		.where(and(eq(account.email, address), isNull(account.deletedAt)));
+	if (!row) return '';
+	const links = await db
+		.select({ provider: signInLink.provider })
+		.from(signInLink)
+		.where(eq(signInLink.accountId, row.id))
+		.orderBy(asc(signInLink.linkedAt));
+	const ways = [
+		...(row.passwordHash.startsWith('scrypt$') ? ['a password'] : []),
+		...links.map((l) => (l.provider === 'google' ? 'Google' : 'GitHub'))
+	];
+	const lines = [
+		`Made on ${row.createdAt.toISOString().slice(0, 10)} (UTC). Signs in with: ${ways.length > 0 ? ways.join(', ') : 'nothing yet'}.`
+	];
+	if (!row.emailVerifiedAt)
+		lines.push(
+			'Warning: neither Google nor GitHub has shown this email to be its own, so whoever signed up with it first holds it. If you did not make this account yourself, revoke it now.'
+		);
+	return lines.join('\n');
+}
+
+/**
  * What the command does with its arguments (`grant <email>` or `revoke <email>`), and what it says: `ok` is false
  * for a mistake the person must fix, such as an address no account has. Says no value of the environment.
  */
@@ -65,7 +99,9 @@ export async function siteAdminCommand(
 	const who = email.trim().toLowerCase();
 	if (done === 'unknown')
 		return { ok: false, message: `No account has the address ${who}. It must sign up first.` };
-	if (done === 'already')
-		return { ok: true, message: `${who} was already ${on ? 'a site admin' : 'not a site admin'}.` };
-	return { ok: true, message: `${who} is ${on ? 'now' : 'no longer'} a site admin.` };
+	const said =
+		done === 'already'
+			? `${who} was already ${on ? 'a site admin' : 'not a site admin'}.`
+			: `${who} is ${on ? 'now' : 'no longer'} a site admin.`;
+	return { ok: true, message: on ? `${said}\n${await aboutAccount(db, who)}` : said };
 }

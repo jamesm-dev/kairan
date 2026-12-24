@@ -15,7 +15,8 @@ import {
 	membership,
 	organization,
 	recoveryCode,
-	session
+	session,
+	signInLink
 } from '#lib/server/db/schema.ts';
 import type { Db } from '#lib/server/db/types.ts';
 import {
@@ -24,6 +25,7 @@ import {
 	ACCESS_RESET_WITHDRAWN
 } from '#lib/server/team/events.ts';
 import { collided } from '#lib/server/errors.ts';
+import { stopLinksOf } from '#lib/server/links/index.ts';
 import { ownerOf, uniqueViolation, type Done, type Member } from '#lib/server/team/index.ts';
 import { checkNewPassword, newRecoveryCodes, type Problems } from './index.ts';
 import { hashPassword } from './password.ts';
@@ -393,7 +395,8 @@ export async function previewReset(
 
 /**
  * Sets the new password behind a link: ends every session, replaces the recovery codes (the new ones come
- * back once), withdraws the account's assistants' keys unless asked not to, and records it. Once only.
+ * back once), disconnects Google and GitHub, withdraws the account's assistants' keys unless asked not to, and
+ * records it; then stops the public links of the account's own documents (ADR-0049 rule 3). Once only.
  */
 export async function useResetLink(
 	db: Db,
@@ -419,6 +422,7 @@ export async function useResetLink(
 	let organizationId = '';
 	let fresh: ReturnType<typeof newRecoveryCodes> | null = null;
 	let withdrawn = false;
+	let accountId = '';
 	try {
 		await record(
 			db,
@@ -463,12 +467,15 @@ export async function useResetLink(
 				await tx.update(account).set({ passwordHash }).where(eq(account.id, link.accountId));
 				await tx.delete(session).where(eq(session.accountId, link.accountId));
 				await tx.delete(recoveryCode).where(eq(recoveryCode.accountId, link.accountId));
+				// Whoever holds the link takes the account over: no other way in is left behind (ADR-0049 rule 3).
+				await tx.delete(signInLink).where(eq(signInLink.accountId, link.accountId));
 				fresh = newRecoveryCodes(link.accountId);
 				await tx.insert(recoveryCode).values(fresh.rows);
 				if (withdrawKeys) {
 					withdrawn = (await listTokens(tx, link.accountId)).length > 0;
 					await withdrawAll(tx, link.accountId, now);
 				}
+				accountId = link.accountId;
 			}
 		);
 	} catch (error) {
@@ -481,6 +488,9 @@ export async function useResetLink(
 		throw error;
 	}
 	await releaseTry(db, clientKey);
+	// The member's own documents are not the team's: a link made public before the reset is not left open to
+	// whoever reset it, each stop with its entry (ADR-0049 rule 3). The member can turn one on again.
+	await stopLinksOf(db, accountId, now);
 	return { ok: true, email, recoveryCodes: fresh!.codes };
 }
 

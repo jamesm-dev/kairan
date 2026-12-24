@@ -31,6 +31,7 @@ async function makeKey(page: Page, name: string) {
 	await page.goto('/account');
 	const section = page.getByRole('region', { name: 'Keys for your AI assistant' });
 	await section.getByLabel('Name of the new key').fill(name);
+	await section.getByLabel('Your password').fill(PASSWORD);
 	await section.getByRole('button', { name: 'Make a key' }).click();
 	await expect(section.getByText('shown only once')).toBeVisible();
 	const token = (await section.locator('code').first().textContent())?.trim() ?? '';

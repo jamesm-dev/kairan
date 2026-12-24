@@ -40,9 +40,13 @@ const newToken = () => randomBytes(32).toString('base64url');
 /** What a token looks like: anything else is not looked up at all. */
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
+// Written out, not as a parameter property: the restore command runs this file under plain Node, which strips types
+// but cannot rewrite `constructor(readonly words)`.
 class Refused extends Error {
-	constructor(readonly words: string) {
+	readonly words: string;
+	constructor(words: string) {
 		super(words);
+		this.words = words;
 	}
 }
 const refuse = (words: string) => ({ ok: false as const, problem: words });
