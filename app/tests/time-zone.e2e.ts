@@ -21,6 +21,9 @@ async function signInAs(page: Page, info = test.info()) {
 /** Both times as written, and checked against the zone they should be in. */
 async function expectIn(page: Page, zone: string) {
 	await page.goto(`${CHECKLIST}/activity`);
+	// Its scripts start before the test leaves: a visit begun while they load stops them on an iPhone, and
+	// SvelteKit then loads this page again, which called off the visit to the Dashboard (GitHub, 2026-12-25).
+	await page.waitForLoadState('networkidle');
 	const pending = page.getByText('Open until').first().locator('time');
 	const at = new Date((await pending.getAttribute('datetime'))!);
 	await expect(pending).toHaveText(formatMoment(at, zone));
