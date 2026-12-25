@@ -49,7 +49,7 @@ Claude can be trusted to spot a contradiction.
 
 **Exit criteria**
 - [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
-- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027); its runs start since the repository went public on 2026-12-24, and each one up to #79's first push failed on a fault only Linux shows, which #79 fixes
+- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027); its runs start since the repository went public on 2026-12-24; each one from #73 to #79 failed on a fault only Linux shows, fixed in #79 and #80, and #80's run passed (run 51687932111)
 - [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
 - [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
 - [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.

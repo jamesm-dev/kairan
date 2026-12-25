@@ -36,7 +36,7 @@ Scaffold SvelteKit with its own tool into `app/`, Drizzle over Postgres (PGlite 
 > [!warning] Risks
 > - The extra functions do not deploy beside the SvelteKit one: the build output has no scheduled function listed.
 > - Windows-only breakage: CI on Linux fails where local passes.
-> - Linux-only breakage, since ADR-0025 took the checks off GitHub on 2026-12-17: every check runs on Windows, and Netlify builds on Linux, so such a fault shows at the first deploy. ADR-0027 brings Linux checks back for pull requests that change the app. They run since the repository went public on 2026-12-24, and their first runs found two such faults, both in tests, which #79 fixes.
+> - Linux-only breakage, since ADR-0025 took the checks off GitHub on 2026-12-17: every check runs on Windows, and Netlify builds on Linux, so such a fault shows at the first deploy. ADR-0027 brings Linux checks back for pull requests that change the app. They run since the repository went public on 2026-12-24, and their first runs found two such faults: a false alarm in a unit test, fixed in #79, and a Dashboard date that WebKit on Linux wrote with a comma, fixed in #80.
 
 ## Related
 

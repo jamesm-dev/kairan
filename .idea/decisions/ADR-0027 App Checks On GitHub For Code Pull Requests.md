@@ -64,10 +64,10 @@ The owner chose GitHub's machines.
 - Revisit if a month's allowance runs out, or if the repository becomes public.
 - 2026-12-25, revisited: the repository went public on 2026-12-24, so runs start and cost nothing, as
   GitHub's standard runners are free for a public repository. The decision stands. Every run from #73
-  to #79's first push failed on a fault only Linux shows, a false alarm in one unit test and then a
-  Dashboard date written with a comma, which #79 fixes. Nobody read those results before #73 to #78
-  merged, against rule 5. A public repository's branch rules can now require this check, which is
-  the owner's choice.
+  to #79 failed on a fault only Linux shows: a false alarm in one unit test, fixed in #79, and then a
+  Dashboard date written with a comma, fixed in #80, whose run passed (run 51687932111). #73 to #79 merged
+  with that red check, against rule 5. A public repository's branch rules can now require this check,
+  which is the owner's choice.
 
 ## Related
 
