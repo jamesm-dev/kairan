@@ -85,7 +85,13 @@ export function makeCode(args: {
 	};
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+// The site's own server is the one asking, so each answer closes its connection: on a busy laptop a request
+// sent on a kept-alive one the server had just closed failed as "did not answer" (a push, 2026-12-25).
+const JSON_HEADERS = {
+	'content-type': 'application/json',
+	'cache-control': 'no-store',
+	connection: 'close'
+};
 const reply = (status: number, body: unknown) =>
 	new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 

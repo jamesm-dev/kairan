@@ -693,5 +693,14 @@ describe('sign in with a provider', () => {
 				});
 			}
 		);
+
+		it('closes the connection after every answer, so a busy laptop never reuses one just closed', () => {
+			const answers = [
+				tokenReply('github', new URLSearchParams()),
+				userReply('github', 'user', null),
+				userReply('google', 'userinfo', null)
+			];
+			for (const answer of answers) expect(answer.headers.get('connection')).toBe('close');
+		});
 	});
 });

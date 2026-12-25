@@ -31,7 +31,9 @@ export async function startTeam(
 		await ask.getByLabel('Your role').fill('Team lead');
 		await ask.getByLabel('Company or team name').fill(teamName);
 		await ask.getByRole('button', { name: 'Ask for access' }).click();
-		await expect(ask.getByRole('heading', { name: 'Thank you' })).toBeVisible();
+		// Under a whole push's load on Android the form was still sending 5 s after the press (its fields greyed
+		// out, 2026-12-25), so its answer gets 15 s.
+		await expect(ask.getByRole('heading', { name: 'Thank you' })).toBeVisible({ timeout: 15_000 });
 	} finally {
 		await asker.close();
 	}

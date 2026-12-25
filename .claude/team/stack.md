@@ -118,9 +118,12 @@ SvelteKit architect. Routes are independent. Shared, so two slices touching one 
   for the post's answer (`postWithoutScript` or `sendObjection` in `tests/agreeing.ts`), not for a box to
   fold, which it can do before the answer is in, nor for the next page's text, which a push's load can hold
   back past 5 s. After a `goto`, wait for `networkidle` before pressing
-  anything: under a push's load a press made at once can be lost on an iPhone. A step that checks a password
+  anything or going to another page: under a push's load a press made at once can be lost on an iPhone, and a
+  `goto` made while the scripts load makes SvelteKit load the old page again, which calls the visit off. A step that checks a password
   or a recovery code is slow on purpose, so its wait gets 15 s, not the usual 5, and a test with several of
-  them gets `SEVERAL_PEOPLE`'s 90 s.
+  them gets `SEVERAL_PEOPLE`'s 90 s. A stand-in the site's own server calls, such as the sign-in one in
+  `lib/server/sign-in/stand-in.ts`, answers `connection: close`, as any test server for an outside API does:
+  under a push's load a request sent on a kept-alive connection the server had just closed fails.
 - **Never:** put a rule about rounds, answers or access in a component.
 
 ### implementer — server
