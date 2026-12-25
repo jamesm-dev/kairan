@@ -1,7 +1,7 @@
 ---
 title: INDEX
 created: 2026-12-15
-updated: 2026-12-24
+updated: 2026-12-26
 tags: [moc]
 status: active
 ---
