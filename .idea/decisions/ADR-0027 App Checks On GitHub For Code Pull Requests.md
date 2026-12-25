@@ -1,7 +1,7 @@
 ---
 title: ADR-0027 App Checks On GitHub For Code Pull Requests
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-25
 tags: [adr, decision, testing, ci]
 status: accepted
 decision: GitHub runs the app's checks on Linux for every pull request that changes the app, within the free allowance; a docs-only pull request starts nothing, and the pre-push hook stays
@@ -62,6 +62,12 @@ The owner chose GitHub's machines.
 - A month with more than about 150 runs would cost money: GitHub's example rate for a standard Linux
   runner is $0.006 a minute.
 - Revisit if a month's allowance runs out, or if the repository becomes public.
+- 2026-12-25, revisited: the repository went public on 2026-12-24, so runs start and cost nothing, as
+  GitHub's standard runners are free for a public repository. The decision stands. Every run from #73
+  to #79 failed on a fault only Linux shows: a false alarm in one unit test, fixed in #79, and then a
+  Dashboard date written with a comma, fixed in #80, whose run passed (run 51687932111). #73 to #79 merged
+  with that red check, against rule 5. A public repository's branch rules can now require this check,
+  which is the owner's choice.
 
 ## Related
 

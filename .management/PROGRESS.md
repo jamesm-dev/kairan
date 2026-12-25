@@ -27,8 +27,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,208 unit and 644 browser tests ran on the owner's laptop at 6570474, the push of #75, 2026-12-24: every unit test and 583 browser tests passed, 61 skipped, none failed. Two pushes before it stopped, each fixed before this one: lint refused needless type casts in a new test, and the test that makes every new route be decided on needed the new claim page named; that run's six other failures came from the laptop sleeping mid-run, and they pass on a rerun. GitHub checks pull requests that change the app (ADR-0027) but has run none yet: the account's billing hold stops every job
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at 6570474, the push of #75, 2026-12-24
+- [x] **Tests** — 2,209 unit and 644 browser tests ran on the owner's laptop at 6af8805, the push of #80, 2026-12-25: every unit test and 583 browser tests passed, 61 skipped, none failed. The push before it stopped on one iPhone test that answers a clash with the page's scripts off, which now waits for each answer. GitHub checks pull requests that change the app (ADR-0027), and its runs start since the repository went public on 2026-12-24, at no cost. Each one from #73 to #79 failed on a fault only Linux shows: a false alarm in the unit test that keeps the scheduled job light, fixed in #79, and a Dashboard date written with a comma, fixed in #80, whose run at 6af8805 passed (run 51687932111)
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at 6af8805, the push of #80, 2026-12-25, and in GitHub's run for #80 on Linux (run 51687932111)
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
@@ -36,7 +36,7 @@ Dashboard: /management, dev only
 ## Phase 0 — Walking skeleton
 
 - [x] One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts
-- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027), once its billing hold is cleared
+- [x] Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027); its runs start since the repository went public on 2026-12-24; each one from #73 to #79 failed on a fault only Linux shows, fixed in #79 and #80, and #80's run passed (run 51687932111)
 - [x] A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person
 - [x] The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts
 - [ ] An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.

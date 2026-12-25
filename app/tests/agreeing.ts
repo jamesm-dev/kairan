@@ -151,6 +151,18 @@ export async function sendObjection(page: Page, path: string, why: string) {
 	await expect(page.getByLabel('Why do you object?')).toBeHidden();
 }
 
+/**
+ * Presses a button in a window without script, and waits for its form post's answer. Under a whole push's load
+ * on an iPhone a clash's "Keep mine" still showed 5 s after the press: the page was read before the answer came.
+ */
+export async function postWithoutScript(page: Page, button: Locator) {
+	const answered = page.waitForResponse((r) => r.request().method() === 'POST', {
+		timeout: 15_000
+	});
+	await button.click();
+	expect((await answered).status(), 'the form is taken').toBeLessThan(400);
+}
+
 export const waiting = (page: Page) => page.getByRole('list', { name: 'Waiting changes' });
 export const answers = (page: Page) => page.getByRole('list', { name: 'Answers' });
 export const history = (page: Page) =>
