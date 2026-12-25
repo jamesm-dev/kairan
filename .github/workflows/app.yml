@@ -3,7 +3,7 @@
 # (app/README.md, "The live site"). The pre-push hook still runs the same checks before every push.
 name: app
 
-# Pull requests only, from the free allowance of a private repository on GitHub Free. A merge into
+# Pull requests only, at no cost: GitHub's standard runners are free for a public repository. A merge into
 # develop or main is the tree its pull request already checked, so it is not checked again.
 #
 # Only when something the app could depend on changed. The plan (.idea/), the board (.management/,
@@ -41,7 +41,8 @@ jobs:
   checks:
     name: install, lint, typecheck, test, build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # A whole run takes about 20 minutes, the unit tests alone 7 to 11 on these machines (2026-12-25).
+    timeout-minutes: 30
     steps:
       # Nothing here pushes, so the job's token is not left in the copy the tests run in.
       - uses: actions/checkout@v7

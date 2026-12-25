@@ -68,6 +68,10 @@ The owner chose GitHub's machines.
   Dashboard date written with a comma, fixed in #80, whose run passed (run 51687932111). #73 to #79 merged
   with that red check, against rule 5. A public repository's branch rules can now require this check,
   which is the owner's choice.
+- 2026-12-25, at the owner's yes: the job gets at most 30 minutes, not rule 1's 20. A whole run takes
+  about 20 minutes, the unit tests alone 7 to 11 on GitHub's machines, and two runs on #80 were stopped
+  at the limit partway through the browser tests, cancelled rather than failed. On a public repository
+  the longer limit costs nothing.
 
 ## Related
 
