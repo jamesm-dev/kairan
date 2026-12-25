@@ -1,7 +1,7 @@
 ---
 title: CHANGELOG
 created: 2026-12-15
-updated: 2026-12-25
+updated: 2026-12-26
 tags: [changelog, management]
 status: active
 ---
@@ -9,6 +9,13 @@ status: active
 # CHANGELOG
 
 Nothing has been released. Entries say what was finished and checked on this computer.
+
+## 2026-12-26
+
+Two more browser tests stop failing now and then under a whole push's load. Not released.
+
+- The keyboard walk-through on the laptop starts its Shift+Tab step from the document page's Edit link, a control only the new page has, and checks that Tab comes back to it. After Enter on a link, SvelteKit changes the address before it shows the page, and on the laptop the old page takes key presses while the fade between pages begins; on a push on 2026-12-26 Tabs pressed at once landed there, SvelteKit then put focus back at the top, and the test found nothing focused. Making the fade start 400 ms late showed it 5 times in 6 before and never after. Its sign-in step gets 15 s, as other steps that check a password do — [Safe To Rely On](../.idea/epics/Safe%20To%20Rely%20On.md)
+- The test in which Google takes over an account made with a password waits for the Account page's scripts to start before it opens the claim page again. On iPhone, a visit begun while they loaded made SvelteKit load the Account page again, which called the visit off — [Sign-In With Google And GitHub](../.idea/epics/Sign-In%20With%20Google%20And%20GitHub.md)
 
 ## 2026-12-25
 

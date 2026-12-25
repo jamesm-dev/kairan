@@ -179,6 +179,9 @@ test('Google for an email made with a password asks first, then takes the accoun
 	// Its password is gone: it signs in with Google now.
 	await page.goto('/account/sign-in');
 	await expect(page.getByText('You have no password: you sign in with Google.')).toBeVisible();
+	// The Account page's scripts start before the test leaves: a visit begun while they load stops them on
+	// an iPhone, and SvelteKit then loads that page again, which called off this visit (a push, 2026-12-26).
+	await settled(page);
 	// Used once: the claim's page has nothing more to confirm.
 	await page.goto('/signin/google/claim');
 	await expect(page.getByRole('alert')).toContainText('nothing to confirm here');

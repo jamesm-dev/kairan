@@ -234,7 +234,8 @@ test.describe('TSK-8A16AE the keyboard walk-through', () => {
 			await focusIsVisible(page);
 			await page.keyboard.type(PASSWORD);
 			await page.keyboard.press('Enter');
-			await expect(page).toHaveURL(/\/dashboard$/);
+			// Checking a password is slow on purpose: with two sign-ins at once it ran past 5 s (2026-12-26).
+			await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 
 			// 2. To the document through the keyboard: its link in the documents list.
 			await page.goto('/documents');
@@ -244,14 +245,19 @@ test.describe('TSK-8A16AE the keyboard walk-through', () => {
 			await expect(page).toHaveURL(new RegExp(`${made.path}$`));
 			await page.waitForLoadState('networkidle');
 
-			// 3. Shift+Tab moves back to the control before, and Tab returns.
-			await page.keyboard.press('Tab');
-			await page.keyboard.press('Tab');
+			// 3. Shift+Tab moves back to the control before, and Tab returns. The walk starts from a link only
+			// the new page has: SvelteKit changes the address before it shows the page, and on the laptop the
+			// old page takes key presses while the fade begins, so Tabs pressed right away landed there and
+			// SvelteKit then put focus back at the top (a push, 2026-12-26).
+			const edit = page.getByRole('link', { name: /^Edit/ }).first();
+			await tabTo(page, edit);
 			await page.keyboard.press('Shift+Tab');
 			await focusIsVisible(page);
+			await expect(edit).not.toBeFocused();
+			await page.keyboard.press('Tab');
+			await expect(edit).toBeFocused();
 
 			// 4. Propose an edit: open the editor with Enter, type a change, review it.
-			await tabTo(page, page.getByRole('link', { name: /^Edit/ }).first());
 			await page.keyboard.press('Enter');
 			await expect(page).toHaveURL(new RegExp(`${made.path}/edit$`));
 			await page.waitForLoadState('networkidle');
