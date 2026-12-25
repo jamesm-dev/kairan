@@ -378,6 +378,10 @@ test.describe('TSK-707A42 only the people asked can answer, and only the owner c
 });
 
 test.describe('TSK-FF980F the review before sending', () => {
+	// Two people signed in, a new document and a review: on an iPhone under a whole push's load that ran past
+	// 30 s (2026-12-25), so it gets the time the file's other tests of several people get.
+	test.describe.configure(SEVERAL_PEOPLE);
+
 	test('a step added above others is the one change shown, and they only get a new number', async ({
 		page,
 		browser
