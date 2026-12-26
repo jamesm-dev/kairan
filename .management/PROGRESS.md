@@ -27,8 +27,8 @@ Dashboard: /management, dev only
 
 - [ ] **Exit criteria** — 5 of 9 met, 3 at release, 1 open: the model scores
 - [ ] **Tasks** — 3 tasks wait for the owner
-- [x] **Tests** — 2,210 unit and 644 browser tests ran on the owner's laptop at ff85daa, the push of #81, 2026-12-25: every unit test and 583 browser tests passed, 61 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027), and its runs start since the repository went public on 2026-12-24, at no cost. Each one from #73 to #79 failed on a fault only Linux shows: a false alarm in the unit test that keeps the scheduled job light, fixed in #79, and a Dashboard date written with a comma, fixed in #80. GitHub's first run for #81 stopped on one iPhone time-zone test, which now waits for the page's scripts; its run at ff85daa passed every step in 19 minutes, under the 30 it now allows (run 51795459881)
-- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at ff85daa, the push of #81, 2026-12-25, and in GitHub's run for #81 on Linux (run 51795459881)
+- [x] **Tests** — 2,210 unit and 644 browser tests ran on the owner's laptop at 3aa208b, the push of #82, 2026-12-26: every unit test and 583 browser tests passed, 61 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027), and its runs start since the repository went public on 2026-12-24, at no cost. Each one from #73 to #79 failed on a fault only Linux shows: a false alarm in the unit test that keeps the scheduled job light, fixed in #79, and a Dashboard date written with a comma, fixed in #80. GitHub's first run for #82 got a machine about twice as slow and was cut off at its 30-minute limit, after one iPhone sign-in test failed there for a reason not yet known; its re-run passed every step in 26 minutes (run 51856350983)
+- [x] **Checks** — lint, types, the build and the Netlify check pass on the owner's laptop at 3aa208b, the push of #82, 2026-12-26, and in GitHub's re-run for #82 on Linux (run 51856350983)
 - [x] **Pull requests** — none open against Phase 0's epics
 - [x] **Risks** — no critical item, 1 warning
 - [ ] **Deploy path** — never deployed
