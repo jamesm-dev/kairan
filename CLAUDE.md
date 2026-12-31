@@ -61,6 +61,23 @@ All three fail open and never block on their own error. Everything outside those
 through untouched. If you change the vault contract, change the validator in the same edit — a rule
 that only exists in prose is not a rule.
 
+### Kairan's security gate
+
+Kairan's security comes first, so two more hooks in the same file keep unreviewed work out of git:
+
+| Event | Script | Does |
+|---|---|---|
+| `PreToolUse` | [security-gate.mjs](.claude/hooks/security-gate.mjs) | Refuses a `git commit` until the [security-reviewer](.claude/agents/security-reviewer.md) agent, on Claude Opus 5.5, has passed exactly the staged changes, and a `git push` until it has passed every commit the push sends. Refuses `--no-verify`, `core.hooksPath` and anything touching the review records |
+| `SubagentStop` | the same script | Records the reviewer's pass in `.git/kairan-security/`, only if every reply came from Opus 5.5 and its own tool calls show it read what it names |
+
+The order: stage with `git add`; ask the security-reviewer agent to review the staged changes; fix
+what it finds; then run `git commit` on its own. A commit made that way pushes with no second review;
+any other unpushed commit needs one. Unlike tateru's hooks, the gate fails closed: a commit or push it
+cannot judge is refused. Under it, for every commit and not only Claude's, git's `pre-commit` and
+`pre-push` hooks run [secret-scan.sh](.claude/scripts/secret-scan.sh), which blocks keys, passwords,
+connection strings, `.env` files and any value from a git-ignored `.env` file. `/upgrade` counts
+these files as tateru's: keep them when it asks.
+
 ## Scripts
 
 [.claude/scripts/](.claude/scripts/) holds checks nothing triggers automatically; a skill or a person
@@ -70,7 +87,8 @@ measurements, and order. It needs only `bash`, `find`, `sed`, `tr` and `awk`, so
 project before any package manager exists. Exit `2` means it could not run, including "nothing built
 yet". [project-log.sh](.claude/scripts/project-log.sh) is the project's commit history without
 tateru's own; read commits through it. [selftest.sh](.claude/scripts/selftest.sh) checks tateru's own machinery — every hook and
-script — and runs in CI on each push. **Run it after changing any hook or script**; a hook that
+script. Nothing on GitHub runs it ([ADR-0025](.idea/decisions/ADR-0025%20Checks%20Run%20Before%20Each%20Push%20Not%20On%20GitHub.md)),
+so **run it after changing any hook or script**; a hook that
 silently stops firing looks exactly like a project where nobody commits.
 
 ## Commands
@@ -99,27 +117,45 @@ which `/setup` generates from the verified stack
 ([format](.claude/skills/work-on/references/stack-profile.md)); its twin `checks.env` is what
 `pre-push` runs. Never hand-write either from memory — no stack, no profile, generalist agents.
 
-<!-- tateru:before-setup -->
-## No app exists yet
+## Stack and commands
 
-**Assume nothing has been built.** There is no `app/` directory, `/setup` has not run, and no stack
-has been installed. The project holds tateru's workflow (`.claude/`, `.githooks/`) and the plan
-(`.idea/`, `.management/`) — nothing else yet. Never refer to a source file, package manifest,
-script, or dependency as if it exists; check first, and if it is missing, say so.
+Kairan is a SvelteKit 3 app in `app/`, in TypeScript on Node 24, with Postgres through Drizzle. It runs
+on Netlify with Supabase once published; on a computer or in a test, Postgres runs inside the process
+(PGlite). The clash checker calls Claude. [app/README.md](app/README.md) says where things are, and
+[.claude/team/stack.md](.claude/team/stack.md) has versions, idioms and pitfalls.
 
-`/setup` is what creates `app/`. Until it has run:
+Every command runs from `app/`:
 
-- Write plans into `.idea/`, not code into `app/`.
-- `.management/` holds only `README.md`, `DESIGN.md`, `design/` and `contract/`. `BOARD.md`, `PROGRESS.md`,
-  `BLOCKERS.md`, `CHANGELOG.md`, `state.json`, and `board.db` are generated later.
-- There is no chosen language, framework, or package manager. The stack is decided during `/shape`
-  and `/setup` against [quality-bar.md](.claude/skills/shared/quality-bar.md) and recorded as an
-  ADR — never assumed from this file, and never inferred from an example command.
+| Purpose | Command |
+|---|---|
+| install, run | `pnpm install`, `pnpm dev` |
+| lint, types | `pnpm lint` (`pnpm format` fixes), `pnpm check` |
+| test | `pnpm test`. One file: `pnpm test:unit <name>` · `pnpm test:e2e --project=iphone` |
+| build | `pnpm build`, then `pnpm test:netlify` |
+| performance budget | `pnpm perf`, or `pnpm perf <address>` |
+| new migration | change `schema.ts`, then `pnpm db:generate --name <what>` |
 
-Once `/setup` has created it, application code lives in `app/` and every project command runs from
-there, never the root. Git hooks live in [.githooks/](.githooks/), wired with `core.hooksPath` —
-never Husky (see `.claude/skills/setup/references/git-hooks.md`).
-<!-- /tateru:before-setup -->
+Rules that are easy to break without noticing:
+
+- Security comes first. Every commit and push goes through the security gate above: never around it
+  with `--no-verify`, a changed `core.hooksPath`, or a command the gate cannot see.
+- State changes only through `record()`, which writes the change and its event together (ADR-0005).
+- Never read `app/evals/mediator/cases/holdout.json`. It judges the clash checker's instructions, and
+  whoever has read it can no longer write them.
+- `pnpm eval:mediator --mediator claude` costs money on the owner's key: ask first. So does a deploy, in credits.
+- What exists, each with the owner's yes: the GitHub repository `jamesm-dev/kairan`, public since
+  2026-12-24 (work goes into `develop` by pull request; `main` gets released phases), and the Supabase project `kairan`
+  in us-east-2, migrated and seeded. Its connection details are only in `app/.env.supabase`, which git
+  ignores: never print them. The Netlify site does not exist until the owner says yes.
+- `.management/` always matches the code and `.idea/` (the owner, 2026-12-18: "always always updated").
+  A pull request that changes `app/` or `.idea/` carries its `.management/` update: criteria ticked
+  with the tests that pass at its push, the regenerated board, a CHANGELOG line. For those ticks and
+  the board, this overrides `/work-on`'s "never write to `.idea/` or `.management/`"; plan changes still
+  go through `/shape` or `/epic`. If it cannot (the owner merged first, or only the merge gives the
+  evidence), a docs pull request refreshes the board straight after the merge, before any other work.
+  After every merge, link the pull request in `board.db`. Anything else that describes Kairan changes
+  in the same piece of work: README files, `.claude/team/stack.md`, and the owner's claude.ai pages
+  (the spec page is public, so it shows only merged or about-to-merge plan).
 
 ## Conventions
 

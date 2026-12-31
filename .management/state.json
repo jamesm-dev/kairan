@@ -1,0 +1,2285 @@
+{
+  "generatedAt": "2026-12-26T01:00:39Z",
+  "project": {
+    "name": "Kairan",
+    "description": "A shared team document where an AI mediator catches contradictions and every line keeps its reason.",
+    "currentPhase": 0
+  },
+  "phases": [
+    {
+      "n": 0,
+      "name": "Walking skeleton",
+      "status": "in-progress",
+      "goal": "A page of Kairan is live on the internet through the whole stack, and it is known whether Claude can be trusted to spot a contradiction.",
+      "demo": "\"Here is an SOP on a public address, and here are the 60 disagreements we gave the AI and how many it caught.\"",
+      "exitCriteria": [
+        {
+          "text": "One command in `app/` starts the app with no outside service, and a page shows an SOP read from the database. — 2026-12-15, `pnpm dev` in a fresh clone and document.e2e.ts",
+          "done": true
+        },
+        {
+          "text": "Lint, typecheck, unit tests, a browser test and the build pass locally and in CI. — 2026-12-16, GitHub's app workflow green on develop (run 49602870272) and the pre-push checks; GitHub's workflows removed on 2026-12-17 (ADR-0025), so this rests on the pre-push checks alone; GitHub checks pull requests that change the app again from 2026-12-18 (ADR-0027); its runs start since the repository went public on 2026-12-24; each one from #73 to #79 failed on a fault only Linux shows, fixed in #79 and #80, and #80's run passed (run 51687932111)",
+          "done": true
+        },
+        {
+          "text": "A fresh copy goes from clone to running in under 15 minutes by following the README. — 2026-12-15, 28 s with an empty package store; not yet tried by another person",
+          "done": true
+        },
+        {
+          "text": "The events table refuses edits and deletes, proven by a test. — 2026-12-15, db.test.ts",
+          "done": true
+        },
+        {
+          "text": "An ADR records the mediator model and its scores against the quality bar, or what changes because none met it.",
+          "done": false
+        },
+        {
+          "text": "The performance budget that can be measured locally is recorded in SPECS. — 2026-12-15, `pnpm perf`",
+          "done": true
+        },
+        {
+          "text": "It is deployed and reachable — at release",
+          "done": false
+        },
+        {
+          "text": "The scheduled function is seen to run by itself on the live site — at release",
+          "done": false
+        },
+        {
+          "text": "The performance budget is measured on the live site from a phone — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Accounts, editing, approval, any AI in the app itself."
+      ]
+    },
+    {
+      "n": 1,
+      "name": "Agree on one SOP",
+      "status": "verified",
+      "goal": "A small team turns private drafts into one official SOP by submitting, answering and letting deadlines close, and any line can say why it says that.",
+      "demo": "\"Ana, Ben and Cara each submit. Cara never answers. The deadline passes, the SOP is official, and clicking step 2 shows why.\"",
+      "exitCriteria": [
+        {
+          "text": "A browser test plays three people from sign-up to an official SOP, with one agreeing, one objecting and one silent. — 2026-12-19, three-people.e2e.ts (Ana agrees, Ben objects, Cara never answers; the deadline passes on a moved clock and it is official), 81356d6",
+          "done": true
+        },
+        {
+          "text": "A round closes at its deadline with nobody on the site, proven with a controlled clock. — 2026-12-17, server/rounds/rounds.test.ts (the scheduled tick on a controlled clock)",
+          "done": true
+        },
+        {
+          "text": "No person can read another's draft or a document they were not added to, proven across every route. — 2026-12-16, access.e2e.ts, routes.test.ts and editor.test.ts",
+          "done": true
+        },
+        {
+          "text": "A document in a department is open only to that department, the people it was shared with and the team owner, each with exactly the permissions their roles give, proven by a test per path. — 2026-12-16, access.test.ts (a table of cases) and access.e2e.ts",
+          "done": true
+        },
+        {
+          "text": "Any document downloads as Markdown, HTML, PDF and Word, and a team's zip opens in Obsidian with every link resolving, proven by a test. — 2026-12-19, download.test.ts and downloads.e2e.ts (four formats), vault.test.ts (each zip unpacked: every link resolves to one file, names unique, frontmatter parses) and vault.e2e.ts, 03632db",
+          "done": true
+        },
+        {
+          "text": "Selecting a line shows its author, answers, silent answers and reason. — 2026-12-19, line.test.ts and line-record.e2e.ts (a tap, the keyboard and no scripts), 03632db",
+          "done": true
+        },
+        {
+          "text": "The performance budget still holds with 100 steps, 20 members and 5,000 events. — 2026-12-19, pnpm perf on this computer with 100 steps, 20 members and 5,000 events: server p95 76.4 ms of 200, readable on a slow-4G phone in 1.24 s of 2.5, 79.6 KB of scripts of 80, 03632db",
+          "done": true
+        }
+      ],
+      "nonGoals": [
+        "The mediator, agents, owners of single documents and their gating (Phase 4), email. The team owner's gate and owner edits are in, since 2026-12-16."
+      ]
+    },
+    {
+      "n": 2,
+      "name": "Settle clashes",
+      "status": "in-progress",
+      "goal": "When two people contradict each other, Kairan notices, carries their reasons between them, and keeps the clash visible until they settle it.",
+      "demo": "\"Ben says laptops arrive on day 3, Ana says day 1. Kairan asks Ana, gives her Ben's reason, and she agrees. Here is the record of it.\"",
+      "exitCriteria": [
+        {
+          "text": "The spec's own demo works with the real model: three onboarding SOPs, and day 1 against day 3 is caught and settled.",
+          "done": false
+        },
+        {
+          "text": "The mediator's scores on the labelled set still meet the bar, run through the app's own code.",
+          "done": false
+        },
+        {
+          "text": "With the AI switched off, everything from Phase 1 still works and says what was not checked. — verified by ai-off.e2e.ts (with the checker off a change is sent, answered and made official, and each change says it was not checked), choose.test.ts and worker.test.ts (off: nothing taken, nothing held), 4f60b64, 4f49039 and b147d35, 2026-12-19",
+          "done": true
+        },
+        {
+          "text": "No test or code path lets the mediator change official text or answer for a person. — verified by boundary.test.ts (the checker's code imports no database, record, editor or rounds; a hostile checker leaves sections, changes and answers as they were), found.test.ts and findings.test.ts (its advice only ever opens a draft or a proposal, and every answer is a person's), 4f49039 and b02b47a, 2026-12-19",
+          "done": true
+        },
+        {
+          "text": "An unresolved clash shows both versions to every reader. — verified by found.test.ts (both versions to every reader), clashes.test.ts (same-step clashes) and clash-check.e2e.ts (an approver on neither side sees both, the lines marked in place), b02b47a and b147d35, 2026-12-19",
+          "done": true
+        }
+      ],
+      "nonGoals": [
+        "Other AI providers, agents, agreement by email."
+      ]
+    },
+    {
+      "n": 3,
+      "name": "Agents join in",
+      "status": "in-progress",
+      "goal": "A person's AI agent can do everything they can do in Kairan, and the record always shows whose agent it was. Since 2026-12-17, also: everything on a document that involves other team members reaches them live, through their agent when it is running and by email when nothing is ([[ADR-0024 Live Notices To People And Their Assistants]]).",
+      "demo": "\"I tell Claude 'submit this update'. It appears in Kairan as mine, marked via agent. Seconds later, Ana's Claude tells her it needs her answer, and it is at the top of her Dashboard.\"",
+      "exitCriteria": [
+        {
+          "text": "Claude Code connects with a token, reads an SOP, drafts, submits, and answers when its person says so.",
+          "done": false
+        },
+        {
+          "text": "One scenario run through the web and through the tools leaves the same events, apart from \"via agent\". — verified by parity.test.ts, 916ab15, 2026-12-19",
+          "done": true
+        },
+        {
+          "text": "A withdrawn token stops working on the next request. — verified by handler.test.ts (the key looked up in the database on every request) and agent-tokens.e2e.ts (a withdrawn key refused on its next call), a97b20a, 2026-12-19",
+          "done": true
+        },
+        {
+          "text": "A decision is recorded on how the Claude app connects. — verified by ADR-0033 (proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19",
+          "done": true
+        },
+        {
+          "text": "Ben's assistant submits a change, and Ana's open Claude Code session tells her within seconds that it needs her answer.",
+          "done": false
+        },
+        {
+          "text": "Someone with no assistant or page open gets an email about a change that needs them within 30 minutes.",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Tools for features that arrive in Phase 4; a public directory listing; typing into one text together (Real-Time Co-Editing); comments (Comments On A Change, a later epic)."
+      ]
+    },
+    {
+      "n": 4,
+      "name": "Owners and upkeep",
+      "status": "verified",
+      "goal": "Important documents have an owner with the last word, approved lines can be questioned properly, and old sections do not rot unnoticed.",
+      "demo": "\"This line was approved in December. Fay asks to reopen it, sees why it says that, and gives her reason.\"",
+      "exitCriteria": [
+        {
+          "text": "On a gated document nothing becomes official without the owner, proven across the web and the tools. — verified by rounds/owner.test.ts (every path waits for the owner), owner-signoff.e2e.ts and parity-owner.test.ts (one signed-off scenario through the pages and through the tools leaves the same events, apart from \"via agent\"), f255c7a, 27c354c and 99270b1, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "Every override has a reason, and everyone involved can see it. — verified by override.test.ts (refused without a reason; every reader sees it in History), upkeep.test.ts (the author, those asked and the owner are told) and owner-signoff.e2e.ts, e726722 and 99270b1, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "Reopening a line shows its record before it accepts a reason. — verified by reopen.test.ts, reopen.e2e.ts, tools.test.ts (`request_reopen`) and owners-demo.e2e.ts, 0e6282b, 27c354c and 770b03c, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "A section past its freshness window asks one person, and their answer is in the record. — verified by freshness/index.test.ts, freshness.e2e.ts, upkeep-record.test.ts and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "A draft on changed text cannot overwrite the newer version without saying so. — verified by since.test.ts and draft-since.e2e.ts, 2633fbb, 2026-12-20",
+          "done": true
+        }
+      ],
+      "nonGoals": [
+        "Custom approval rules. Departments moved to Phase 1 by ADR-0012 Team Department And Document Access, now ADR-0013 Roles Are Sets Of Permissions."
+      ]
+    },
+    {
+      "n": 5,
+      "name": "Ready for a real team",
+      "status": "in-progress",
+      "goal": "A team outside the project runs a real SOP on Kairan for a month and trusts it.",
+      "demo": "\"This team's onboarding SOP has lived here for a month. Their new hire asked why laptops come on day 3, and found out.\"",
+      "exitCriteria": [
+        {
+          "text": "A full copy downloads, and restoring it into an empty database gives the same documents and record. — verified by backup.test.ts (the team owner's signed zip holds exactly the team's rows and no secret; restored into an empty database, every row is back and the pages read the same), columns.test.ts and backup.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "The security review has no open serious finding. — verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc; the one serious finding and both moderate ones fixed, each with a test that failed before: worker.cost.test.ts, audit-accounts.test.ts, limit.test.ts), 7402ba2, cda4fed and 443ae7d, 2026-12-20; reviewed again before release, at 3fe5fe0, in [[ADR-0049 The Pre-Release Security Review]]: no serious finding, the moderate and low ones fixed, each with its test, 98493df, 2026-12-24",
+          "done": true
+        },
+        {
+          "text": "An organization runs the mediator on its own key, on a model that met the bar.",
+          "done": false
+        },
+        {
+          "text": "A monthly cost cap pauses checks and says so. — verified by costs.test.ts (the team cap and Kairan's ceilings hold new checks, passed by at most one batch, and the waiting ones run when the month turns or a limit is raised) and costs.e2e.ts (a low limit holds the check and its page says why; raising it lets the check run), 6a52a63, 2026-12-20",
+          "done": true
+        },
+        {
+          "text": "Only someone invited or approved is in a team; anyone else's account reaches only its own documents and their links, and Google and GitHub sign in under the same rules. — verified by access-requests.e2e.ts (asked, approved, and the link starts the team, once), solo.e2e.ts (a plain sign-up has no team, no Team page and no checks, and keeps its documents apart after joining one), public-link.e2e.ts, sign-in-providers.e2e.ts (a first Google sign-in is a solo account; an existing address is never joined by itself) and access.e2e.ts (every route, by these rules), with solo-routes.test.ts, editor/solo.test.ts, links.test.ts, sign-in.test.ts and mcp/tools.test.ts, 3af5b58, 0f2ba2d and c10b288, 2026-12-21",
+          "done": true
+        },
+        {
+          "text": "One team runs a real SOP for 30 days, and at least half its members open the decision record — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "Billing, imports, email."
+      ]
+    },
+    {
+      "n": 6,
+      "name": "Ready for a large organization",
+      "status": "planned",
+      "goal": "A company's security review approves Kairan for a large team: it can show who did what and who got in, control how people sign in and when they stop, run a team that outlives one person, and find the terms and policies it needs.",
+      "demo": "\"Their IT team removed a leaver in their identity provider at 9:02. At 9:02 the leaver's sessions and assistant keys stopped, and the team's audit export shows both.\"",
+      "exitCriteria": [
+        {
+          "text": "A team owner exports a year of the team's record and security events, and every sign-in and access change is in it.",
+          "done": false
+        },
+        {
+          "text": "A team that requires two-step sign-in has no member who reaches its documents without it.",
+          "done": false
+        },
+        {
+          "text": "A company signs its people in through its own identity provider, and a person it removes loses access at once.",
+          "done": false
+        },
+        {
+          "text": "A team outlives its owner: ownership moves to another member, and the team can be closed with a final copy.",
+          "done": false
+        },
+        {
+          "text": "A vulnerability can be reported by a published route, and a monthly restore test has passed.",
+          "done": false
+        },
+        {
+          "text": "One company's security review approves Kairan — at release",
+          "done": false
+        }
+      ],
+      "nonGoals": [
+        "A SOC 2 or ISO 27001 audit itself, billing, data kept in more than one region, imports."
+      ]
+    }
+  ],
+  "epics": [
+    {
+      "title": "Clash Judgement Spike",
+      "phase": 0,
+      "status": "in-progress",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Contradiction Detection"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-E32939",
+          "text": "At least 60 labelled SOP change pairs exist, covering additions, rewordings, direct contradictions, contradictions between different steps, and near misses",
+          "description": "verified by mediator.test.ts: 72 cases, 24 of them held back, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 5
+        },
+        {
+          "id": "TSK-73754A",
+          "text": "One command scores a model on the set: contradictions caught, false alarms, quotes that really appear in the text, time and cost per check",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-8D87FC",
+          "text": "Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 are each scored three times and the results recorded",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-2D03F5",
+          "text": "An ADR records the model chosen and the bar it met, or what changes in the product because none met it",
+          "description": "",
+          "done": false,
+          "priority": "high",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Walking Skeleton",
+      "phase": 0,
+      "status": "done",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F2F386",
+          "text": "The app starts from `app/` with one command and no outside service, on an in-process Postgres",
+          "description": "verified by `pnpm dev` in a fresh clone with no settings, running 28 s after the clone, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-2BBF09",
+          "text": "A page shows one seeded SOP and its steps, read from the database by the server",
+          "description": "verified by document.e2e.ts on three devices and documents.test.ts, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-19C4E2",
+          "text": "An unchecked database is brought up to date by checked-in migrations, and a failing migration stops the deploy",
+          "description": "verified by db.test.ts, and a broken migration refused over a real connection, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-24F813",
+          "text": "The events table refuses update and delete at the database level, proven by a test",
+          "description": "verified by db.test.ts; removing the protection makes it fail, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        },
+        {
+          "id": "TSK-1F1F76",
+          "text": "Lint, typecheck, unit tests, a browser test and the build run on every push and block a red one",
+          "description": "verified by GitHub's app workflow on every push and pull request, green on develop (runs 49602870272 and 49605220720), and the pre-push hook refusing a red push; GitHub cannot require checks on this private repository's plan, 2026-12-16; from 2026-12-17 the pre-push hook alone, as ADR-0025 removed GitHub's workflows; from 2026-12-18 GitHub checks pull requests that change the app again (ADR-0027), and its runs start since the repository went public on 2026-12-24; a public repository can require them, which is the owner's choice",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-B7262A",
+          "text": "A scheduled function and a background function are built beside the app, and each records that it ran",
+          "description": "verified by jobs.test.ts and functions.test.ts, and Netlify's packager lists both beside the site, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 3
+        },
+        {
+          "id": "TSK-E09D3D",
+          "text": "The performance budget is measured locally, and a script repeats the measurement against any address",
+          "description": "verified by `pnpm perf`, numbers in SPECS, 2026-12-15",
+          "done": true,
+          "priority": "high",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Accounts And Document Access",
+      "phase": 1,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "Accounts And Invite Links",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-186C54",
+          "text": "A person signs up with an email and a password, signs out and signs back in, and gets one-time recovery codes",
+          "description": "verified by accounts.test.ts, accounts.e2e.ts and session-security.e2e.ts, ecc84f2 and 3834528, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-3C608F",
+          "text": "Signing up creates a team with that person as its owner and an approver, or joins one through an invite link",
+          "description": "verified by team.test.ts (createTeam, joining) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-ACF27E",
+          "text": "Permissions live in a table (`doc:read`, `doc:edit`, `doc:approve`, `doc:delete` for now) and roles are a team's named sets of them; every team has viewer, editor and approver built in",
+          "description": "verified by team.test.ts (the three built-in roles, made roles), 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A57FB4",
+          "text": "The team owner makes roles by ticking permissions, changes them, and deletes them once unused; the three built-in roles cannot be deleted and their permissions only grow, with a warning before each addition",
+          "description": "verified by team.test.ts (built-in roles only grow, made roles) and team.e2e.ts, 90f9937 and af8d5bb, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-5FB492",
+          "text": "The team owner copies an invite link for a role; it expires, can be withdrawn, and works once per person",
+          "description": "verified by team.test.ts (invites, one use per person) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-D158DB",
+          "text": "Each document permission is proven by a test per action: with it the action works, without it the action is refused, and outsiders see nothing",
+          "description": "verified by access/actions.test.ts (13 actions, each with and without its permission, outsiders answered as for a missing document, every action module classified), access.test.ts and access.e2e.ts, 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-20EB87",
+          "text": "Someone holding `doc:delete` archives a document: it leaves every list, keeps its record, and can be brought back",
+          "description": "verified by archive.test.ts and archive.e2e.ts (it leaves every list, keeps its record, comes back; doc:read and doc:delete both needed), 81356d6, 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-77818B",
+          "text": "Repeated wrong passwords are slowed down, counted in the database",
+          "description": "verified by accounts.test.ts and session-security.e2e.ts, ecc84f2, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C28F1A",
+          "text": "Every access change is an event: who was added or removed, and by whom",
+          "description": "verified by team.test.ts and manage.test.ts (an event for every change, none for a refusal), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-0610AC",
+          "text": "The team owner sees everyone on the team on a Team page, with their role, and gives each of them any of the team's roles",
+          "description": "verified by team.test.ts (setMemberRole) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F90D18",
+          "text": "The team owner removes a member: their access and sessions end on their next request, and their past entries keep their label",
+          "description": "verified by team.test.ts (removeMember) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-E14BC4",
+          "text": "A signed-in person changes their password on the Account page by giving the current one and the new one twice; their other browsers are signed out, this one stays signed in, their recovery codes keep working, and wrong tries are slowed as at sign-in",
+          "description": "verified by accounts.test.ts (the current password and the new one twice, every other session ended and this one kept, the recovery codes untouched, wrong tries counted with sign-in's) and accounts.e2e.ts (the Account page's sheet; the other browser is sent to sign in), 992b1bc and 20d0e1e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-0055CE",
+          "text": "A person deletes their account under Danger zone after typing their password: they are signed out everywhere, their sign-in, recovery codes, drafts and shares are gone, what they wrote stays in documents and the record under their label, and a team owner can do it only once nobody else is in the team",
+          "description": "verified by delete.test.ts (the password first, wrong ones counted with sign-in's; every session, recovery code, draft, share and membership gone and the sign-in refused; their step still the official text and History naming them by their label, never their email; a team owner waits until alone) and accounts.e2e.ts (the Danger zone's sheet; signed out, and the email and password open nothing), e209a14, 20d0e1e, 93477a2 and 25dc3d8, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Approval Rounds",
+      "phase": 1,
+      "status": "done",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Batched Approval With Deadlines",
+        "Silence Counts As Yes",
+        "Majority Objection Sends It Back"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-27FC31",
+          "text": "Submissions are raised at the document's interval with a deadline; the defaults are daily and 48 hours and can be changed per document",
+          "description": "verified by rounds.test.ts (out at once on a quiet document, later ones wait for the interval, 48 hours to answer, as ADR-0019 rule 1 reads it), server/rounds/rounds.test.ts (the owner sets both times per document) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-FE30AE",
+          "text": "Everyone involved sees what is waiting for them and the deadline in their own time zone, with \"no response counts as agreeing\"",
+          "description": "verified by time-zone.test.ts, time-zone.e2e.ts (Tokyo and Los Angeles, with and without scripts) and pending.test.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-CE07DF",
+          "text": "A person agrees, or objects with a reason, and can change the answer until the round closes",
+          "description": "verified by server/rounds/rounds.test.ts (an objection needs a reason; an answer changes until it closes) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-7E49FD",
+          "text": "At the deadline silence is recorded as \"no response, counted as agreeing\", and the change becomes official",
+          "description": "verified by rounds.test.ts and server/rounds/rounds.test.ts (silence recorded at the deadline, the change official) and activity.e2e.ts, 0916228, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-D9FE79",
+          "text": "More than half objecting sends the change back to its author; exactly half does not",
+          "description": "verified by rounds.test.ts (exactly half agreed, more than half back), server/rounds/rounds.test.ts, pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-A9F569",
+          "text": "Objections and their reasons show beside an approved change",
+          "description": "verified by pending.test.ts (who objected and why, beside an agreed change) and activity.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-8F9B55",
+          "text": "A round closes on time with nobody on the site, and closing it twice changes nothing, proven by a test with a controlled clock",
+          "description": "verified by server/rounds/rounds.test.ts (the scheduled tick on a controlled clock closes it at 48 hours; closing again, and five closers at once, change nothing), functions.test.ts and jobs.test.ts, 0916228, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-CB387D",
+          "text": "The team owner switches the approval gate on for a department or for the whole team's open documents; it is off by default, off means a submitted change is official at once, a document in several departments is gated if any of them is, and each switch is recorded",
+          "description": "verified by server/rounds/rounds.test.ts (off by default; gated if any of its departments is), pending.test.ts (the owner only, each switch recorded) and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-870788",
+          "text": "A change revised after people answered asks them again, and the reason given for the revision shows with it",
+          "description": "verified by server/rounds/rounds.test.ts (everyone asked again, the reason kept), pending.test.ts and approval.e2e.ts, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-2DAB7D",
+          "text": "A change whose author leaves the team, removed by the team owner or by deleting their account, goes back to them at once and never becomes official; nobody is asked about it any more, and History says why",
+          "description": "verified by server/rounds/rounds.test.ts (both of a removed author's changes back at once with why, kept for them, an answer refused, never official; a removal and a round closing at once settle it once; one missed goes back at its deadline), accounts/delete.test.ts (sent back and let go with a deleted account; a removed person's kept until their account goes), clashes.test.ts (the clash gone with it) and history.test.ts (\"Its author left the team.\"), 9d0e6d9, 2026-12-18",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-96410F",
+          "text": "How changes go out is changed in a sheet over the page, the one form sheet the app shares, which closes once saved",
+          "description": "verified by approval.e2e.ts (the settings opened in a sheet, saved, and the sheet closed) and clash-demo.e2e.ts (the same sheet used to send changes at once), 6122d83, 2026-12-23",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Decision Record Beside The Document",
+      "phase": 1,
+      "status": "done",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log",
+        "Per-Line Decision Record"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F9CE98",
+          "text": "Every action in Phase 1 writes one event holding who, when, where, before, after, the reason, and whether it came through an agent",
+          "description": "verified by access/actions.test.ts (each action's entries: actor's label, the time passed in, team, step, reason, before and after, not through an agent) and db/events.test.ts (every kind of action across a team), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-B808FA",
+          "text": "Selecting a line shows its history in plain sentences, oldest first, including silent answers",
+          "description": "verified by line.test.ts (every kind of entry, silent answers, names, paging), render.test.ts and line-record.e2e.ts (tap, keyboard, without scripts, nothing sideways), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-5FC7F7",
+          "text": "The official document always matches what replaying its events produces, proven by a test on random sequences",
+          "description": "verified by replay.test.ts (100 seeded sequences of real actions; the replay equals the official document after each), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-806386",
+          "text": "Each entry names people through a label that can later be replaced without touching the entry",
+          "description": "verified by db/events.test.ts (labels only, no email in any entry; History changes after a removal or a deletion while the entries stay byte-identical), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-7082BB",
+          "text": "\"Why?\" opens the record beside the text from md up, as wide as the activity panel and widened with it, and as a sheet from the bottom on a phone; the keyboard lands in it, and Close and Escape go back to the line",
+          "description": "verified by line-record.e2e.ts (beside the text from md up and a sheet from the bottom on a phone; the keyboard in it, Escape and Close back to the line; 352 pixels like the docked panel, and its edge widening both to half, from the keyboard and the pointer), 6122d83, 2026-12-23",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Departments And Document Sharing",
+      "phase": 1,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "Departments And Org-Wide Access",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-632B8F",
+          "text": "On the Team page the team owner creates, renames and deletes departments, and gives each one any of the team's roles",
+          "description": "verified by team.test.ts (departments) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A5EA2F",
+          "text": "The team owner adds members to a department and takes them out; a person can be in several",
+          "description": "verified by team.test.ts (several per person) and team.e2e.ts, 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CC6CFA",
+          "text": "The team owner places a document in one or more departments and takes it out, and is told before it happens when that narrows the document to its departments or opens it to the whole team",
+          "description": "verified by manage.test.ts (narrowing and opening need a yes) and access.e2e.ts, b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-3060F3",
+          "text": "The team owner shares a document that is in a department directly with a member outside it, with any of the team's roles, and can withdraw the share",
+          "description": "verified by manage.test.ts (shares) and access.e2e.ts (a share and its withdrawal), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-13B280",
+          "text": "One function gives a person's permissions on a document: their team role's on a document in no department, plus each of their departments', plus any direct share's, added together; a document in a department is hidden from everyone else; the team owner can read every document. Proven by a table of cases",
+          "description": "verified by access.test.ts (a table of cases), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-7D274A",
+          "text": "The route-by-route access test also walks department and direct grants, with each permission present and missing",
+          "description": "verified by routes.test.ts and access.e2e.ts (the same 404 for each account, every dynamic route), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-3FC2E2",
+          "text": "Every change to departments, their members, document placement and shares is an entry naming who made it",
+          "description": "verified by team.test.ts and manage.test.ts (an entry with a label for each change), 90f9937 and b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CDC7C8",
+          "text": "A department that still holds documents cannot be deleted until they are moved, so deleting one never opens a document to the whole team",
+          "description": "verified by team.test.ts (a department holding documents cannot be deleted), 90f9937, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-8A66A7",
+          "text": "The top right of every document shows who can reach it: its departments and the people it is shared with, or \"Whole team\"; opening it lists each person and what they can do",
+          "description": "verified by access.e2e.ts (who reaches a document, seen by each person), b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F8D735",
+          "text": "On a computer, the demo team has members in each built-in role, HR and Sales departments, and linked Markdown documents placed in one, both, none or shared directly, so the pages can be tried at once; the public example SOP stays outside every team",
+          "description": "verified by access.test.ts (the titles each demo account reads) and demo.test.ts, b15dff9, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-E6F211",
+          "text": "Creating a document, the creator picks the whole team or one or more of their own departments, and sees each choice before creating",
+          "description": "verified by create.test.ts and editor.e2e.ts (choosing who sees it), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-86B440",
+          "text": "Creating a document in departments, the creator shares it with team members outside them as viewer or editor, and never gives a permission they do not hold",
+          "description": "verified by create.test.ts (shares, never a permission the creator lacks), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-93C9D3",
+          "text": "Creating a document, the team owner invites people from outside the team by email; once it exists, a copyable invite link per person is shown, once",
+          "description": "verified by create.test.ts and editor.e2e.ts (each link shown once), b1bbb1c, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-AEF7EF",
+          "text": "A personal invite link works once, only for an account with its email; joining with it adds the person to the team as a viewer and shares the document with them, in one recorded change",
+          "description": "verified by create.test.ts (once, for its email only) and editor.e2e.ts, b1bbb1c and 45067ae, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-9AA506",
+          "text": "The Team page lists personal invites with their email and document, and withdraws them like any invite",
+          "description": "verified by personal-invites.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Document Activity Panel",
+      "phase": 1,
+      "status": "done",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Activity Panel Beside The Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-02D8C1",
+          "text": "One comparison of two versions of a step, shared by Pending, Conflicts and History: old lines red, new lines green, the changed words highlighted inside them, capped for very long steps, proven by unit tests on Markdown steps",
+          "description": "verified by diff.test.ts (lists, headings and tables compared line by line, then word by word; one size limit per page) and activity.e2e.ts (the marked words), 5cfe6d9 and 2a61803, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-28DC9B",
+          "text": "A panel on the right of a document's page with Pending, Conflicts and History in that order; it folds away and stays folded in that browser; on a phone it opens as a sheet; nothing overflows the page",
+          "description": "verified by activity.e2e.ts (the order, folding remembered, a sheet on a phone, nothing overflowing), 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-BA34F3",
+          "text": "History lists every change to the document, newest first, with who (by label), when, the reason and the comparison, including changes made before the panel existed; a long history loads in pages",
+          "description": "verified by history.test.ts (newest first with who, when, the reason and the comparison; entries from before the panel; pages) and activity.e2e.ts, 5cfe6d9 and 2a61803, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-463F8B",
+          "text": "Pending lists each waiting change with its author, reason, deadline in the reader's time zone, the answers so far and the comparison; a revised change shows the reason for the revision",
+          "description": "verified by pending.test.ts and time-zone.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-496B7B",
+          "text": "Conflicts lists same-step clashes, two waiting changes to the same step, and each author keeps theirs, accepts the other's or writes a combined version; every answer is in the record; no AI is called",
+          "description": "verified by clashes.test.ts (every version shown to every reader; keep, accept, combine, and the owner settles, each in the record; silence never settles) and conflicts.e2e.ts, 03e9797, 1ba99a4 and 0e218e1, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-A65361",
+          "text": "The team owner turns a document to editing in place with an Edit control; saving makes it official at once, with no round, recorded with their label, the time, each step changed and an optional reason, \"Edited directly by the owner\" when empty",
+          "description": "verified by owner.test.ts (official at once, with the owner's label, the time, each step and the reason or its default) and owner-edit.e2e.ts, 90ab7bb, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-F9C04F",
+          "text": "Waiting changes to a step the owner changed stay exactly as they were, marked \"changed by the owner since\" in Pending, and are never applied over the newer text: when their round closes they go back to their author",
+          "description": "verified by server/rounds/rounds.test.ts (waiting changes untouched, sent back when their round closes), pending.test.ts (marked changed by the owner since) and approval.e2e.ts, 90ab7bb, 0916228 and 4920fca, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-707A42",
+          "text": "Only people who can read a document see its panel, History included; Pending and Conflicts never show a private draft; owner edits and switching a gate are refused to everyone but the owner of the document's own team, another team's owner included; proven route by route",
+          "description": "verified by gate-route.e2e.ts, routes.test.ts, owner.test.ts, pending.test.ts, approval.e2e.ts and owner-edit.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-5E9D17",
+          "text": "On a wide screen the panel's edge is dragged to widen it, from its usual width to half the page beside the sidebar, and the width is kept in that browser; while it is folded away, a round button at the bottom right brings it back; the same three lists also open as a page of their own, for the same people",
+          "description": "verified by activity.e2e.ts (dragged to half the page and kept, the round button, the page of its own), activity.test.ts and access.e2e.ts, c746374 and 6cfa8cb, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-7B20D9",
+          "text": "While editing in place the team owner changes the title as well, saved with the text and shown old against new in History; a title another document has or had is refused in plain words; a pencil beside the title opens editing",
+          "description": "verified by owner.test.ts (the title saved with the text, in History; taken and once-used titles refused in plain words) and owner-edit.e2e.ts (the pencil), 0adee73 and 1cf7513, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-D695CF",
+          "text": "A demo document of at least 15 steps carries five members' changes: some official, some waiting, one same-step clash and one owner edit, in the local data and the tests",
+          "description": "verified by history.test.ts (five members' changes on a 15-step document, one owner edit), demo.test.ts (four waiting, one clash), approval.e2e.ts, conflicts.e2e.ts and activity.e2e.ts, 5cfe6d9, 4920fca and 03e9797, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-889F29",
+          "text": "The panel is an overview: Pending, Conflicts and the latest three changes, each with who, when and the reason; every change, old against new and in pages, is on the activity page one link away, per [[ADR-0047 Activity Panel Is An Overview]]",
+          "description": "verified by activity.e2e.ts (Pending, Conflicts and the three latest changes in the panel, each with who and when, then every change old against new on the activity page through See all activity), owner-edit.e2e.ts (the reason on a panel line) and agent-tools.e2e.ts (a change read in full on the activity page), and history.test.ts (older changes a page at a time), 6122d83, 2026-12-23",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Downloads And Obsidian Vaults",
+      "phase": 1,
+      "status": "done",
+      "theme": "Owning The Files",
+      "sources": [
+        "Downloads In Any Format",
+        "Linked Documents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-2CC8CC",
+          "text": "Any document downloads as its `.md` file: the official text, Obsidian frontmatter (title, departments, tags, updated, a link back), links written with current titles, and a file name every system accepts",
+          "description": "verified by download.test.ts (the official text under its frontmatter, links with current titles, a file name every system takes), frontmatter.test.ts, names.test.ts and access.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-6F5026",
+          "text": "Titles are unique within a team, ignoring case, so links and file names never collide",
+          "description": "verified by editor.test.ts (a title is taken in the team whatever the case) and markdown-migration.test.ts (clashing titles renamed), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        },
+        {
+          "id": "TSK-190DEE",
+          "text": "Any document downloads as a self-contained, styled HTML page",
+          "description": "verified by download.test.ts (one page with its styles and fonts inside, no script, nothing loaded from outside) and access.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CE66E5",
+          "text": "Any document downloads as a PDF, built on the server without a browser",
+          "description": "verified by download.test.ts (real PDF bytes with their fonts, built by pdfmake on the server), a92cb2e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-532B65",
+          "text": "Downloading as HTML or PDF always asks whether to keep Kairan's style or give the Markdown as written, in a plain look",
+          "description": "verified by downloads.e2e.ts (the Kairan style switch, off for Markdown) and download.test.ts (the plain look in HTML and PDF), a92cb2e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-CAE17B",
+          "text": "Any document downloads as a Word file",
+          "description": "verified by download.test.ts (a Word file with its styles, numbering and links) and downloads.e2e.ts, a92cb2e, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-873A32",
+          "text": "A person downloads a department, or the whole team, as a zip of folders that opens as an Obsidian vault, holding only the documents they can read",
+          "description": "verified by vault.test.ts (only documents the person reads, no archived one or draft, folders, limits) and vault.e2e.ts (team and department zips, with and without scripts), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-E13324",
+          "text": "Renaming a document keeps every link to it working: links are tracked by document, and pages and downloads write the current title",
+          "description": "verified by owner.test.ts (after two renames the page and the .md download write the current title; old titles stay taken), links.test.ts and owner-edit.e2e.ts, 0adee73 and 1cf7513, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-F4ED1C",
+          "text": "A test unpacks a downloaded vault and checks every link resolves to exactly one file, names are unique, and the frontmatter parses",
+          "description": "verified by vault.test.ts (unpacks each zip: every link resolves to one file, names are unique, the frontmatter parses), 03632db, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "SOP Editor With Drafts",
+      "phase": 1,
+      "status": "done",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Private Drafts And Explicit Submit"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-FA09F5",
+          "text": "Someone holding `doc:edit` makes a document with a title and Markdown text, by typing or pasting, for the whole team or one of their departments",
+          "description": "verified by editor.test.ts (createDocument) and editor.e2e.ts, 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-04D774",
+          "text": "A private draft holds the whole document as Markdown, edited beside a live preview, and survives closing the browser",
+          "description": "verified by editor.test.ts (saveDraft) and editor.e2e.ts (kept over a reload), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-2CDC25",
+          "text": "Kairan turns a Markdown draft into block changes (edit, add, remove, move) against the version it started from, proven by a table of cases",
+          "description": "verified by diff.test.ts (a table of cases and a property test), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-5C9359",
+          "text": "Nobody else can see a draft or learn what is in it, proven by a test through every route",
+          "description": "verified by editor.test.ts, access.e2e.ts and editor.e2e.ts (the same answer for every draft route), 06ad430 and f7292ed, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-FF980F",
+          "text": "Submitting needs a reason and shows exactly what will change, block by block, before and after",
+          "description": "verified by editor.test.ts (submitDraft) and editor.e2e.ts (the review needs a reason), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-CF5A83",
+          "text": "A draft that looks finished offers \"Submit this and raise it for approval?\" once, and never for a tiny edit",
+          "description": "verified by finished.test.ts and editor-keyboard.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-8EBA87",
+          "text": "A toolbar and shortcuts add headings, lists, bold, italics and links, so nobody has to remember Markdown",
+          "description": "verified by editor.e2e.ts (the toolbar and shortcuts), 7fef221 and 6bf111d, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C70D31",
+          "text": "Typing `[[` suggests the team's documents the person can read, and a link opens its document; a link to one they cannot read shows as plain text",
+          "description": "verified by editor.e2e.ts ([[ suggests only readable documents) and render.test.ts (plain text otherwise), 7fef221, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-EC0C00",
+          "text": "Markdown is shown safely: raw HTML appears as text, only web, email and internal links work, and Obsidian callouts, checkboxes and links display",
+          "description": "verified by render.test.ts (render is safe), 06ad430, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-E4B98C",
+          "text": "The editor works with a keyboard alone and at phone width",
+          "description": "verified by editor-keyboard.e2e.ts (a keyboard alone, at phone width), 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-B3A525",
+          "text": "Every document shows in Kairan's house style (numbered steps on mint squares, the app's headings and colours), whatever was written; a \"Kairan style\" switch shows it as plain Markdown instead, and the choice is kept",
+          "description": "verified by document.e2e.ts and editor.e2e.ts (the Kairan style switch, kept), 06ad430, d64b1e7 and 7fef221, 2026-12-16",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-74B8E4",
+          "text": "A new document saves itself as a private draft while it is written and when the page is left; the author finds it under \"Your drafts\", continues or discards it, and creating the document removes it",
+          "description": "verified by new-drafts.test.ts (private to its author, discarded, removed when the document is created) and drafts.e2e.ts (saved while typing and on leaving, under Your drafts), b58090c and bc88de3, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-BD7756",
+          "text": "Beside \"New document\", a person imports a Word, PDF, web page, Markdown or text file up to 5 MB; it becomes a draft of a new document with its title and Markdown (a taken title gets the next free number: 2.0, 3.0…), and says what could not be kept",
+          "description": "verified by import.test.ts (each of the five formats, what was dropped and left out, a too-big upload refused), new-drafts.test.ts (a draft with its title and Markdown; 2.0 then 3.0, counting on from a number, and a title another document gave up in a rename), drafts.e2e.ts (Markdown, Word and PDF imported in the browser, a file too big refused before it is sent), b58090c, 3943886, 2026-12-17",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-7C6B81",
+          "text": "An import refuses unsupported, broken, protected, oversized and booby-trapped files in plain words, within bounded memory and time, proven by tests",
+          "description": "verified by import.test.ts (unsupported, broken, password-protected, oversized files and zip bombs), form-limit.test.ts (bounded memory) and drafts.e2e.ts, 81356d6, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Clash Check On Submit",
+      "phase": 2,
+      "status": "in-progress",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Contradiction Detection"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-F61FD0",
+          "text": "A submission returns at once, and its check runs in the background and finishes within 30 seconds for a 50-step SOP",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-813902",
+          "text": "Each change is labelled addition, wording or contradiction, with the exact words quoted from each side",
+          "description": "verified by findings.test.ts (each change labelled addition, wording or contradiction, with both quotes), demo.test.ts and clash-check.e2e.ts (the labels and quotes on the page), 4f49039, b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-357611",
+          "text": "A finding whose quotes are not really in the text is thrown away and the check is retried",
+          "description": "verified by worker.test.ts (a finding whose quote is not in the text is thrown away, kept for the record, and the check tried again) and claude.test.ts, 4f60b64 and 4f49039, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-FD6E81",
+          "text": "When the AI is unavailable the change says \"not checked for clashes yet\", the check is retried, and nothing is hidden or blocked",
+          "description": "verified by worker.test.ts and worker.races.test.ts (tried again with a pause, never lost, given up in the open), findings.test.ts (\"not checked for clashes yet\") and ai-off.e2e.ts (nothing hidden or blocked with the checker off), 4f49039, b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-A7386C",
+          "text": "Anyone involved can mark a finding \"not a clash\" with a reason, and it is recorded",
+          "description": "verified by found.test.ts (from either side, the team owner or the creator, only with a reason, kept in the record) and clash-check.e2e.ts (the reason asked for, then shown to everyone), b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-5B45B9",
+          "text": "Text inside a document cannot change what the mediator does, proven by hostile cases in the labelled set",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Settling A Clash",
+      "phase": 2,
+      "status": "in-progress",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Relayed Negotiation",
+        "Clashes Stay Visible"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-8CC4BB",
+          "text": "Each side is told what the other wrote and why, with three answers: keep mine, accept theirs, or propose something else",
+          "description": "verified by found.test.ts (each side shown the other's words and reason; keep, accept and propose, each recorded as the person) and clash-check.e2e.ts, b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-4A3ED5",
+          "text": "When every side is on the same text the clash is settled, and the settled text carries on through the round",
+          "description": "verified by found.test.ts (settled once both sides name one version, and the change carries on through its round to become official) and clashes.test.ts, b02b47a, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 5
+        },
+        {
+          "id": "TSK-C70989",
+          "text": "A clash nobody settles shows both versions in the document, marked unresolved, and silence never settles it",
+          "description": "verified by found-open.test.ts and found.test.ts (open until settled; silence never settles it) and clash-check.e2e.ts (both versions to a reader on neither side, the lines marked in place), b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-43A28F",
+          "text": "Where a change contradicts an official line, that line's last editor is asked too",
+          "description": "verified by worker.test.ts (a clash with an official line asks its last editor) and found.test.ts (their answer opens a draft of their own, never a change to the line), 4f49039 and b02b47a, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-647CA1",
+          "text": "If a document has no owner, its creator can break the tie with a reason that everyone sees",
+          "description": "verified by found.test.ts (with no owner the creator breaks a tie, of either kind, only with a reason everyone sees; never while the team has an owner), b02b47a. The page offers it; no browser test plays a team without an owner, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 2
+        },
+        {
+          "id": "TSK-C47CB4",
+          "text": "Every message relayed and every reply is in the record",
+          "description": "verified by found.test.ts, history.test.ts and line.test.ts (each relay and each reply one event, shown in History and in the line's record), b02b47a, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Wording And Combined Versions",
+      "phase": 2,
+      "status": "in-progress",
+      "theme": "Catching Clashes",
+      "sources": [
+        "Final Wording Pass"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-DD3D4E",
+          "text": "A wording finding comes with one suggested text, which its author can accept, edit or ignore",
+          "description": "verified by findings.test.ts (one suggestion per wording finding; take, edit or ignore, by its author only) and clash-check.e2e.ts (taking it revises the change; editing it opens a draft), b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-EBF8FD",
+          "text": "A clash can ask for a combined version, offered to all sides as a proposal like any other",
+          "description": "verified by found.test.ts (asked once, by a side or the tie-breaker) and worker.test.ts (the combined version offered to every side as a proposal), 4f49039 and b02b47a, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-E37F0A",
+          "text": "A finished round offers one wording pass over the document as a draft change, never applied by itself",
+          "description": "verified by worker.test.ts and findings.test.ts (one pass per finished round, offered as a draft, never applied by itself) and clash-settle.e2e.ts (taken as a draft; the official text unchanged), b02b47a and b147d35, 2026-12-19",
+          "done": true,
+          "priority": "normal",
+          "points": 3
+        },
+        {
+          "id": "TSK-735E13",
+          "text": "Suggested wording keeps the meaning in at least 95% of the labelled wording cases",
+          "description": "",
+          "done": false,
+          "priority": "normal",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Agent Access",
+      "phase": 3,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "MCP Server For Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-D545E7",
+          "text": "A decision is recorded on whether the Claude app connects with a personal access token or needs OAuth, after a 1-day spike",
+          "description": "verified by ADR-0033 (a personal token, after the spike; OAuth is its own later epic; proposed until one check with the Claude app on the published site), 89d3690, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-8E969D",
+          "text": "A person creates, names and withdraws agent tokens; only a fingerprint of each is stored and it is shown once",
+          "description": "verified by tokens.test.ts (only a fingerprint kept, the key shown once), agent-tokens.e2e.ts (made once, works at /mcp without a cookie, stops when withdrawn; without JavaScript; a name must be fit) and delete.test.ts (an account deleted withdraws its keys), a97b20a and 8d35a43, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-9D2A4C",
+          "text": "A token can do nothing its person cannot, proven by running the role tests through the agent endpoint",
+          "description": "verified by roles.test.ts (every action of Phase 1 through the agent endpoint, each refused where the person is refused) and routes.test.ts (nothing under mcp/ reaches around the access check), a97b20a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6A5C61",
+          "text": "Everything done through a token is recorded as the person, marked \"via agent\" with the token's name",
+          "description": "verified by acting.test.ts, tools.test.ts and history.test.ts (recorded as the person, marked with the key's name, a gated change's mark kept once another agrees, the words shown only to the person) and delete.test.ts, baa9e8a, a97b20a, 573ff28 and b433f51, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-2E1F7E",
+          "text": "Requests per token are limited, counted in the database",
+          "description": "verified by handler.test.ts (judged by the database on every request, and how often), tokens.test.ts and agent-tokens.e2e.ts, a97b20a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Email When Nobody Is Listening",
+      "phase": 3,
+      "status": "in-progress",
+      "theme": "People And Agents",
+      "sources": [
+        "Email Notifications"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-2B288C",
+          "text": "An email service and a sending address are chosen and set up; the service's key is a Netlify secret, listed in `.env.example` with an empty value",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-AC9BE6",
+          "text": "Email goes out through Resend with one idempotency key per email, so a retried run never sends twice; a refused key, an unverified domain or a spent quota stops the run and marks nobody emailed",
+          "description": "verified by email/resend.test.ts, email/sweep.test.ts and jobs.test.ts, ec4391f",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6B9F1C",
+          "text": "A notice that needs an answer and is not picked up for 15 minutes (by an assistant, `get_updates` or an open page) is emailed by the next run of the scheduled job; each notice is emailed at most once, and only while the person can still see its document",
+          "description": "verified by sweep.test.ts (15 minutes not picked up, emailed once, only while the document is still seen), jobs.test.ts and outbox.e2e.ts (the outbox stands in for the email service), 1c5f9a3 and 24eb413, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-7FA0DF",
+          "text": "Six hours before a deadline, everyone asked who has not answered and can still see the document gets one reminder",
+          "description": "verified by sweep.test.ts (one reminder six hours before a deadline, to whoever has not answered and still sees the document), 1c5f9a3, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-56963D",
+          "text": "An email names who, which document, what kind and any deadline, with a link, and never holds the document's text",
+          "description": "verified by email.test.ts (who, which document, what kind, any deadline, a link; never the text) and outbox.e2e.ts, 1c5f9a3, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-2A0386",
+          "text": "Each person can turn email off for each kind except \"needs your answer\", on the Account page, and every email links there",
+          "description": "verified by settings.test.ts, account-notices.e2e.ts and outbox.e2e.ts (each kind but \"needs your answer\" can be turned off; every email links there), 1c5f9a3 and 573ff28, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Kairan Tools For Agents",
+      "phase": 3,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "MCP Server For Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-933A6D",
+          "text": "`read_document` and `get_decision_record` return the official text with open clashes marked, and the reasons for a section",
+          "description": "verified by tools.test.ts (the official text with open clashes marked, and a line's reasons), a97b20a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-AC91E3",
+          "text": "`save_draft` and `submit_update` work privately and submit with a reason",
+          "description": "verified by tools.test.ts (a draft kept private, sent in only with a reason), a97b20a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6DD243",
+          "text": "`get_pending` lists the batches, clashes and questions waiting for the person",
+          "description": "verified by tools.test.ts (what waits for the person: batches, clashes and questions), a97b20a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-7162F8",
+          "text": "`respond` needs the person's own words as evidence they decided, and records them",
+          "description": "verified by evidence.test.ts (the person's own words, refused when they are anything the assistant could have read) and tools.test.ts (recorded for the person alone), a97b20a and 83cfe8d, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-6445E2",
+          "text": "The web app and the tools call the same functions, proven by one scenario run through both with the same resulting events",
+          "description": "verified by parity.test.ts (one scenario through the pages and through the tools leaves the same events, apart from the mark) and agent-tools.e2e.ts (a scripted assistant reads, drafts, sends in and answers through a real server; History says so; a switched-off key stops), 916ab15, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Live Notices",
+      "phase": 3,
+      "status": "in-progress",
+      "theme": "People And Agents",
+      "sources": [
+        "Live Notices Through Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-B9F038",
+          "text": "A one-day spike settles how a person's private live channel is secured without Supabase's own sign-in: a pass Kairan signs, with the narrowest key Supabase allows, opens only that person's channel and no table, a signal arrives within 2 seconds, and the result (the key, its empty entry in `.env.example`, the one address added to the page's security policy) is written into ADR-0024",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-C0DD7B",
+          "text": "Every event other people can see on a document makes a notice for everyone who can see that document at that moment, except whoever caused it; notices that need someone are marked so (a round asking them, a clash with their change, an objection to or return of their change). Proven for each kind of event, and nobody without access is told",
+          "description": "verified by flows.test.ts (who is told, through the real services, for each kind; nobody without access), notices.test.ts and write.test.ts, baa9e8a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-5A77BB",
+          "text": "Notices are written by `record()` in the same transaction as their event, in a new table in the `kairan` schema, by a migration; read markers and \"emailed\" marks are bookkeeping written outside `record()`, as sessions and drafts are",
+          "description": "verified by write.test.ts (notices written by record(), in the same transaction) and db.test.ts (the tables and migration 0015), baa9e8a, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-4D2A02",
+          "text": "`get_updates` returns a person's notices since a marker, each with who, what, why and any deadline, only about documents they can still see, and moves the marker; the Dashboard reads the same list",
+          "description": "verified by read.test.ts and updates.test.ts (since a marker, only documents still seen, the marker moved; the Dashboard reads the same list), b25a9c3, 44be698, a391c07 and 24eb413, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-5A4017",
+          "text": "The Dashboard shows a person's notices, from the same list as `get_updates`, so only about documents they can still see (a test shows someone who lost access sees nothing about that document). First comes what needs them (a round asking them, a clash with their change, an objection to or the return of their change), each with its deadline. Then come updates on documents they work on (created, drafted, changed, were asked about or own), newest first, unread marked. Opening one marks it read, for that person alone and only on their own notices; updates on other documents they can see are one tap away, and the list updates while the page is open",
+          "description": "verified by read.test.ts (what needs the person first, then updates newest first; someone who lost access sees nothing) and live-notices.e2e.ts (Ana's open Dashboard shows Ben's change within 2 seconds; a notice opened reads as read), b25a9c3, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-B3DBC5",
+          "text": "Once the transaction commits, a signal carrying no document text reaches the person's private channel within 2 seconds; another person's pass cannot join it; a lost signal loses nothing, because the list catches up from the marker",
+          "description": "verified by signals.test.ts (a signal only after the outermost commit, never on a rollback, with no document text) and live-notices.e2e.ts on this computer; supabase.test.ts and pass.test.ts (one private topic per person, another's pass refused) for the published half, which the spike TSK-B9F038 still has to prove on Supabase, baa9e8a, b25a9c3 and 50d28b8, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-E4C688",
+          "text": "An open Kairan page shows a new notice without reloading, with only the live service's one secure-websocket address added to its security policy",
+          "description": "verified by live-notices.e2e.ts (a new notice shown without reloading) and supabase.test.ts in lib/live (the one address the content policy allows, nothing after it), b25a9c3 and 50d28b8, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-FAADCB",
+          "text": "Everything comes live by default; each person can move a kind to one daily summary, except \"needs your answer\" and \"a clash with your change\", which always come live",
+          "description": "verified by settings.test.ts, daily.test.ts and write.test.ts (two kinds always live; the rest live or daily) and account-notices.e2e.ts, baa9e8a, 1c5f9a3 and 573ff28, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-372AA7",
+          "text": "Tests need no network: an in-process signal stands in for Supabase's live service, and one browser test shows Ana's open page receiving Ben's change",
+          "description": "verified by signals.test.ts (an in-process signal, no network) and live-notices.e2e.ts (Ana's open page receives Ben's change), baa9e8a and b25a9c3, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-2DAEF9",
+          "text": "The Dashboard opens with three numbers at a glance and the team's last two weeks on the reader's documents: a bar a day, which names the documents worked on under a pointer, and the documents most worked on as links; Kairan's and the checker's own entries are left out",
+          "description": "verified by activity.test.ts (the 14 days in the reader's own time zone, a change of the clocks skipping none; the busiest documents first) and read.test.ts (one update for a person, a document and a moment; Kairan's and the checker's own entries left out; for a team member only) and dashboard.e2e.ts (three numbers, a bar a day told in words to a screen reader, its documents under a pointer, the busiest as links), a88a424, 2026-12-23",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-0B2A6F",
+          "text": "The Dashboard's notices are one row a document, the newest first, and opening a row marks the rest of that document's notices read, and nothing of another document",
+          "description": "verified by groups.test.ts (one row a document, in the order of each one's newest notice) and read.test.ts (opening a row marks the rest of its document read, and nothing of another document), a88a424, 2026-12-23",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Notices In The Assistant",
+      "phase": 3,
+      "status": "in-progress",
+      "theme": "People And Agents",
+      "sources": [
+        "Live Notices Through Agents"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-BAE3A1",
+          "text": "A small Kairan helper for Claude Code, run as a channel, holds the person's live channel with their key, reads each new notice with `get_updates` and shows it in the open session as quoted words from another person, never as instructions",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-3B8447",
+          "text": "The helper reconnects after a drop and catches up from the marker, so each notice arrives once and none is lost",
+          "description": "verified by helper.e2e.ts (reconnects after a drop, catches up from the marker, each notice once), 44be698, 7667c5c and 8d35a43, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-3EE1CA",
+          "text": "MCP clients that support resource subscriptions are told when the person's notices change; others see them on their next `get_updates` or `get_pending`",
+          "description": "verified by updates.test.ts (the kairan://notices subscription told on each change) and helper.e2e.ts, 44be698 and 7667c5c, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-AD356A",
+          "text": "A notice never answers: the helper and the tool descriptions only tell, and `respond` still needs the person's own words, proven by a test where notices arrive, one of them written to make the assistant answer, and nothing is answered",
+          "description": "verified by updates.test.ts and helper.e2e.ts (a notice written to make the assistant answer: told as quoted words, nothing answered), evidence.test.ts and tools.test.ts (respond still needs the person's own words), a97b20a, 44be698, 7667c5c, 8d35a43 and 83cfe8d, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-49C36D",
+          "text": "One page tells a person how to add the helper to Claude Code with their key, and what it can and cannot do",
+          "description": "verified by account-notices.e2e.ts (the help page, linked from the keys, says what to do and what the helper can and cannot do), 573ff28 and 916ab15, 2026-12-19",
+          "done": true,
+          "priority": "low",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Freshness And Draft Warnings",
+      "phase": 4,
+      "status": "done",
+      "theme": "Staying Current",
+      "sources": [
+        "Freshness Checks",
+        "Draft Collision Warnings"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-82CBE9",
+          "text": "A section not reviewed in 90 days asks its last editor, or the owner, to confirm or update it; the window can be changed per document",
+          "description": "verified by freshness/index.test.ts (one person per lapsed section in a run, the last editor first; the window set per document by the right people only), freshness.e2e.ts (the window saved; the asked person confirms without script), upkeep.test.ts (the ask waits until the section is reviewed) and owners-demo.e2e.ts, 9dc6aaf, a887a9b and 770b03c, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-B935CD",
+          "text": "A confirmation is recorded and resets the clock, from the web or through `confirm_section`",
+          "description": "verified by freshness/index.test.ts (a confirmation, or an official change to the section, closes the ask and resets the clock), freshness.e2e.ts, upkeep-record.test.ts (confirmations on the line record), tools.test.ts (`confirm_section` with the person's words) and owners-demo.e2e.ts (its record says so), 9dc6aaf, 27c354c and 770b03c, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-D7EB30",
+          "text": "Someone with a draft on a section is warned when a change to it is submitted or becomes official, without the draft being read",
+          "description": "verified by upkeep.test.ts (the author of a draft is warned when a change to one of its steps is sent in, revised or made official, from the steps kept when it was saved, never its words; never the person who made the change) and since.test.ts, a887a9b and 2633fbb, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-CAC64D",
+          "text": "A draft based on old text shows what changed since, and cannot silently undo it",
+          "description": "verified by since.test.ts (what became official since: who, when, why, the old words and the new; the draft put on the new version keeps newer words in every step it did not change, and a page older than the saved draft is refused) and draft-since.e2e.ts (with and without script), 2633fbb, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Gated Documents And Overrides",
+      "phase": 4,
+      "status": "done",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Owner Gating And Overrides",
+        "Roles Per Document"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-67A80C",
+          "text": "A creator sets an owner and turns gating on or off, and both are recorded",
+          "description": "verified by documents/owner.test.ts (the team owner, and the creator while they can read it, name an owner and switch sign-off, each one entry with before and after; nobody else), upkeep-record.test.ts (History shows before and after) and owner-signoff.e2e.ts (with a reason, without script, read by everyone), f255c7a, a887a9b and 99270b1, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-828FA5",
+          "text": "On a gated document settled changes wait for the owner, who approves or rejects with a reason",
+          "description": "verified by rounds/owner.test.ts (a round that passes, a direct edit and a settled clash each wait for the owner; a no needs a reason and sends the change back), owner-signoff.e2e.ts (every reader sees for whom it waits; the owner approves, or turns it down with a reason its author reads), upkeep.test.ts (the owner is asked) and parity-owner.test.ts with tools.test.ts (the same through `respond`), f255c7a, a887a9b, 27c354c and 99270b1, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-11AB03",
+          "text": "An owner or an Admin can override a majority objection with a reason, and everyone involved is told",
+          "description": "verified by override.test.ts (the document owner, the team owner or a holder of `doc:override`, with a reason every reader sees in History; on a document with sign-off it waits for the owner), upkeep.test.ts (the author, everyone asked in that round and the owner are told) and owner-signoff.e2e.ts (a viewer reads the reason); on the web only (ADR-0037 rule 12), e726722, a887a9b and 99270b1, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-23CD4C",
+          "text": "An owner can settle an unresolved clash on their document with a reason",
+          "description": "verified by owner-clash.test.ts (the document owner settles a clash and breaks a found clash's tie with a reason everyone sees; the team owner stands in when the owner cannot read it), e726722, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Reopening Approved Lines",
+      "phase": 4,
+      "status": "done",
+      "theme": "Agreeing On Changes",
+      "sources": [
+        "Reopen With A Reason"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-4A0F7A",
+          "text": "Asking to reopen a line shows its decision record first, then asks for a reason",
+          "description": "verified by reopen.test.ts (refused without the newest record entry the person was shown, or with no reason), reopen.e2e.ts (from \"Why?\" to Reopen: the record first, then words and a reason) and owners-demo.e2e.ts (Fay reads why a December line says that, then asks), 0e6282b and 770b03c, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-95FD4C",
+          "text": "The request goes through a round like any change, linked to the decision it reopens",
+          "description": "verified by reopen.test.ts (into a round where the document asks for agreement, pointing at the line's own entry), upkeep-record.test.ts (History and the line record name the entry it questions) and owners-demo.e2e.ts (the record shows her ask), 0e6282b, a887a9b, 65792c3 and 770b03c, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-EA9E44",
+          "text": "Agents can do the same through `request_reopen`, which returns the record before accepting a reason",
+          "description": "verified by tools.test.ts (`request_reopen` returns the record first, then asks with the same entries as the page, marked as an assistant's; who may reopen is who may edit) and evidence.test.ts (a reopen reason is not the person's evidence), 27c354c, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Access Requests And Solo Accounts",
+      "phase": 5,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "Invite-Only Teams And Access Requests",
+        "Solo Accounts"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-25FB86",
+          "text": "Anyone can ask for access on a public page with an email, a role and a company or team name; a second request from the same address updates the waiting one, and the page is slowed per client as sign-in is",
+          "description": "verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-50F90E",
+          "text": "A site admin is made only by a command run against the database, never by a page or a setting; site admins see the waiting requests on an Access requests page and approve or decline each, and each decision keeps who made it and when",
+          "description": "verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-8FA1B2",
+          "text": "Approving makes a one-time link, open 7 days and kept only as a hash, shown once to copy and emailed when an email service is set; the link finishes signing up, or signs in, that address and starts a new team named from the request, with them as its owner",
+          "description": "verified by access-requests.test.ts and access-requests.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-FF1499",
+          "text": "Signing up with no invite and no approved link makes a solo account: no team, no Team page, no AI checks, no assistant keys, no team settings on Account; starting a team without an approved link is gone, proven route by route",
+          "description": "verified by solo-routes.test.ts, solo.e2e.ts and access.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-E287C9",
+          "text": "A solo account creates, edits, downloads and archives its own documents with only itself on them, no people, roles or departments to choose, and every change goes through `record()`",
+          "description": "verified by editor/solo.test.ts and solo.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-1EF96C",
+          "text": "A solo account invited into a team joins it with the same sign-in; its own documents stay its own, readable by it alone, and appear apart from the team's",
+          "description": "verified by editor/solo.test.ts, mcp/tools.test.ts and solo.e2e.ts, 3af5b58 and 0f2ba2d",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-71A656",
+          "text": "The migration, a solo demo person and a site admin in the seed, and the privacy page and the help say what a solo account is and what happens to its documents when the account is deleted",
+          "description": "verified by privacy.test.ts, editor/solo.test.ts and accounts.test.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Own AI Key Per Workspace",
+      "phase": 5,
+      "status": "in-progress",
+      "theme": "People And Agents",
+      "sources": [
+        "Bring Your Own AI Key"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-78D964",
+          "text": "An Admin adds, replaces and removes a key; it is stored encrypted, never shown again, and never logged",
+          "description": "verified by key.test.ts (the team owner adds, replaces and removes it, nobody else can; stored sealed, opened only with the same secret for the same team and company; the record names the company, never the key or its last four; a refusal never repeats what was pasted) and accounts.e2e.ts (shown by its company and last four, the page never holds it), e209a14, cb8d915 and ba44ed7, 2026-12-17",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-BF6306",
+          "text": "Only models that met the bar on the labelled set are offered, each with its score and date",
+          "description": "verified by scores.test.ts (offered only for a held-back run at the app's effort with 3 or more runs, no failed checks, the bar met and the current instructions), record.test.ts (`--record` refuses anything else before a paid call), key-view.test.ts (Account lists each with its score and date) and worker.teamkey.test.ts (a team key runs only an offered model, and none while the list is empty), 5c83fe9 and 711e2bc, 2026-12-20. None is offered yet: no paid scoring run has been made",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-1AA277",
+          "text": "At least one model from a second provider has been scored on the labelled set",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-BEE698",
+          "text": "A team's OpenAI key runs checks through an OpenAI adapter behind the same interface as Claude's, only on an OpenAI model with a recorded passing score, and the scoring command scores OpenAI models too",
+          "description": "verified by mediator/openai.test.ts, checks/worker.openai.test.ts, mediator/choose.test.ts and evals/mediator/openai.test.ts, ec4391f",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-E91020",
+          "text": "A key that fails says so to the Admin, and checks wait rather than switching to the owner's key",
+          "description": "verified by worker.teamkey.test.ts (401, 402, a credit-balance 400, 403 and 404 mark the key once with a fixed code and none of the company's words; its checks wait and never use Kairan's key; a key that will not open waits and gives up after 7 days; a key saved since is not blamed), key-failure.test.ts and key-view.test.ts (the team owner sees the reason and since when), 5c83fe9 and 711e2bc, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Public Links For Solo Documents",
+      "phase": 5,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "Public Read-Only Links"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-692F6B",
+          "text": "The owner of a solo document turns on a link that anyone can open without an account and only read; turning it off, or making a new one, stops the old link at once",
+          "description": "verified by links/links.test.ts and public-link.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-C027E4",
+          "text": "The link's page shows only the title and the official text, no draft, record, name or email; it asks search engines not to index it, is slowed per client, and a wrong or stopped link is a plain 404",
+          "description": "verified by links/links.test.ts, links/routes.test.ts and public-link.e2e.ts, 3af5b58 and c10b288",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-A6EA78",
+          "text": "A link's token is 256 random bits and only its hash is kept; turning a link on or off is recorded, and a team's document can never be given one",
+          "description": "verified by links/links.test.ts and public-link.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Safe To Rely On",
+      "phase": 5,
+      "status": "in-progress",
+      "theme": "Knowing Why",
+      "sources": [
+        "Append-Only Event Log",
+        "Accounts And Invite Links"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-0CCC77",
+          "text": "An Admin downloads a full copy of the organization's documents and record, and a restore from it is tested",
+          "description": "verified by backup.test.ts (only the team owner, with their password, gets a signed zip holding exactly the team's rows and no secret; a restore puts every row back and the pages read the same; it refuses an edited file, another migration, another team's rows and a database that already holds the team), columns.test.ts (every column is copied or left out on purpose), backup.e2e.ts and phase5-demo.e2e.ts, ac82722, 56f2408 and 62d3d42, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-B58243",
+          "text": "A creator can reset a member's access with a one-time link, since no email is sent in v1",
+          "description": "verified by reset.test.ts (only the team owner makes one, never for themselves in any letter case; 32 random bytes kept as SHA-256 only, 24 hours, one use even when two arrive at once, withdrawn by a new link, by leaving or by removal; using it sets a password, ends sessions and replaces the recovery codes), empty-password.test.ts (an account with no password is refused outright), backup.test.ts (the restore command's link for the team owner), reset.e2e.ts and phase5-demo.e2e.ts, 62d3d42 and 76fed29, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-AA9A8B",
+          "text": "A privacy page says what is sent to the AI, what is stored, and what an erasure request does",
+          "description": "verified by privacy.test.ts (it names the one AI company the app calls, lists exactly the cookies the code sets, and sends no script), team-key-claim.test.ts (what it says about a team's own key stays true while no model is offered) and privacy.e2e.ts (there signed out, linked from sign-in and the Account page), 4364679 and 5c83fe9, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-78C2C6",
+          "text": "A security review of sign-in, invites, tokens and access has no open serious finding",
+          "description": "verified by [[ADR-0042 The Phase 5 Security Review]] (the whole app audited at 711e2bc in three parts; the one serious finding, Claude answers that were never counted, and every moderate one fixed), worker.cost.test.ts and claude.test.ts (every call counted whatever its answer, a timeout at the most it could cost), audit-accounts.test.ts and forms.test.ts (no session or password change survives a reset made meanwhile; keys and open links withdrawn), limit.test.ts (heavy downloads limited before anything is read), backup.test.ts and backup.e2e.ts (copies throttled), 7402ba2, cda4fed and 443ae7d, 2026-12-20; reviewed again before release in [[ADR-0049 The Pre-Release Security Review]] (the whole app read at 3fe5fe0 in four parts, no serious finding, the moderate and low ones fixed) by sign-in/security-review.test.ts, reset.test.ts, access-requests.test.ts, worker.cost.test.ts, openai.test.ts, app-role.test.ts (the app's own role cannot change or remove an entry, nor alter a table or trigger), email-verified-migration.test.ts, sign-in-providers.e2e.ts and agent-tokens.e2e.ts, 98493df, 2026-12-24",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-8A16AE",
+          "text": "The main screens pass automated accessibility checks and a keyboard walk-through",
+          "description": "verified by a11y.e2e.ts (axe finds no serious or critical problem on the main screens, signed out and signed in, and the keyboard alone goes from sign-in to another member agreeing), c85039f, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-1E2A52",
+          "text": "Costs are visible: checks run, tokens used and the estimate for the month, with a cap that pauses checks visibly",
+          "description": "verified by costs.test.ts (this month and last by payer and model; the team cap and Kairan's ceilings hold checks, passed by at most one batch; failed and lost calls counted; held teams cannot starve the others), prices.test.ts, costs.e2e.ts (a low limit holds the check and says so, raising it lets it run; only the team owner sees Costs), demo.test.ts and phase5-demo.e2e.ts, 6a52a63, 76fed29 and d3bb3de, 2026-12-20",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        }
+      ]
+    },
+    {
+      "title": "Sign-In With Google And GitHub",
+      "phase": 5,
+      "status": "done",
+      "theme": "People And Agents",
+      "sources": [
+        "Google And GitHub Sign-In"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-35B451",
+          "text": "\"Continue with Google\" and \"Continue with GitHub\" sign a person in, checking state and PKCE, trusting only a verified email and the provider's stable id; each button shows only when its provider is set up, and \"Coming soon\" is gone",
+          "description": "verified by sign-in/state.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and accounts.e2e.ts, 3af5b58, 0f2ba2d, c10b288 and 49993a8",
+          "done": true,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-1D4EB6",
+          "text": "A first sign-in with a provider follows the sign-up rules: an invite link joins that team, an approved request's link starts their team, anything else makes a solo account",
+          "description": "verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-5C104C",
+          "text": "An address that already has an account is never joined to a provider by itself: the person signs in as they always did and connects Google or GitHub on Account, where they can also disconnect it, never leaving the account with no way in",
+          "description": "verified by sign-in/sign-in.test.ts and sign-in-providers.e2e.ts, 3af5b58; amended by [[ADR-0049 The Pre-Release Security Review]] and verified again by sign-in/security-review.test.ts (connecting asks for the password or a recent sign-in; an account no provider vouched for is taken over only after \"Is this account yours?\", and one a provider vouched for is refused), sign-in.test.ts and sign-in-providers.e2e.ts, 98493df, 2026-12-24",
+          "done": true,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-009456",
+          "text": "On a laptop and in tests, a local stand-in plays Google and GitHub, so the whole flow runs with neither; the four provider settings are in `.env.example` with empty values",
+          "description": "verified by sign-in/providers.test.ts, sign-in/sign-in.test.ts, sign-in-providers.e2e.ts and netlify.smoke.ts, 3af5b58 and c10b288",
+          "done": true,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Audit Log And Security Events",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Security Event Log",
+        "Compliance Exports And Erasure"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-04FDF1",
+          "text": "Every sign-in and failed try, password change, recovery code used, provider connected or disconnected, assistant key made or withdrawn, reset link made or used, role or membership change, takeover and site-admin grant writes a security event with who, when, what and a hashed client address, and never a password, code, key or token",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-0BBAFF",
+          "text": "Security events are append-only like the record: the app's own database role can add them and never change or remove them",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-0C041B",
+          "text": "A team owner reads the team's security events newest first, filtered by person and kind, in pages, and each person sees their own on Account",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-13D0A6",
+          "text": "A team owner exports the team's record and security events for a date range as CSV and JSON, signed like the full copy, and the export is itself a security event",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-1755DE",
+          "text": "Security events are kept for a year, then removed by the scheduled job under a login that is not the app's, and the privacy page says how long they are kept",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-262282",
+          "text": "On request, a person who left is shown as \"Former member #N\" across the record, the events and every export, and the privacy page says what free text this cannot reach",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        }
+      ]
+    },
+    {
+      "title": "Disclosure Terms And Operations",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Security Policy And Operations"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-A79231",
+          "text": "SECURITY.md in the repository and /.well-known/security.txt on the site say how to report a vulnerability, what happens next and how soon",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-DD9F16",
+          "text": "Terms of service, a privacy notice for the published site and a data processing agreement, written or approved by whoever runs Kairan, are linked from every page",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E50973",
+          "text": "The published database is backed up every day and a restore into an empty database is tested every month, with the last test's date shown to the site admin",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E91EB9",
+          "text": "TEAM_KEY_SECRET, which seals each team's AI key among other things, can be replaced without losing anything sealed: old seals are read, new ones written, then the old secret retired",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-E96B5D",
+          "text": "Only the published address serves the app: old Netlify deploys are removed or locked, and the release checklist checks it",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        },
+        {
+          "id": "TSK-E98E36",
+          "text": "A short security overview page answers what a company's review asks: where data lives, who can read it, what the AI sees, and how access ends",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Single Sign-On And Provisioning",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Company Single Sign-On"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-4C80E6",
+          "text": "A spike chooses SAML 2.0 or OpenID Connect first, by hand or with which library, against which identity providers (Okta, Microsoft Entra ID, Google Workspace), and its answer is an ADR",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-4CC0C8",
+          "text": "A team owner proves the company owns an email domain with a DNS record before single sign-on can be connected for it",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-5043CF",
+          "text": "A team owner connects the company's identity provider; people with an address at that domain then sign in only through it, with their password and Google or GitHub turned off",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-757834",
+          "text": "Through SCIM the identity provider adds, updates and removes members; removing one ends their sessions and withdraws their assistant keys at once",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-781F9E",
+          "text": "On a laptop and in tests, a local stand-in plays the identity provider and its SCIM client, so the whole flow runs with neither",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    },
+    {
+      "title": "Team Ownership And Policies",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Team Lifecycle"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-79BBDB",
+          "text": "A team owner hands ownership to another member, who accepts it; until they do nothing changes, and both are told",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-7CF1DA",
+          "text": "A team can have co-owners, who can do everything its owner can except close the team or remove the last owner",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-812803",
+          "text": "A team owner closes the team: it stops at once, a final full copy is offered, and its documents and record are removed after 30 days unless the owner reopens it first",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 5
+        },
+        {
+          "id": "TSK-8801D2",
+          "text": "Team policies set how long a sign-in lasts, when an idle one ends, which ways to sign in members may use, and whether members may make assistant keys",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-96DDDF",
+          "text": "Every ownership and policy change is a security event, and the Team page shows every member the policies in force",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "title": "Two-Step Sign-In Required By Teams",
+      "phase": 6,
+      "status": "planned",
+      "theme": "Growing Past V1",
+      "sources": [
+        "Two-Step Sign-In"
+      ],
+      "tasks": [
+        {
+          "id": "TSK-26E39A",
+          "text": "A person turns on two-step sign-in with an authenticator app: Kairan shows a code to scan, asks for one current code to confirm, and gives new recovery codes",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-2FAECB",
+          "text": "With it on, every sign-in (password, Google, GitHub, a reset link, a takeover) asks for a current code before a session starts; a recovery code works in its place, and wrong codes are slowed like wrong passwords",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-308150",
+          "text": "The secret behind the codes is sealed at rest and never shown again, a code is used once, and turning two-step sign-in off asks for a code",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-3EE75D",
+          "text": "Adding a way in (a provider, an assistant key, a password) asks for a current code too when two-step sign-in is on",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        },
+        {
+          "id": "TSK-429ED6",
+          "text": "A team owner requires two-step sign-in: a member without it is sent to set it up before reaching the team's documents, and their assistant keys stop working until they have",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 3
+        },
+        {
+          "id": "TSK-435EF7",
+          "text": "A spike decides whether a passkey can stand in as the second step, or as a way in of its own, and its answer is an ADR",
+          "description": "",
+          "done": false,
+          "priority": "low",
+          "points": 2
+        }
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "title": "Scoring the clash checker needs a Claude sign-in",
+      "since": "2026-12-15",
+      "epic": "Clash Judgement Spike",
+      "severity": "warning",
+      "nextAction": "The owner signs in on their own computer or sets `ANTHROPIC_API_KEY` there, and agrees to the cost, about $12 in all. Nothing is pasted in chat or saved in the project. Then the three models are scored and the choice is written into ADR-0002.",
+      "ref": "ATT-4ED64C"
+    }
+  ],
+  "metrics": {
+    "tasksTotal": 202,
+    "tasksDone": 164,
+    "epicsTotal": 30,
+    "epicsDone": 16,
+    "phasesTotal": 7,
+    "phasesDone": 0
+  },
+  "readiness": [
+    {
+      "name": "Exit criteria",
+      "met": false,
+      "why": "5 of 9 met, 3 at release, 1 open: the model scores"
+    },
+    {
+      "name": "Tasks",
+      "met": false,
+      "why": "3 tasks wait for the owner"
+    },
+    {
+      "name": "Tests",
+      "met": true,
+      "why": "2,210 unit and 644 browser tests ran on the owner's laptop at 3aa208b, the push of #82, 2026-12-26: every unit test and 583 browser tests passed, 61 skipped, none failed. GitHub checks pull requests that change the app (ADR-0027), and its runs start since the repository went public on 2026-12-24, at no cost. Each one from #73 to #79 failed on a fault only Linux shows: a false alarm in the unit test that keeps the scheduled job light, fixed in #79, and a Dashboard date written with a comma, fixed in #80. GitHub's first run for #82 got a machine about twice as slow and was cut off at its 30-minute limit, after one iPhone sign-in test failed there for a reason not yet known; its re-run passed every step in 26 minutes (run 51856350983)"
+    },
+    {
+      "name": "Checks",
+      "met": true,
+      "why": "lint, types, the build and the Netlify check pass on the owner's laptop at 3aa208b, the push of #82, 2026-12-26, and in GitHub's re-run for #82 on Linux (run 51856350983)"
+    },
+    {
+      "name": "Pull requests",
+      "met": true,
+      "why": "none open against Phase 0's epics"
+    },
+    {
+      "name": "Risks",
+      "met": true,
+      "why": "no critical item, 1 warning"
+    },
+    {
+      "name": "Deploy path",
+      "met": false,
+      "why": "never deployed"
+    }
+  ]
+}

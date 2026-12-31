@@ -1,0 +1,2 @@
+# The same line endings everywhere: Prettier checks them, and Git for Windows would change them.
+* text=auto eol=lf

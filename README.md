@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/kairan-dark.png">
-  <img alt="Kairan" src=".github/assets/kairan-light.png" width="186" height="48">
-</picture>
+# Kairan
 
 **One doc. Everyone's input. A record of why.**
 
@@ -12,13 +9,31 @@ The name is 回覧 (*kairan*), after the board Japanese neighbours pass from hou
 
 ## Where it stands
 
-All six phases of the plan are built and merged into the
-[`develop`](https://github.com/jamesm-dev/kairan/tree/develop) branch, where the code and the full
-README are. None is released yet. Work goes into `develop` through pull requests, and `main` gets
-each phase once it is released, so for now it holds only the starting files. The site is not on the
-internet yet.
+Phase 0 of 6: the foundations. One example procedure is read from a real database, with the checks,
+the background jobs and the clash checker's test set in place. It is not on the internet yet.
+[The roadmap](.idea/ROADMAP.md) says what each phase adds.
 
-Built with [tateru](https://github.com/jamesm-dev/tateru.dev).
+## Run it
+
+You need [Node.js](https://nodejs.org) 24 or newer, and nothing else.
+
+```sh
+cd app
+corepack enable
+pnpm install
+pnpm dev
+```
+
+[app/README.md](app/README.md) has the rest: the checks, the clash checker, and where things are.
+
+## What is in this folder
+
+| Folder | Holds |
+|---|---|
+| [`app/`](app/) | Kairan itself |
+| [`.idea/`](.idea/) | The plan: [spec](.idea/SPECS.md), [roadmap](.idea/ROADMAP.md), and [why each choice was made](.idea/decisions/) |
+| [`.management/`](.management/) | How it is going: [board](.management/BOARD.md), [progress](.management/PROGRESS.md), [what is stuck](.management/BLOCKERS.md) |
+| [`.claude/`](.claude/) | The workflow that builds it, [tateru](https://github.com/jamesm-dev/tateru.dev) |
 
 ## License
 
@@ -27,4 +42,4 @@ Kairan is under the [Functional Source License, Version 1.1, MIT Future License]
 that competes with Kairan, and each version becomes MIT-licensed two years after it is made available.
 What came from [tateru](https://github.com/jamesm-dev/tateru.dev), as it came, keeps tateru's own
 [MIT license](LICENSE-tateru); what Kairan added or changed is under the FSL. Why:
-[ADR-0048](https://github.com/jamesm-dev/kairan/blob/develop/.idea/decisions/ADR-0048%20Functional%20Source%20License.md).
+[ADR-0048](.idea/decisions/ADR-0048%20Functional%20Source%20License.md).

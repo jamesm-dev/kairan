@@ -27,3 +27,9 @@
 #   app/controllers/management.rb       the endpoints, in a Rails controller
 #   internal/management/               a Go package
 #   management/templates/               server-rendered templates
+
+# --- written by /setup when the dashboard was built (2026-12-15) --------------------------------
+# The page, its sections, its components and its CSS (SvelteKit route, Tailwind classes).
+app/src/routes/management
+# The server side: the two reads, the seventeen writes, and every sentence they refuse with.
+app/src/lib/server/management

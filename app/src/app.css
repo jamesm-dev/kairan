@@ -1,0 +1,535 @@
+@import 'tailwindcss';
+
+/* A class for every width the activity panel can be given: whole percent, half the page at most
+   (src/lib/activity.ts). */
+@source inline('[--activity-share:{1..50}]');
+
+/*
+ * Kairan's look, from the product spec's page: black, white and one mint, in light and dark.
+ * Tailwind's own palette is switched off, so these are the only colours a class can name.
+ */
+@theme {
+	--color-*: initial;
+	--color-paper: light-dark(#fff, #0b0b0b);
+	--color-ink: light-dark(#0b0b0b, #f2f2f2);
+	--color-mute: light-dark(#555, #a8a8a8);
+	--color-line: light-dark(#e2e2e2, #2a2a2a);
+	--color-soft: light-dark(#f5f5f4, #161616);
+	/* A panel inside the app: the page itself in light, a shade lighter than it in dark. */
+	--color-panel: light-dark(#fff, #111);
+	/* The edge of a text box or a plain button: a step firmer than a dividing line. */
+	--color-edge: light-dark(#d6d6d3, #343434);
+	--color-accent: light-dark(#0b0b0b, #b8f5d0);
+	/* A highlighted line: mint in light, a deep green in dark. */
+	--color-hi: light-dark(#b8f5d0, #1d3a2a);
+	--color-mint: #b8f5d0;
+	/* Quieter text on mint. */
+	--color-mint-ink: #2c4a38;
+	--color-black: #0b0b0b;
+	--color-white: #fff;
+	--color-red: light-dark(#c0331f, #ff8f7d);
+	--color-blue: light-dark(#2457c5, #8fb2ff);
+	--color-green: light-dark(#137a43, #7fe0a8);
+	/* Parked, pending, unverified: work set aside or claimed without evidence (the /management page). */
+	--color-warn: light-dark(#a8620a, #d9a05b);
+	--color-transparent: transparent;
+	--color-current: currentColor;
+
+	--font-sans: 'Inter Variable', system-ui, sans-serif;
+	--font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+
+	/* The spec's hard, offset shadow. */
+	--shadow-block: 5px 5px 0 var(--color-black);
+	--shadow-block-lg: 8px 8px 0 var(--color-black);
+	/* A menu above the page: soft, and deeper in dark where a light shadow would not show. */
+	--shadow-pop:
+		0 12px 32px -8px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.7)),
+		0 2px 6px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.5));
+}
+
+@layer base {
+	:root {
+		color-scheme: light dark;
+	}
+
+	/* As on the spec's page: long words and wide grids shrink instead of pushing the page sideways. */
+	*,
+	::before,
+	::after {
+		min-width: 0;
+	}
+
+	body {
+		background: var(--color-paper);
+		color: var(--color-ink);
+		font-family: var(--font-sans);
+		line-height: 1.6;
+		overflow-wrap: break-word;
+	}
+
+	/* app.html wraps the page in this, because the security policy refuses inline styles. */
+	.app {
+		display: contents;
+	}
+
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+		font-weight: 700;
+		line-height: 1.1;
+		text-wrap: balance;
+	}
+
+	:focus-visible {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+}
+
+@theme {
+	/* Quick to start, soft to land: the one easing for the sidebar and the menu. */
+	--ease-smooth: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * The sidebar. One element: a panel that slides in from the left on a phone (a popover, so it opens,
+ * light-dismisses and closes on Escape without script), a sticky column from `md` up.
+ */
+@layer components {
+	.side {
+		position: fixed;
+		inset: 0 auto 0 0;
+		margin: 0;
+		height: 100dvh;
+		width: 18rem;
+		max-width: 85vw;
+		flex-direction: column;
+		overflow-y: auto;
+		border-right: 1px solid var(--color-line);
+		background: var(--color-paper);
+		color: var(--color-ink);
+		padding: 0.75rem;
+		translate: -100% 0;
+		opacity: 0;
+		transition:
+			translate 0.25s var(--ease-smooth),
+			opacity 0.25s var(--ease-smooth),
+			display 0.25s allow-discrete,
+			overlay 0.25s allow-discrete;
+	}
+	.side:popover-open {
+		display: flex;
+		translate: 0 0;
+		opacity: 1;
+	}
+	@starting-style {
+		.side:popover-open {
+			translate: -100% 0;
+			opacity: 0;
+		}
+	}
+	.side::backdrop {
+		background: rgb(0 0 0 / 0);
+		transition:
+			background-color 0.25s var(--ease-smooth),
+			display 0.25s allow-discrete,
+			overlay 0.25s allow-discrete;
+	}
+	.side:popover-open::backdrop {
+		background: rgb(0 0 0 / 0.45);
+	}
+	@starting-style {
+		.side:popover-open::backdrop {
+			background: rgb(0 0 0 / 0);
+		}
+	}
+
+	@media (min-width: 48rem) {
+		.side {
+			position: sticky;
+			inset: auto;
+			top: 0;
+			display: flex;
+			flex: none;
+			width: 16rem;
+			max-width: none;
+			overflow: visible;
+			translate: none;
+			opacity: 1;
+			transition: width 0.3s var(--ease-smooth);
+			/* Above the page: the page's view-transition name makes it a stacking context of its own,
+			   which would otherwise paint over the collapsed sidebar's name tips. */
+			z-index: 20;
+		}
+		.side[data-collapsed='true'] {
+			width: 4.5rem;
+		}
+	}
+}
+
+/* The sidebar's width, as a length, so the activity panel moves along while the sidebar folds. */
+@property --side {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+
+/*
+ * Panels over the page, opened by a button's `popovertarget`, so they open, close on Escape and on a
+ * click outside, without script. Both slide in and out: `.drawer` from the right edge, `.sheet` up from
+ * the bottom on a phone and into the middle from `sm` up.
+ */
+@layer components {
+	.drawer,
+	.sheet {
+		margin: 0;
+		border: 0;
+		padding: 0;
+		max-width: none;
+		max-height: none;
+		flex-direction: column;
+		overflow: hidden;
+		background: var(--color-panel);
+		color: var(--color-ink);
+		transition:
+			translate 0.3s var(--ease-smooth),
+			opacity 0.3s var(--ease-smooth),
+			display 0.3s allow-discrete,
+			overlay 0.3s allow-discrete;
+	}
+	.drawer:popover-open,
+	.sheet:popover-open {
+		display: flex;
+	}
+	.drawer::backdrop,
+	.sheet::backdrop {
+		background: rgb(0 0 0 / 0);
+		transition:
+			background-color 0.3s var(--ease-smooth),
+			display 0.3s allow-discrete,
+			overlay 0.3s allow-discrete;
+	}
+	.drawer:popover-open::backdrop,
+	.sheet:popover-open::backdrop {
+		background: rgb(0 0 0 / 0.45);
+	}
+	@starting-style {
+		.drawer:popover-open::backdrop,
+		.sheet:popover-open::backdrop {
+			background: rgb(0 0 0 / 0);
+		}
+	}
+
+	/* The activity panel beside a document (ADR-0018): a drawer on smaller screens; from xl up, while it
+	   is open, docked beside the text instead of over it. Its width is a share of the page beside the
+	   sidebar, 22rem at least and half that page at most. The page sets it aside as padding, so the two
+	   always agree: `100%` is the window's width, less any scrollbar, for both. */
+	.beside-activity {
+		--side: 16rem;
+		--activity-width: clamp(
+			22rem,
+			(100% - var(--side)) * var(--activity-share, 0) / 100,
+			(100% - var(--side)) / 2
+		);
+		transition: --side 0.3s var(--ease-smooth);
+	}
+	.side[data-collapsed='true'] ~ .beside-activity {
+		--side: 4.5rem;
+	}
+	@media (width >= 80rem) {
+		.activity[data-docked='true']:not(:popover-open) {
+			display: flex;
+			position: fixed;
+			z-index: 5;
+			width: var(--activity-width);
+			translate: 0 0;
+		}
+	}
+
+	.drawer {
+		inset: 0 0 0 auto;
+		height: 100dvh;
+		width: min(26rem, 100vw);
+		border-left: 1px solid var(--color-line);
+		translate: 100% 0;
+	}
+	.drawer:popover-open {
+		translate: 0 0;
+	}
+	@starting-style {
+		.drawer:popover-open {
+			translate: 100% 0;
+		}
+	}
+
+	/* On a phone the activity panel is a sheet from the bottom, like `.sheet`; from md up it stays a drawer. */
+	@media (width < 48rem) {
+		.drawer.activity {
+			inset: auto 0 0 0;
+			height: auto;
+			width: 100%;
+			max-height: 88dvh;
+			border-left: 0;
+			border-top: 1px solid var(--color-line);
+			border-radius: 1rem 1rem 0 0;
+			padding-bottom: env(safe-area-inset-bottom);
+			translate: 0 100%;
+		}
+		.drawer.activity:popover-open {
+			translate: 0 0;
+		}
+		@starting-style {
+			.drawer.activity:popover-open {
+				translate: 0 100%;
+			}
+		}
+	}
+
+	/* "Why it says this" beside a document (TSK-B808FA): a side peek at the right edge from md up, as wide as
+	   the activity panel and over it when that is docked, and a sheet from the bottom on a phone, like the
+	   activity panel. Not a popover: the page has it whenever the address asks for it, so it shows without
+	   script. */
+	.peek {
+		position: fixed;
+		z-index: 30;
+		inset: 0 0 0 auto;
+		display: flex;
+		flex-direction: column;
+		width: var(--activity-width, 22rem);
+		height: 100dvh;
+		overflow: hidden;
+		border-left: 1px solid var(--color-line);
+		background: var(--color-panel);
+		color: var(--color-ink);
+		box-shadow: var(--shadow-pop);
+		animation: peek-in 0.3s var(--ease-smooth) both;
+	}
+	@media (width < 48rem) {
+		.peek {
+			inset: auto 0 0 0;
+			width: 100%;
+			height: auto;
+			max-height: 80dvh;
+			border-left: 0;
+			border-top: 1px solid var(--color-line);
+			border-radius: 1rem 1rem 0 0;
+			padding-bottom: env(safe-area-inset-bottom);
+			animation-name: peek-up;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.peek {
+			animation: none;
+		}
+	}
+
+	.sheet {
+		inset: auto 0 0 0;
+		width: 100%;
+		max-height: 88dvh;
+		border-top: 1px solid var(--color-line);
+		border-radius: 1rem 1rem 0 0;
+		padding-bottom: env(safe-area-inset-bottom);
+		translate: 0 100%;
+	}
+	.sheet:popover-open {
+		translate: 0 0;
+	}
+	@starting-style {
+		.sheet:popover-open {
+			translate: 0 100%;
+		}
+	}
+	@media (min-width: 40rem) {
+		.sheet {
+			inset: 0;
+			margin: auto;
+			width: min(36rem, calc(100vw - 2rem));
+			height: fit-content;
+			max-height: 80dvh;
+			border: 1px solid var(--color-line);
+			border-radius: 1rem;
+			padding-bottom: 0;
+			box-shadow: var(--shadow-pop);
+			translate: 0 1.5rem;
+			opacity: 0;
+		}
+		.sheet:popover-open {
+			translate: 0 0;
+			opacity: 1;
+		}
+		@starting-style {
+			.sheet:popover-open {
+				translate: 0 1.5rem;
+				opacity: 0;
+			}
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.drawer,
+		.sheet,
+		.drawer::backdrop,
+		.sheet::backdrop,
+		.beside-activity {
+			transition: none;
+		}
+	}
+}
+
+/*
+ * Moving between pages: the sidebar (and the phone's top bar) stay still while the page fades out and
+ * the next one fades in, a little lower than it ends. Each name is used by one element on a page.
+ */
+@layer components {
+	.vt-page {
+		view-transition-name: page;
+	}
+	.vt-bar {
+		view-transition-name: bar;
+	}
+	/* The team pages' title and tabs: between two tabs only the tab's content moves. */
+	.vt-team {
+		view-transition-name: team;
+	}
+	@media (min-width: 48rem) {
+		.vt-sidebar {
+			view-transition-name: sidebar;
+		}
+	}
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+@keyframes step-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+::view-transition-old(page) {
+	animation: page-out 0.15s ease-in both;
+}
+::view-transition-new(page) {
+	animation: page-in 0.25s ease-out both;
+}
+/* The sidebar is the same picture before and after, bar the highlight: let that cross-fade quickly. */
+::view-transition-group(sidebar),
+::view-transition-group(bar),
+::view-transition-group(team) {
+	animation-duration: 0.15s;
+}
+
+/*
+ * Not here, on purpose: `@view-transition { navigation: auto }`, which would fade full page loads
+ * (the landing page has no script). In WebKit it left pages frozen or loads never finishing, now and
+ * then, on the phone browser tests. Moves made by script still fade, through `onNavigate`.
+ */
+
+/* From one step of signing in to the next. */
+.step-in {
+	animation: step-in 0.25s var(--ease-smooth) both;
+}
+
+/* A message that something needs fixing: it fades in with a small sideways nudge, so a second wrong
+   password, with the same words as the first, still visibly arrives. */
+@keyframes problem-in {
+	0% {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	40% {
+		opacity: 1;
+		transform: translateX(-4px);
+	}
+	70% {
+		transform: translateX(3px);
+	}
+	100% {
+		transform: none;
+	}
+}
+.problem-in {
+	animation: problem-in 0.35s var(--ease-smooth) both;
+}
+
+/* Something is on its way (Spinner.svelte). The arc's length is in the circle's own units: r 9 is
+   about 57 round. It waits a moment before fading in, so a quick answer never flashes it. With less
+   motion asked for, it stands still as an arc, which still says "busy". */
+@keyframes spinner-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes spinner-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes spinner-arc {
+	0% {
+		stroke-dasharray: 0.5 67;
+		stroke-dashoffset: 0;
+	}
+	50% {
+		stroke-dasharray: 40 67;
+		stroke-dashoffset: -16;
+	}
+	100% {
+		stroke-dasharray: 40 67;
+		stroke-dashoffset: -56;
+	}
+}
+.spinner {
+	animation:
+		spinner-in 0.2s 0.12s ease-out both,
+		spinner-turn 1.1s linear infinite;
+}
+.spinner-arc {
+	/* Its shape at rest, which is what stays when the motion is turned off. */
+	stroke-dasharray: 40 67;
+	stroke-dashoffset: -16;
+	transform-origin: center;
+	animation: spinner-arc 1.4s ease-in-out infinite;
+}
+
+/* A person who asked for less motion gets none of it. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after,
+	::backdrop {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
+/* The side peek comes in from the edge it sits on. */
+@keyframes peek-in {
+	from {
+		translate: 100% 0;
+	}
+}
+@keyframes peek-up {
+	from {
+		translate: 0 100%;
+	}
+}

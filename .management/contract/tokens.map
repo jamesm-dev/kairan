@@ -24,4 +24,38 @@
 # file, which is exactly why the file is short and exactly why it must not be padded
 # with entries nobody intends to read.
 #
-# This build uses the values as written, so there is nothing to declare.
+
+# --- Kairan's /management dashboard (Tailwind CSS 4, ADR-0011) -------------------------------------
+# Unprefixed classes are the phone layout; min-[Npx]: adds to it. Colours come only from the theme in
+# app/src/app.css, whose Tailwind palette is off.
+
+# Grid and breakpoints. "min-[901px]:" is "wider than 900px": the same edge, written mobile-first.
+shell.columns	grid-cols-[248px_minmax(0,1fr)]
+break.board	min-[901px]:
+break.shell	min-[821px]:
+break.drawer	min-width: 768px
+board.column.flex	flex-[1_1_0]
+
+# Radii, on Tailwind's own scale: rounded-xl is 0.75rem, rounded-lg is 0.5rem.
+radius.card	rounded-xl
+radius.control	rounded-lg
+
+# The spacing scale, snapped to Tailwind's steps (the step times 4px).
+space.1	gap-1
+space.2	gap-2
+space.3	gap-3
+space.4	p-4
+space.5	p-6
+space.6	px-8
+space.7	pb-12
+
+# The epic chip's alpha, written as a colour-mix percentage: 0.14 is 14%, 0.35 is 35%.
+epic.chip.fill	14%
+epic.chip.border	35%
+
+# The two semantic colours come from the app's theme, not from hex in this page. surface-2 is the
+# theme's "soft" (#f5f5f4 light, #161616 dark); warn is a theme token added to app.css for this page.
+colour.surface2.light	bg-soft
+colour.surface2.dark	bg-soft
+colour.warn.light	text-warn
+colour.warn.dark	text-warn
